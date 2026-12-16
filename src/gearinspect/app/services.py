@@ -34,7 +34,7 @@ class AppContext:
 def create_context(paths: DataPaths) -> AppContext:
     """Create the data folders, open/migrate the database and wire services."""
     paths.ensure()
-    engine = open_database(paths.database_file)
+    engine = open_database(paths.database_file, paths.root / "backups")
     return AppContext(paths=paths, engine=engine, repository=Repository(engine))
 
 

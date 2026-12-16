@@ -47,10 +47,14 @@ def test_no_network_libraries_in_sources():
     src = Path(__file__).resolve().parents[1] / "src" / "gearinspect"
     forbidden = ("import requests", "import urllib", "import http", "from urllib", "from http",
                  "import socket", "httpx", "aiohttp")
+    guard = src / "app" / "offline_guard.py"  # the only socket user: it BLOCKS connections
     for path in src.rglob("*.py"):
         content = path.read_text(encoding="utf-8")
         for token in forbidden:
+            if path == guard and token == "import socket":
+                continue
             assert token not in content, (path, token)
+    assert "socket.socket(" not in guard.read_text(encoding="utf-8")  # never opens a socket itself
 
 
 def test_main_requires_no_ai_modules():
@@ -85,3 +89,37 @@ def test_heavy_pdf_and_excel_libraries_are_lazy():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
                          env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
     assert out.stdout.strip() == "[]"
+
+
+# -- runtime network guard (S2 packaging) ---------------------------------------------
+
+
+def test_guard_blocks_external_hosts_and_allows_loopback():
+    from gearinspect.app import offline_guard
+
+    with offline_guard.guarded() as attempts:
+        with pytest.raises(offline_guard.NetworkBlockedError):
+            socket.create_connection(("example.com", 443), timeout=1)
+        with pytest.raises(offline_guard.NetworkBlockedError):
+            socket.getaddrinfo("pypi.org", 443)
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            with pytest.raises(offline_guard.NetworkBlockedError):
+                s.connect(("93.184.216.34", 80))
+            assert s.connect_ex(("127.0.0.1", 9)) != 0  # loopback is allowed (nothing listens there)
+        finally:
+            s.close()
+        assert socket.getaddrinfo("localhost", 80)
+    assert len(attempts) == 3
+    assert not offline_guard.is_installed()
+
+
+def test_app_main_installs_guard(tmp_path, capsys):
+    pytest.importorskip("PySide6")
+    from gearinspect.app import offline_guard
+    from gearinspect.app.bootstrap import main
+
+    assert main(["--data-dir", str(tmp_path / "d"), "--smoke-test"]) == 0
+    assert offline_guard.is_installed()
+    with pytest.raises(offline_guard.NetworkBlockedError):
+        socket.create_connection(("example.com", 80), timeout=1)

@@ -1,0 +1,168 @@
+"""Build and verify the GearInspect package (Windows: dist/GearInspect/GearInspect.exe).
+
+    python packaging/build.py            build + verify + self-test of the built program
+    python packaging/build.py --zip      also write dist/GearInspect-<version>-<platform>.zip
+
+Requires the build extra: pip install -e ".[build]". Outputs go to build/ and
+dist/ (git-ignored). Exit code is non-zero, with a clear message, if any step
+fails, so CI marks the build as failed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / "dist"
+APP_DIR = DIST / "GearInspect"
+WORK = ROOT / "build" / "pyinstaller"
+EXE_NAME = "GearInspect.exe" if sys.platform == "win32" else "GearInspect"
+
+
+class BuildError(RuntimeError):
+    pass
+
+
+def step(title: str) -> None:
+    print(f"\n=== {title} ===", flush=True)
+
+
+def version() -> str:
+    sys.path.insert(0, str(ROOT / "src"))
+    from gearinspect import __version__
+
+    return __version__
+
+
+def run_pyinstaller() -> None:
+    step("PyInstaller")
+    for path in (APP_DIR, WORK):
+        if path.exists():
+            shutil.rmtree(path)
+    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--log-level", "WARN",
+           "--distpath", str(DIST), "--workpath", str(WORK), str(ROOT / "packaging" / "gearinspect.spec")]
+    print(" ".join(cmd), flush=True)
+    if subprocess.run(cmd, cwd=ROOT).returncode != 0:
+        raise BuildError("PyInstaller failed (see output above)")
+
+
+def verify_layout() -> None:
+    step("Package layout")
+    internal = APP_DIR / "_internal"
+    required = {
+        "program": APP_DIR / EXE_NAME,
+        "examples (12 SYNTHETIC PDFs)": APP_DIR / "examples" / "README.md",
+        "third-party notices": APP_DIR / "licenses" / "THIRD_PARTY_NOTICES.txt",
+        "Qt license notice": APP_DIR / "licenses" / "pyside6-essentials" / "QT_LGPL_NOTICE.txt",
+        "README": APP_DIR / "BENIOKU.txt",
+        "translations": internal / "gearinspect" / "localization" / "tr.json",
+        "migration env": internal / "gearinspect" / "persistence" / "migrations" / "env.py",
+        "migration 0002": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0002_corrections.py",
+        "font": internal / "gearinspect" / "synthetic" / "fonts" / "LiberationSans-Regular.ttf",
+        "build info": internal / "gearinspect" / "_build_info.json",
+    }
+    missing = [f"{label}: {path.relative_to(ROOT)}" for label, path in required.items() if not path.is_file()]
+    pdfs = list((APP_DIR / "examples").glob("SYNTHETIC_*.pdf"))
+    if len(pdfs) != 12:
+        missing.append(f"examples: expected 12 PDFs, found {len(pdfs)}")
+    pdfium = [p for p in internal.rglob("*pdfium*") if p.suffix.lower() in (".dll", ".so", ".dylib")]
+    if not pdfium:
+        missing.append("PDFium library (pypdfium2_raw)")
+    qt_platforms = [p.name for p in internal.rglob("platforms/*") if p.is_file()]
+    if not qt_platforms:
+        missing.append("Qt platform plugins")
+    if missing:
+        raise BuildError("package incomplete:\n  " + "\n  ".join(missing))
+    size = sum(p.stat().st_size for p in APP_DIR.rglob("*") if p.is_file())
+    print(f"OK: {EXE_NAME}, {len(pdfs)} examples, PDFium {pdfium[0].name}, Qt platforms {sorted(qt_platforms)}")
+    print(f"package size: {size / 1e6:.1f} MB")
+
+
+def _run_program(args: list[str], env: dict[str, str], timeout: int) -> int:
+    print(" ".join([EXE_NAME, *args]), flush=True)
+    start = time.perf_counter()
+    proc = subprocess.run([str(APP_DIR / EXE_NAME), *args], env=env, timeout=timeout)
+    print(f"exit code {proc.returncode} after {time.perf_counter() - start:.1f} s")
+    return proc.returncode
+
+
+def test_built_program(report_dir: Path) -> None:
+    """Run the BUILT program (not the sources): self-test and a normal window start."""
+    report_dir.mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "GEARINSPECT_DATA_DIR")}
+
+    step("Self-test of the built program")
+    report_file = report_dir / "selftest-report.json"
+    code = _run_program(["--self-test", "--report", str(report_file)], {**env, "QT_QPA_PLATFORM": "offscreen"}, 600)
+    if not report_file.is_file():
+        raise BuildError(f"self-test wrote no report (exit code {code})")
+    report = json.loads(report_file.read_text(encoding="utf-8"))
+    for check in report["checks"]:
+        print(f"  [{'OK ' if check['ok'] else 'FAIL'}] {check['name']}: {check['detail'].splitlines()[0][:150]}")
+    if code != 0 or not report.get("ok"):
+        failed = [c for c in report["checks"] if not c["ok"]]
+        details = "\n".join(f"--- {c['name']}\n{c['detail']}" for c in failed)
+        raise BuildError(f"self-test failed (exit {code}); blocked network: {report['blocked_network_attempts']}"
+                         f"\n{details}")
+    print(f"self-test passed: {report['version_text']}, frozen={report['frozen']}, python {report['python']}")
+
+    step("Start test of the built program (real window, then close)")
+    smoke_env = dict(env)
+    if sys.platform != "win32" and not os.environ.get("DISPLAY"):
+        smoke_env["QT_QPA_PLATFORM"] = "offscreen"  # headless Linux build machine
+    with tempfile.TemporaryDirectory(prefix="gearinspect-smoke-") as tmp:
+        smoke_file = report_dir / "smoke-report.txt"
+        code = _run_program(["--smoke-test", "--data-dir", str(Path(tmp) / "data"), "--report", str(smoke_file)],
+                            smoke_env, 300)
+        text = smoke_file.read_text(encoding="utf-8").strip() if smoke_file.is_file() else ""
+        print(text)
+        if code != 0 or "smoke test OK" not in text:
+            raise BuildError(f"start test failed (exit {code})")
+
+
+def make_zip() -> Path:
+    step("ZIP")
+    arch = "x64" if platform.machine().lower() in ("amd64", "x86_64") else platform.machine().lower()
+    system = "windows" if sys.platform == "win32" else sys.platform
+    target = DIST / f"GearInspect-{version()}-{system}-{arch}.zip"
+    target.unlink(missing_ok=True)
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(APP_DIR.rglob("*")):
+            zf.write(path, Path("GearInspect") / path.relative_to(APP_DIR))
+    print(f"{target.relative_to(ROOT)} ({target.stat().st_size / 1e6:.1f} MB)")
+    return target
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--zip", action="store_true", help="also create a ZIP of the package")
+    p.add_argument("--skip-build", action="store_true", help="only verify/test an existing dist/GearInspect")
+    p.add_argument("--report-dir", default=str(DIST / "reports"), help="where test reports are written")
+    args = p.parse_args(argv)
+    try:
+        print(f"GearInspect {version()} - Python {sys.version.split()[0]} ({platform.platform()})")
+        if not args.skip_build:
+            run_pyinstaller()
+        verify_layout()
+        test_built_program(Path(args.report_dir))
+        if args.zip:
+            make_zip()
+    except (BuildError, subprocess.TimeoutExpired) as exc:
+        print(f"\nBUILD FAILED: {exc}", file=sys.stderr, flush=True)
+        return 1
+    print("\nBUILD OK", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

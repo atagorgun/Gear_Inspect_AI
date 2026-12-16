@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from gearinspect.app import runtime
 from gearinspect.app.pipeline import JobOutcome, JobStatus
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
@@ -71,7 +72,8 @@ class NewAnalysisPage(QWidget):
 
     # -- file selection --------------------------------------------------------
     def _choose_file(self) -> None:
-        name, _ = QFileDialog.getOpenFileName(self, self._tr.t("new.select_pdf"), "", "PDF (*.pdf)")
+        start = self._file.parent if self._file else runtime.examples_dir()  # SYNTHETIC examples by default
+        name, _ = QFileDialog.getOpenFileName(self, self._tr.t("new.select_pdf"), str(start or ""), "PDF (*.pdf)")
         if name:
             self.set_file(Path(name))
 

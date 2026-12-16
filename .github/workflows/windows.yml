@@ -1,0 +1,121 @@
+# Windows tests + GearInspect.exe package.
+# - Pull requests to main: tests on Python 3.12 and 3.13, then build and test the package.
+# - Every push/merge to main: the same, and the package is kept as a downloadable artifact.
+# - Manual start: Actions tab -> "Windows build" -> "Run workflow".
+# The package is a build artifact only; nothing is committed back to the repository.
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUTF8: "1"
+  QT_QPA_PLATFORM: offscreen
+
+jobs:
+  tests:
+    name: Tests (Python ${{ matrix.python }}, Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: x64
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Run all automated tests
+        run: python -m pytest -q -ra --junitxml=test-results.xml
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-py${{ matrix.python }}
+          path: test-results.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  package:
+    name: Build and test GearInspect.exe (Python 3.13 x64)
+    needs: tests
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          architecture: x64
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install (application + PyInstaller)
+        run: python -m pip install -e ".[build]"
+      - name: Read version
+        id: meta
+        shell: bash
+        run: |
+          version=$(python -c "import gearinspect; print(gearinspect.__version__)")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "artifact=GearInspect-$version-build${GITHUB_RUN_NUMBER}-windows-x64" >> "$GITHUB_OUTPUT"
+      - name: Build package, then test the built GearInspect.exe
+        # The real window start test runs without QT_QPA_PLATFORM (Windows desktop session).
+        run: |
+          Remove-Item Env:QT_QPA_PLATFORM
+          python packaging/build.py --report-dir dist/reports
+      - name: Upload Windows package (download as ZIP)
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.meta.outputs.artifact }}
+          path: dist/GearInspect/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 6
+      - name: Upload test reports of the built program
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-test-reports
+          path: dist/reports/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Summary
+        if: success()
+        shell: bash
+        run: |
+          {
+            echo "## GearInspect ${{ steps.meta.outputs.version }} - Windows package ready"
+            echo ""
+            echo "Download: **Artifacts** section below -> \`${{ steps.meta.outputs.artifact }}\` (ZIP)."
+            echo "Unzip and start \`GearInspect.exe\`. No Python needed. Data stays in \`%LOCALAPPDATA%\\GearInspectAI\`."
+            echo ""
+            echo "Commit \`${GITHUB_SHA::7}\`, build ${GITHUB_RUN_NUMBER}. Self-test of the built program: passed."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Failure report
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "## Windows package build FAILED"
+            echo ""
+            echo "No package was published for this run. Open the failed step above for the error."
+            echo "The self-test report (if any) is in the \`package-test-reports\` artifact."
+          } >> "$GITHUB_STEP_SUMMARY"

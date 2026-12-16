@@ -47,7 +47,7 @@
   "settings.heading": "Settings",
   "settings.language": "Interface language",
   "settings.data_dir": "Data folder",
-  "settings.versions": "Application {app} · Decision engine {engine} · Database schema {schema}",
+  "settings.versions": "Application version {app} · Decision engine {engine} · Database schema {schema}",
   "lang.tr": "Türkçe",
   "lang.en": "English",
   "verdict.OK": "OK",
@@ -226,5 +226,11 @@
   "xlsx.no_standard": "No standard formula applied; only the limits printed in the report were compared.",
   "xlsx.self_reported": "Reviewer names are self-reported, not authentication.",
   "xlsx.correction.VALUE_CORRECTION": "Value correction",
-  "xlsx.correction.VALUE_CONFIRMATION": "Value confirmation"
+  "xlsx.correction.VALUE_CONFIRMATION": "Value confirmation",
+  "settings.data_note": "Database, documents and analysis history stay in this folder; they are kept when the program folder is deleted or a new version is installed. A backup is made automatically before a schema upgrade (backups).",
+  "settings.examples": "Synthetic example PDFs",
+  "settings.licenses": "Third-party licenses",
+  "settings.not_packaged": "(Windows package only)",
+  "startup.db_too_new": "The database was created by a newer GearInspect version (schema {revision}). To protect the records it was not opened or changed. Please use the latest version.\n\n{path}",
+  "startup.failed": "The program could not start: {detail}\n\nDetails are in the log file: {log}"
 }

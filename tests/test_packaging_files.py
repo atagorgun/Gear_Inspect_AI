@@ -62,5 +62,7 @@ def test_license_collection(tmp_path):
     for component in ("PySide6_Essentials", "pdfplumber", "pypdfium2", "openpyxl", "SQLAlchemy", "Python",
                       "PyInstaller bootloader", "Liberation Sans"):
         assert component in notice, component
-    assert (tmp_path / "licenses" / "pyside6-essentials" / "LGPL-3.0.txt").is_file()
+    for qt in ("pyside6-essentials", "shiboken6"):  # shipped whether or not the wheel has license files
+        for text in ("LGPL-3.0.txt", "GPL-3.0.txt", "QT_LGPL_NOTICE.txt"):
+            assert (tmp_path / "licenses" / qt / text).is_file(), (qt, text)
     assert list((tmp_path / "licenses" / "pypdfium2").rglob("*.txt"))

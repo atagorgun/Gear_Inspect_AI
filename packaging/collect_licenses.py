@@ -26,8 +26,10 @@ from packaging.requirements import Requirement
 HERE = Path(__file__).resolve().parent
 LICENSE_NAME = re.compile(r"(^|/)(LICEN[CS]E|COPYING|NOTICE|AUTHORS)[^/]*$", re.IGNORECASE)
 
-# Distributions whose wheels carry no license file: documented fallback texts.
-FALLBACK = {
+# Qt for Python: the LGPL/GPL texts and the relinking notice are always shipped,
+# whether or not the platform's wheel carries its own license files (the Linux
+# wheels carry none, the Windows wheels do).
+QT_TEXTS = {
     "pyside6-essentials": ["LGPL-3.0.txt", "GPL-3.0.txt"],
     "shiboken6": ["LGPL-3.0.txt", "GPL-3.0.txt"],
 }
@@ -117,11 +119,12 @@ def collect(target: Path) -> list[str]:
         name, version = dist.metadata["Name"], dist.version
         folder = target / _key(name)
         copied = _copy_dist_licenses(dist, folder)
-        if not copied and _key(name) in FALLBACK:
+        if _key(name) in QT_TEXTS:
             folder.mkdir(parents=True, exist_ok=True)
-            for text in FALLBACK[_key(name)]:
-                shutil.copyfile(HERE / "license_texts" / text, folder / text)
-                copied.append(text)
+            for text in QT_TEXTS[_key(name)]:
+                if text not in copied:
+                    shutil.copyfile(HERE / "license_texts" / text, folder / text)
+                    copied.append(text)
             (folder / "QT_LGPL_NOTICE.txt").write_text(QT_NOTE + "\n", encoding="utf-8")
             copied.append("QT_LGPL_NOTICE.txt")
         if not copied:

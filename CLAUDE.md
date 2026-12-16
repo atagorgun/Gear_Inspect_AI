@@ -21,7 +21,7 @@ Read `README.md`, `docs/REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/DECISION
 
 ## Development contract
 - Implement only the active task. Do not scaffold heavyweight future integrations without a need. Interfaces can be small; use explicit unsupported outcomes.
-- Python 3.12, `src/gearinspect` package layout; type hints, clear module boundaries, no UI dependency in domain engine. Use Decimal from strings for comparisons, canonical units, pure functions and versioned rules.
+- Python 3.12 or 3.13 (both tested; 3.13 approved by the user 2026-12-16), `src/gearinspect` package layout; type hints, clear module boundaries, no UI dependency in domain engine. Use Decimal from strings for comparisons, canonical units, pure functions and versioned rules.
 - Start with `tasks/01_foundation.md`, then stop at its exit gate. User explicitly initiates the next task. Do not start later phases automatically.
 - Use synthetic or authorized public sample data only. No external downloads without user approval during development; runtime must be offline. If environment lacks packages, give exact missing requirements and do not pretend tests ran.
 - Keep `docs/PROGRESS.md` updated with completed work, test outputs, risks, next task and decisions; document changes to specifications. Keep changes reviewable, avoid destructive commands, never overwrite user data, do not commit/push without user request.

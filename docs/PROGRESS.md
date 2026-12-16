@@ -142,3 +142,84 @@ Test-plan coverage: T06, T11, T12 (simulated duplicate conflict), T14 (EN/DE/TR 
 - No outbound runtime: **PASS** for the S2 flow (socket guard test).
 
 Next: user reviews S2 on Windows. Task 03 only on explicit request.
+
+---
+
+## 2026-12-16 — Windows packaging (user request before S3; not a roadmap task)
+
+Started from main `c3db31e` (S2 merged) after the user confirmed S2 on Windows. Task 03 not started.
+
+### Implemented
+- **Windows program** (`packaging/gearinspect.spec`, `packaging/build.py`, `packaging/launcher.py`):
+  - PyInstaller one-folder build `GearInspect.exe`, Python 3.13 x64, windowed, no UPX.
+  - Bundles Qt (Widgets only), translations, Alembic migrations, pdfplumber/pdfminer, pypdfium2 (PDFium), openpyxl and the font.
+  - Next to the exe: `examples\`, `licenses\`, `BENIOKU.txt`, `README.txt`.
+  - `build.py` checks the layout, then runs the built exe with `--self-test` and `--smoke-test` (real window platform). It prints `BUILD OK` / `BUILD FAILED: …`.
+- **CI** (`.github/workflows/windows.yml`):
+  - Tests on windows-latest with Python 3.12 and 3.13.
+  - Then package build and test on 3.13.
+  - Artifact `GearInspect-<version>-build<run>-windows-x64` (90 days) for pull requests, pushes to main and manual runs.
+  - Test reports are uploaded even on failure; the job summary states success or failure.
+- **Self-test** (`app/selftest.py`, `--self-test --report file.json`): 7 checks with the network guard on, using a temporary data folder:
+  - resources;
+  - database;
+  - all 12 examples give their expected verdict;
+  - page image;
+  - correction creates a new run;
+  - TR/EN Excel;
+  - GUI with a background job and the evidence image.
+- **Data safety across versions** (`persistence/database.py`):
+  - Data stays in `%LOCALAPPDATA%`.
+  - A backup is written before migrating an existing DB.
+  - A DB with an unknown (newer) revision is refused untouched; startup dialog, exit 3.
+- **Offline guard** (`app/offline_guard.py`): installed at every start. It blocks non-loopback connections and name lookups.
+- **Startup**: log file `<data>\logs\gearinspect.log`; error dialog on startup failure.
+- **Version** 0.2.0, single source. It is shown in the window title, the status bar (with build number/commit/date) and Settings. Settings also shows the data, examples and licenses folders.
+- **Examples** (`examples/`):
+  - 12 SYNTHETIC PDFs: OK / NOK / INSUFFICIENT_DATA / REVIEW_REQUIRED × TR / EN / DE, plus a TR/EN README.
+  - The generator option is `--examples DIR`.
+  - The file dialog opens on the examples folder.
+- **Turkish glyphs**: synthetic PDFs embed a subset of Liberation Sans 2.1.5 (OFL 1.1), made by the stdlib subsetter `synthetic/ttf_subset.py`. ğ Ğ ş Ş İ ı now draw in page images; the text layer is unchanged.
+- **Licenses** (`packaging/collect_licenses.py`):
+  - Copies the license files of every runtime package, the Python runtime, the PyInstaller bootloader and Liberation Sans.
+  - Always ships the Qt LGPL/GPL texts and the relinking notice.
+  - Writes `THIRD_PARTY_NOTICES.txt`; the build fails on any unlicensed component.
+
+### Commands and results
+Local (Linux):
+```
+.venv/bin/python -m pytest -q                                   -> 273 passed, 1 skipped (Python 3.12.3; skip = PyInstaller not installed)
+.venv313/bin/python -m pytest -q -W error::DeprecationWarning   -> 274 passed (Python 3.13.18)
+.venv313/bin/python packaging/build.py --zip                    -> BUILD OK (Linux trial; frozen self-test 7/7 OK)
+```
+The 218 S1/S2 tests are all still included and pass. New tests:
+- `test_examples.py`
+- `test_packaging_support.py`
+- `test_packaging_files.py`
+- Glyph/font tests in `test_synthetic_pdf.py`
+- Guard tests in `test_offline.py`
+
+GitHub Actions, PR #4:
+- **Run 1**: tests passed. The package step failed in the layout check: `QT_LGPL_NOTICE.txt` was missing, because the Windows PySide6 wheels carry their own license files and the notice was only written as a fallback. Fixed; the test now requires the notice.
+- **Run 2** (`6c85615`), all green:
+  - Tests on Python 3.12: 273 passed, 1 skipped.
+  - Tests on Python 3.13: 273 passed, 1 skipped.
+  - Package layout OK (`pdfium.dll`, Qt platforms qwindows/qoffscreen/qminimal/qdirect2d); package size 151.0 MB.
+  - Self-test of the built exe: 7/7 OK, frozen=True, Python 3.13.17.
+  - Smoke test with the real Windows platform: OK.
+  - Artifact `GearInspect-0.2.0-build2-windows-x64`: 71 MB ZIP.
+  - Only PyInstaller warnings: optional hidden imports tzdata, pysqlite2, MySQLdb (not used).
+
+### Limitations and risks
+- The exe is unsigned, so SmartScreen and antivirus warnings are possible. Signing and an installer are S7.
+- Artifacts require a GitHub login and expire after 90 days.
+- A PR build shows the PR merge commit in its version text.
+- Downgrading to an older program version over a newer database is refused by design.
+- Qt's own third-party notice list is referenced by URL, not yet bundled in full (S7 release review).
+- The CI window test runs on a Windows Server runner. Behaviour on the user's desktop (DPI, antivirus, folders with spaces or Turkish characters) still needs the user's check.
+
+### Gate
+- Windows package build and automated tests in CI: **PASS** (run 2 of PR #4).
+- User check of the downloaded package on their Windows PC: **PENDING**.
+
+Next: user tests the artifact. Task 03 only on explicit request.

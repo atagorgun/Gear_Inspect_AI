@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gearinspect"
-version = "0.1.0a1"
-description = "GearInspect AI - offline, bilingual (TR/EN) decision-support assistant for gear measurement reports (S1 foundation)"
+dynamic = ["version"]  # single source: gearinspect.__version__
+description = "GearInspect AI - offline, bilingual (TR/EN) decision-support assistant for gear measurement reports"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 classifiers = [
@@ -28,6 +28,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Windows packaging (build machine / CI only, never needed by the end user)
+build = ["pyinstaller>=6.11,<7"]
 
 [project.scripts]
 gearinspect = "gearinspect.app.bootstrap:main"
@@ -35,8 +37,11 @@ gearinspect = "gearinspect.app.bootstrap:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.dynamic]
+version = {attr = "gearinspect.__version__"}
+
 [tool.setuptools.package-data]
-gearinspect = ["localization/*.json"]
+gearinspect = ["localization/*.json", "synthetic/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

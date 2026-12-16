@@ -1,0 +1,8 @@
+# Binary files: never convert line endings (byte-exact synthetic examples, fonts).
+*.pdf binary
+*.ttf binary
+*.png binary
+*.xlsx binary
+
+# Windows README files in the package: CRLF for old Notepad versions
+packaging/*.txt text eol=crlf

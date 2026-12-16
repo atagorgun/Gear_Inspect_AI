@@ -87,3 +87,74 @@ def test_cli_writes_and_never_overwrites(tmp_path, capsys):
     assert "SYNTHETIC" in capsys.readouterr().out
     with pytest.raises(FileExistsError):
         main([str(out)])
+
+
+# -- embedded font (Turkish glyphs in page images) --------------------------------
+
+FONT_SHA256 = "4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144"  # Liberation Sans 2.1.5
+
+
+def _font_bytes():
+    from importlib.resources import files
+
+    return files("gearinspect.synthetic").joinpath("fonts", "LiberationSans-Regular.ttf").read_bytes()
+
+
+def test_shipped_font_is_unmodified_and_licensed():
+    import hashlib
+    from importlib.resources import files
+
+    assert hashlib.sha256(_font_bytes()).hexdigest() == FONT_SHA256
+    license_text = files("gearinspect.synthetic").joinpath("fonts", "OFL-LiberationSans.txt").read_text("utf-8")
+    assert "SIL OPEN FONT LICENSE Version 1.1" in license_text and "unmodified" in license_text
+
+
+def test_subset_keeps_needed_glyphs_and_valid_checksum():
+    import struct
+
+    from gearinspect.synthetic.ttf_subset import TrueTypeFont, _checksum
+
+    full = TrueTypeFont(_font_bytes())
+    sub_bytes = full.subset("Ağşı")
+    sub = TrueTypeFont(sub_bytes)
+    assert len(sub_bytes) < len(_font_bytes()) // 4
+    for ch in "Ağşı":
+        gid = full.cmap[ord(ch)]
+        assert sub.glyph_data(gid) == full.glyph_data(gid) and sub.glyph_data(gid)
+        for component in full.components(gid):
+            assert sub.glyph_data(component)
+    assert sub.glyph_data(full.cmap[ord("Z")]) == b""  # unused outline removed
+    assert sub.cmap == full.cmap and sub.num_glyphs == full.num_glyphs
+    assert _checksum(sub_bytes) == 0xB1B0AFBA  # head.checkSumAdjustment is correct
+    assert struct.unpack(">h", sub.tables[b"head"][50:52])[0] == 1
+
+
+@pytest.mark.parametrize("letter", list("ğĞşŞıİçÇöÖüÜ"))
+def test_turkish_letters_are_drawn_in_page_images(letter):
+    from io import BytesIO
+
+    from PIL import Image
+
+    png = render_page_png(build_pdf([[TextItem(40, 40, letter, size=40)]]), 0, scale=1.0)
+    img = Image.open(BytesIO(png)).convert("L").crop((30, 30, 90, 100))
+    dark = sum(1 for p in img.tobytes() if p < 128)
+    assert dark > 40, f"{letter!r} not drawn"
+
+
+def test_accented_letters_differ_from_base_letters():
+    from io import BytesIO
+
+    from PIL import Image
+
+    def ink(text):
+        png = render_page_png(build_pdf([[TextItem(40, 40, text, size=40)]]), 0, scale=1.0)
+        return Image.open(BytesIO(png)).convert("L").crop((30, 20, 90, 100)).tobytes()
+
+    for accented, base in (("ğ", "g"), ("Ğ", "G"), ("ş", "s"), ("Ş", "S"), ("ı", "i"), ("İ", "I")):
+        assert ink(accented) != ink(base), accented
+
+
+def test_text_box_top_matches_requested_position():
+    pdf = extract_text(build_pdf([[TextItem(100, 200, "Ölçülen", size=9)]]))
+    w = pdf.pages[0].words[0]
+    assert w.text == "Ölçülen" and abs(float(w.top) - 200) < 0.05

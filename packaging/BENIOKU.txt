@@ -1,0 +1,32 @@
+GearInspect AI - Windows paketi (Türkçe)
+=========================================
+
+Çalıştırma
+- Bu klasördeki GearInspect.exe dosyasına çift tıklayın. Python veya başka bir
+  araç kurmanız gerekmez. Program internet bağlantısı kullanmaz.
+- Klasörü (ZIP'ten çıkardıktan sonra) istediğiniz yere taşıyabilirsiniz, ör.
+  C:\Programlar\GearInspect. _internal klasörü GearInspect.exe ile aynı yerde
+  kalmalıdır.
+
+Verileriniz
+- Veritabanı, içe aktarılan belgeler, analiz geçmişi, Excel çıktıları ve
+  günlükler program klasöründe DEĞİL, şu klasörde saklanır:
+      %LOCALAPPDATA%\GearInspectAI\GearInspectAI_Data
+- Yeni sürüme geçerken eski program klasörünü silip yenisini çıkarmanız yeterli;
+  kayıtlarınız korunur. Veritabanı şeması yükseltilmeden önce otomatik yedek
+  alınır (backups klasörü).
+
+Örnek dosyalar
+- examples klasöründeki PDF'ler SENTETİKTİR (gerçek ölçüm raporu değildir).
+  Ayrıntılar: examples\README.md
+
+Kurulum kontrolü (isteğe bağlı)
+- PowerShell'de bu klasörde:
+      .\GearInspect.exe --self-test --report selftest.json
+      Get-Content selftest.json
+  "ok": true görünmelidir. Test geçici bir klasör kullanır, verilerinize dokunmaz.
+
+Lisanslar
+- Üçüncü taraf bileşenlerin lisansları: licenses\THIRD_PARTY_NOTICES.txt
+
+Bu bir karar destek aracıdır; parçaları otomatik olarak onaylamaz.

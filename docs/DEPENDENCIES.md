@@ -1,6 +1,6 @@
 # Dependency and license inventory
 
-Recorded from the actual S1 test environments (Linux container, Python 3.12.3 and 3.13.18, 2026-12-16) using installed package metadata. Supported Python: **3.12 and 3.13** (`requires-python = ">=3.12,<3.14"`). Versions are **tested**, not yet pinned for deployment: pinning with hashes happens in S7 after Windows compatibility tests (docs/ARCHITECTURE.md). No model weights, OCR assets, fonts or standards are used in S1/S2 (the synthetic PDF writer references the standard Helvetica font name only; no font file is shipped).
+Recorded from the actual S1 test environments (Linux container, Python 3.12.3 and 3.13.18, 2026-12-16) using installed package metadata. Supported Python: **3.12 and 3.13** (`requires-python = ">=3.12,<3.14"`). Versions are **tested**, not yet pinned for deployment: pinning with hashes happens in S7 after Windows compatibility tests (docs/ARCHITECTURE.md). No model weights, OCR assets or standards are used. One font file is shipped for the synthetic PDF writer (Liberation Sans, see below).
 
 ## Runtime (declared in `pyproject.toml`)
 | Package | Tested version | License (metadata) | Purpose | Redistribution notes |
@@ -49,6 +49,21 @@ Windows itself was not available in this environment; the user's Windows run is 
 
 ## S2 dependency check (2026-12-16)
 Added with user approval for task S2 (pdfplumber, pypdfium2, openpyxl and their transitive packages). Licenses above are taken from installed package metadata (Python 3.12.3 and 3.13.18). PyPI shows Windows x64 wheels usable by CPython 3.13 for every binary package (pypdfium2 `py3-none-win_amd64`, pillow/cffi/charset-normalizer `cp313-win_amd64`, cryptography `abi3-win_amd64`); pdfplumber, pdfminer.six, openpyxl, et_xmlfile, pycparser are pure Python. The minimum versions were tested: 218 tests passed; openpyxl 3.1.2 emitted `datetime.utcnow()` deprecation warnings on 3.13, so the declared minimum is 3.1.5. All three libraries are imported lazily (not at application start; a test checks this). They make no network calls (socket-guard test).
+
+## Bundled assets
+| Asset | Version | License | Purpose | Redistribution notes |
+|---|---|---|---|---|
+| Liberation Sans Regular (`src/gearinspect/synthetic/fonts/LiberationSans-Regular.ttf`) | 2.1.5 (copied from the local Debian package `fonts-liberation 1:2.1.5-3`; no download), sha256 `4659bc0c…7b144` | SIL Open Font License 1.1 | Embedded (as a glyph subset) in SYNTHETIC PDFs so page images draw Turkish letters (ğ Ğ ş Ş İ ı) | The font file is shipped unmodified with the OFL text (`OFL-LiberationSans.txt`); "Liberation" is a Reserved Font Name, so no modified font file is distributed. Subsets exist only inside generated PDFs (allowed by OFL as embedding in a document). |
+| GPL-3.0 / LGPL-3.0 texts (`packaging/license_texts/`) | — | (license texts) | Shipped with the Windows package for PySide6/shiboken6 | Copied from the local `/usr/share/common-licenses`. `QT_LGPL_NOTICE.txt` explains how to replace the Qt/PySide6 libraries. |
+
+## Packaging only (`.[build]`, not shipped as a library)
+| Package | Tested version | License | Notes |
+|---|---|---|---|
+| pyinstaller | 6.22.3 (range `>=6.11,<7`) | GPL-2.0-or-later with bootloader exception | The exception allows distributing the built program under any terms. The bootloader is part of `GearInspect.exe`; its license (`COPYING.txt`) is shipped in `licenses/pyinstaller/`. |
+| pyinstaller-hooks-contrib | 2026.11 | GPL-2.0-or-later / Apache-2.0 (dual) | Build-time hooks only. |
+| altgraph | 0.17.5 | MIT | PyInstaller dependency, build time only. |
+
+Windows package layout (one-folder): PySide6/shiboken6 and Qt stay as separate, replaceable DLLs in `_internal\` (LGPL relinking requirement); UPX is not used. `packaging/collect_licenses.py` copies the license files of every runtime package (plus the Python runtime, PyInstaller bootloader and Liberation Sans) into `licenses\` and writes `THIRD_PARTY_NOTICES.txt`; the build fails if any component has no license file. Linux trial build: 21 components, 68 files. Still open for S7: the full list of Qt's own third-party notices for the shipped Qt modules, and code signing.
 
 ## Development only (`.[dev]`)
 | Package | Tested version | License |

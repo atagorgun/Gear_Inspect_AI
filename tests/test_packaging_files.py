@@ -1,0 +1,68 @@
+"""Packaging files: spec inputs exist, outputs are never committed, licenses collectable."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGING = ROOT / "packaging"
+
+
+def test_spec_inputs_exist():
+    spec = (PACKAGING / "gearinspect.spec").read_text(encoding="utf-8")
+    assert "console=False" in spec and 'name="GearInspect"' in spec and "COLLECT(" in spec  # windowed, onedir
+    for name in ("launcher.py", "README.txt", "BENIOKU.txt", "collect_licenses.py", "build.py",
+                 "license_texts/LGPL-3.0.txt", "license_texts/GPL-3.0.txt"):
+        assert (PACKAGING / name).is_file(), name
+    assert "migrations/versions/*.py" in spec and "include_py_files=True" in spec
+
+
+def test_package_readmes_explain_data_location_and_synthetic_examples():
+    tr = (PACKAGING / "BENIOKU.txt").read_text(encoding="utf-8")
+    en = (PACKAGING / "README.txt").read_text(encoding="utf-8")
+    for text in (tr, en):
+        assert r"%LOCALAPPDATA%\GearInspectAI\GearInspectAI_Data" in text
+        assert "--self-test" in text and "THIRD_PARTY_NOTICES.txt" in text
+    assert "SENTETİK" in tr and "SYNTHETIC" in en
+
+
+@pytest.mark.parametrize("path", ["build/x", "dist/GearInspect/GearInspect.exe", "dist/a.zip", ".venv313/x",
+                                  "src/gearinspect/_build_info.json"])
+def test_build_outputs_are_ignored(path):
+    result = subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT)
+    assert result.returncode == 0, f"{path} is not git-ignored"
+
+
+def test_examples_are_not_ignored():
+    result = subprocess.run(["git", "check-ignore", "-q", "examples/SYNTHETIC_OK_TR.pdf"], cwd=ROOT)
+    assert result.returncode == 1
+
+
+def test_workflow_builds_tests_and_uploads():
+    wf = (ROOT / ".github" / "workflows" / "windows.yml").read_text(encoding="utf-8")
+    assert "windows-latest" in wf and '"3.12", "3.13"' in wf and "python -m pytest" in wf
+    assert "packaging/build.py" in wf and "upload-artifact" in wf
+    assert "branches: [main]" in wf and "pull_request" in wf
+
+
+def test_license_collection(tmp_path):
+    pytest.importorskip("PyInstaller")
+    import sys
+
+    sys.path.insert(0, str(PACKAGING))
+    try:
+        import collect_licenses
+    finally:
+        sys.path.remove(str(PACKAGING))
+    assert collect_licenses.collect(tmp_path / "licenses") == []
+    notice = (tmp_path / "licenses" / "THIRD_PARTY_NOTICES.txt").read_text(encoding="utf-8")
+    for component in ("PySide6_Essentials", "pdfplumber", "pypdfium2", "openpyxl", "SQLAlchemy", "Python",
+                      "PyInstaller bootloader", "Liberation Sans"):
+        assert component in notice, component
+    for qt in ("pyside6-essentials", "shiboken6"):  # shipped whether or not the wheel has license files
+        for text in ("LGPL-3.0.txt", "GPL-3.0.txt", "QT_LGPL_NOTICE.txt"):
+            assert (tmp_path / "licenses" / qt / text).is_file(), (qt, text)
+    assert list((tmp_path / "licenses" / "pypdfium2").rglob("*.txt"))

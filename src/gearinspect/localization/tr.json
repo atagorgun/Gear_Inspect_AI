@@ -47,7 +47,7 @@
   "settings.heading": "Ayarlar",
   "settings.language": "Arayüz dili",
   "settings.data_dir": "Veri klasörü",
-  "settings.versions": "Uygulama {app} · Karar motoru {engine} · Veritabanı şeması {schema}",
+  "settings.versions": "Uygulama sürümü {app} · Karar motoru {engine} · Veritabanı şeması {schema}",
   "lang.tr": "Türkçe",
   "lang.en": "English",
   "verdict.OK": "UYGUN (OK)",
@@ -226,5 +226,11 @@
   "xlsx.no_standard": "Standart formülü uygulanmadı; yalnızca rapordaki limitler karşılaştırıldı.",
   "xlsx.self_reported": "İnceleme adları beyana dayalıdır; kimlik doğrulaması değildir.",
   "xlsx.correction.VALUE_CORRECTION": "Değer düzeltme",
-  "xlsx.correction.VALUE_CONFIRMATION": "Değer onayı"
+  "xlsx.correction.VALUE_CONFIRMATION": "Değer onayı",
+  "settings.data_note": "Veritabanı, belgeler ve analiz geçmişi bu klasörde kalır; program klasörü silinse veya yeni sürüm kurulsa da korunur. Şema yükseltmesinden önce otomatik yedek alınır (backups).",
+  "settings.examples": "Sentetik örnek PDF'ler",
+  "settings.licenses": "Üçüncü taraf lisansları",
+  "settings.not_packaged": "(yalnızca Windows paketinde)",
+  "startup.db_too_new": "Veritabanı bu programdan daha yeni bir GearInspect sürümüyle oluşturulmuş (şema {revision}). Kayıtları korumak için veritabanı açılmadı ve değiştirilmedi. Lütfen en güncel sürümü kullanın.\n\n{path}",
+  "startup.failed": "Program başlatılamadı: {detail}\n\nAyrıntılar günlük dosyasında: {log}"
 }

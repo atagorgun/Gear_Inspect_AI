@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from . import report_format as fmt
 from .pdf_writer import TextItem, build_pdf
@@ -143,14 +144,48 @@ def scenario(name: str, language: str = "en") -> SyntheticReport:
 
 SCENARIOS = ("ok", "nok", "disagreement", "missing")
 
+# Ready-made example files (examples/ folder and the Windows package):
+# expected program verdict -> scenario. All are SYNTHETIC, not real data.
+EXAMPLES = (("OK", "ok"), ("NOK", "nok"), ("INSUFFICIENT_DATA", "missing"), ("REVIEW_REQUIRED", "disagreement"))
+EXAMPLE_LANGUAGES = ("tr", "en", "de")
+
+
+def example_name(expected: str, language: str) -> str:
+    return f"SYNTHETIC_{expected}_{language.upper()}.pdf"
+
+
+def example_files() -> dict[str, bytes]:
+    """File name -> PDF bytes for every example (deterministic)."""
+    return {example_name(expected, lang): render(scenario(name, lang))
+            for expected, name in EXAMPLES for lang in EXAMPLE_LANGUAGES}
+
+
+def write_examples(directory: Path, *, overwrite: bool = False) -> list[Path]:
+    directory.mkdir(parents=True, exist_ok=True)
+    written = []
+    for file_name, data in example_files().items():
+        target = directory / file_name
+        with open(target, "wb" if overwrite else "xb") as fh:
+            fh.write(data)
+        written.append(target)
+    return written
+
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m gearinspect.synthetic",
-                                description="Write a SYNTHETIC GI-SYNTH-1 test PDF (not real data).")
-    p.add_argument("output")
+                                description="Write SYNTHETIC GI-SYNTH-1 test PDFs (not real data).")
+    p.add_argument("output", nargs="?", help="PDF file to write (never overwritten)")
     p.add_argument("--language", choices=sorted(fmt.LANGUAGES), default="en")
     p.add_argument("--scenario", choices=SCENARIOS, default="nok")
+    p.add_argument("--examples", metavar="DIR", help="write all ready-made example PDFs into DIR")
+    p.add_argument("--overwrite", action="store_true", help="with --examples: replace existing example files")
     args = p.parse_args(argv)
+    if args.examples:
+        files = write_examples(Path(args.examples), overwrite=args.overwrite)
+        print(f"{len(files)} SYNTHETIC example PDFs written to {args.examples}")
+        return 0
+    if not args.output:
+        p.error("output file or --examples DIR is required")
     data = render(scenario(args.scenario, args.language))
     with open(args.output, "xb") as fh:  # never overwrite an existing file
         fh.write(data)

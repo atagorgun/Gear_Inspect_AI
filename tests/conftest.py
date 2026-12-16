@@ -7,6 +7,8 @@ import uuid
 
 import pytest
 
+import gearinspect.app.offline_guard as offline_guard  # capture real socket functions first
+
 from gearinspect.domain.enums import (
     DeviceVerdict,
     Flank,
@@ -85,6 +87,13 @@ def obs(
         evidence=(evidence(value or ""),) if with_evidence else (),
         verification_state=verification,
     )
+
+
+@pytest.fixture(autouse=True)
+def _remove_network_guard():
+    """bootstrap.main() installs the process-wide guard; keep tests independent."""
+    yield
+    offline_guard.uninstall()
 
 
 @pytest.fixture

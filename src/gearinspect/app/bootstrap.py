@@ -1,46 +1,139 @@
-"""Command-line entry point: ``python -m gearinspect``.
+"""Command-line entry point: ``python -m gearinspect`` / ``GearInspect.exe``.
 
 Qt is imported only here (lazily), so the domain and persistence layers can be
-used and tested without a GUI. No AI, OCR or network is started.
+used and tested without a GUI. No AI, OCR or network is started; an in-process
+guard blocks any outgoing connection to a non-local host.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import logging.handlers
 import sys
+from pathlib import Path
 
 from gearinspect import __version__
 from gearinspect.localization import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, Translator
 
+from . import offline_guard, runtime
 from .config import DataPaths, resolve_data_root
 from .services import AnalysisService, create_context
 
+_log = logging.getLogger("gearinspect")
+
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="gearinspect", description="GearInspect AI (S1 foundation)")
+    p = argparse.ArgumentParser(prog="gearinspect", description="GearInspect AI")
     p.add_argument("--data-dir", help="data folder (default: per-user folder or GEARINSPECT_DATA_DIR)")
     p.add_argument("--lang", choices=SUPPORTED_LANGUAGES, default=DEFAULT_LANGUAGE)
-    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    p.add_argument("--version", action="version", version=f"%(prog)s {runtime.version_text()}")
     p.add_argument("--smoke-test", action="store_true",
                    help="build the main window, then exit immediately (installation check)")
+    p.add_argument("--self-test", action="store_true",
+                   help="check all core functions with a temporary data folder, then exit (0 = passed)")
+    p.add_argument("--report", help="with --self-test/--smoke-test: write the result to this file")
     return p
 
 
+def setup_logging(log_dir: Path | None) -> None:
+    root = logging.getLogger()
+    if any(getattr(h, "_gearinspect", False) for h in root.handlers):
+        return
+    root.setLevel(logging.INFO)
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    handlers: list[logging.Handler] = []
+    if log_dir is not None:
+        try:
+            log_dir.mkdir(parents=True, exist_ok=True)
+            handlers.append(logging.handlers.RotatingFileHandler(
+                log_dir / "gearinspect.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8"))
+        except OSError:
+            pass  # logging must never stop the program
+    if sys.stderr is not None:  # the windowed package has no console
+        stream = logging.StreamHandler(sys.stderr)
+        stream.setLevel(logging.WARNING)
+        handlers.append(stream)
+    for h in handlers:
+        h.setFormatter(fmt)
+        h._gearinspect = True  # type: ignore[attr-defined]
+        root.addHandler(h)
+
+
+def teardown_logging() -> None:
+    """Close our log handlers (releases the log file, important on Windows)."""
+    root = logging.getLogger()
+    for h in [h for h in root.handlers if getattr(h, "_gearinspect", False)]:
+        root.removeHandler(h)
+        h.close()
+
+
+def _say(text: str, report: str | None) -> None:
+    if report:
+        Path(report).write_text(text + "\n", encoding="utf-8")
+    if sys.stdout is not None:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(errors="backslashreplace")  # non-ASCII paths on cp1252 consoles
+        print(text)
+
+
+def _startup_error(tr: Translator, text: str) -> None:
+    """Show a startup error; a windowed program has no console to print to."""
+    try:
+        from PySide6.QtWidgets import QApplication, QMessageBox
+
+        app = QApplication.instance() or QApplication(sys.argv[:1])  # noqa: F841
+        QMessageBox.critical(None, tr.t("app.title"), text)
+    except Exception:  # pragma: no cover - last resort
+        if sys.stderr is not None:
+            print(text, file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    finally:
+        teardown_logging()
+
+
+def _main(argv: list[str] | None) -> int:
     args = build_parser().parse_args(argv)
-    logging.basicConfig(level=logging.WARNING)
+    offline_guard.install()
+    if args.self_test:
+        setup_logging(None)
+        from . import selftest
+
+        return selftest.main(args.data_dir, args.report)
+
     paths = DataPaths(resolve_data_root(args.data_dir))
-    context = create_context(paths)
+    setup_logging(paths.root / "logs")
+    tr = Translator(args.lang)
+    _log.info("GearInspect %s starting (frozen=%s, data=%s)", runtime.version_text(), runtime.is_frozen(),
+              paths.root)
+
+    from gearinspect.persistence.database import DatabaseVersionError, current_revision
+
+    try:
+        context = create_context(paths)
+    except DatabaseVersionError as exc:
+        _log.error("database too new: %s", exc.revision)
+        _startup_error(tr, tr.t("startup.db_too_new", path=str(paths.database_file), revision=exc.revision))
+        return 3
+    except Exception as exc:
+        _log.exception("startup failed")
+        _startup_error(tr, tr.t("startup.failed", detail=f"{type(exc).__name__}: {exc}",
+                                log=str(paths.root / "logs" / "gearinspect.log")))
+        return 2
 
     from PySide6.QtWidgets import QApplication
 
-    from gearinspect.persistence.database import current_revision
     from gearinspect.ui.main_window import MainWindow
 
     app = QApplication.instance() or QApplication(sys.argv[:1])
+    app.setApplicationName("GearInspect AI")
+    app.setApplicationVersion(__version__)
     window = MainWindow(
-        Translator(args.lang),
+        tr,
         AnalysisService(context.repository, paths),
         data_dir=str(paths.root),
         schema_version=current_revision(context.engine) or "?",
@@ -48,12 +141,13 @@ def main(argv: list[str] | None = None) -> int:
     window.show()
     if args.smoke_test:
         app.processEvents()
+        title = window.windowTitle()
         window.close()
-        if hasattr(sys.stdout, "reconfigure"):
-            sys.stdout.reconfigure(errors="backslashreplace")  # non-ASCII paths on cp1252 consoles
-        print(f"gearinspect {__version__}: smoke test OK (data dir: {paths.root})")
         context.engine.dispose()
+        _say(f"gearinspect {runtime.version_text()}: smoke test OK (platform: {app.platformName()}, "
+             f"window: {title}, data dir: {paths.root})", args.report)
         return 0
     code = app.exec()
     context.engine.dispose()
+    _log.info("GearInspect closed (exit code %s)", code)
     return code

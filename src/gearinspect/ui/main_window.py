@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from gearinspect import __version__
+from gearinspect.app import runtime
 from gearinspect.app.services import AnalysisService
 from gearinspect.domain.engine import ENGINE_VERSION
 from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
@@ -116,10 +117,20 @@ class SettingsPage(QWidget):
         self.data_dir_label = QLabel()
         self.data_dir_value = QLabel(data_dir)
         self.data_dir_value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.data_note = QLabel()
+        self.data_note.setWordWrap(True)
+        self.examples_label, self.examples_value = QLabel(), QLabel()
+        self.licenses_label, self.licenses_value = QLabel(), QLabel()
+        for value in (self.examples_value, self.licenses_value):
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.versions = QLabel()
+        self.versions.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         form = QFormLayout()
         form.addRow(self.language_label, self.language_combo)
         form.addRow(self.data_dir_label, self.data_dir_value)
+        form.addRow("", self.data_note)
+        form.addRow(self.examples_label, self.examples_value)
+        form.addRow(self.licenses_label, self.licenses_value)
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)
         layout.addLayout(form)
@@ -133,7 +144,13 @@ class SettingsPage(QWidget):
         for i, code in enumerate(SUPPORTED_LANGUAGES):
             self.language_combo.setItemText(i, t("lang." + code))
         self.data_dir_label.setText(t("settings.data_dir"))
-        self.versions.setText(t("settings.versions", app=__version__, engine=ENGINE_VERSION,
+        self.data_note.setText(t("settings.data_note"))
+        self.examples_label.setText(t("settings.examples"))
+        self.licenses_label.setText(t("settings.licenses"))
+        examples, licenses = runtime.examples_dir(), runtime.licenses_dir()
+        self.examples_value.setText(str(examples) if examples else "—")
+        self.licenses_value.setText(str(licenses) if licenses else t("settings.not_packaged"))
+        self.versions.setText(t("settings.versions", app=runtime.version_text(), engine=ENGINE_VERSION,
                                 schema=self._schema))
 
 
@@ -188,13 +205,13 @@ class MainWindow(QMainWindow):
 
     def retranslate(self) -> None:
         t = self._tr.t
-        self.setWindowTitle(t("app.title"))
+        self.setWindowTitle(f"{t('app.title')} {__version__}")
         for i, key in enumerate(PAGE_KEYS):
             self.nav.item(i).setText(t(key))
         for page in self.pages:
             page.retranslate()  # type: ignore[attr-defined]
         self.offline_label.setText(t("status.offline"))
-        self.version_label.setText(t("status.version", version=__version__))
+        self.version_label.setText(t("status.version", version=runtime.version_text()))
 
     def refresh_runs(self) -> None:
         runs = self._service.recent_runs()

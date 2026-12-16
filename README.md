@@ -1,6 +1,6 @@
 # GearInspect AI | Dişli ölçüm asistanı
 
-This repository contains the design specifications, implementation tasks and the **S1 foundation code** (`src/gearinspect`: minimal TR/EN desktop shell, deterministic report-limit engine, SQLite persistence, tests). It does not yet read PDFs or produce Excel files (task S2). Version: design baseline 0.1, code 0.1.0a1. Working name is provisional. Documentation is in English for the coding agent; the application is Turkish/English. No actual measurement reports, model weights, standards or executable are bundled.
+This repository contains the design specifications, implementation tasks and the code of **S1 (foundation) and S2 (PDF import, evidence, report-limit verdict, Excel export)** in `src/gearinspect`. In S2 only the invented SYNTHETIC test format GI-SYNTH-1 can be read; real Klingelnberg/Gleason PDFs are rejected as unsupported until authorized samples validate a reader. Version: design baseline 0.1, code 0.1.0a1. Working name is provisional. Documentation is in English for the coding agent; the application is Turkish/English. No actual measurement reports, model weights, standards or executable are bundled.
 
 ## Start here (Türkçe)
 1. ZIP dosyasını boş bir klasöre çıkar. `GearInspectAI` klasörünü aç.
@@ -9,7 +9,7 @@ This repository contains the design specifications, implementation tasks and the
 4. Claude Code'un rapor ettiği testleri ve çalıştırma talimatını kontrol et. Ardından `tasks/02_pdf_and_verdict.md` görevini açıkça başlat. Gerçek örnek PDF elde edilince okuyucu doğrulama kapısı tamamlanır.
 5. Her görev sonunda `docs/PROGRESS.md` güncellensin. Sorun yaşarsan çıktı ve hata mesajlarıyla dön; şirket belgelerini harici AI sistemlerine yükleme.
 
-## Running the S1 foundation on Windows (Türkçe)
+## Running on Windows (Türkçe)
 Gereken: Windows 10/11 x64 ve **Python 3.12 veya 3.13 (x64)** (python.org; kurulumda "py launcher" seçili kalsın). Python 3.14 henüz test edilmedi ve kabul edilmez. Proje klasöründe PowerShell açın (aşağıda 3.13 örneği; 3.12 için `py -3.12` yazın):
 
 ```powershell
@@ -19,10 +19,22 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m gearinspect
 ```
 - Daha önce farklı sürümle oluşturulmuş bir `.venv` klasörü varsa önce silin (`Remove-Item -Recurse -Force .venv`), sonra yeniden oluşturun.
-- `pip install` adımı yalnızca geliştirme kurulumunda internetten paket indirir (PySide6-Essentials, SQLAlchemy, Alembic, pytest). Uygulamanın kendisi çalışırken ağ kullanmaz.
+- `pip install` adımı yalnızca geliştirme kurulumunda internetten paket indirir (PySide6-Essentials, SQLAlchemy, Alembic, pdfplumber, pypdfium2, openpyxl, pytest). Uygulamanın kendisi çalışırken ağ kullanmaz. S1'den güncelliyorsanız `pip install -e ".[dev]"` komutunu yeniden çalıştırın (yeni PDF/Excel paketleri).
 - Seçenekler: `--lang en` (İngilizce açılış), `--data-dir D:\GearData` (veri klasörü), `--smoke-test` (pencereyi oluşturup hemen kapanır), `--version`.
 - Varsayılan veri klasörü: `%LOCALAPPDATA%\GearInspectAI\GearInspectAI_Data` (veya `GEARINSPECT_DATA_DIR` ortam değişkeni).
-- "Sentetik demo analizini çalıştır" düğmesi yalnızca belgelerdeki örnek test değerlerini kullanır; sonuçlar SENTETİK olarak işaretlenir. Gerçek PDF içe aktarma S2'de gelecek.
+- "Sentetik demo analizini çalıştır" düğmesi yalnızca belgelerdeki örnek test değerlerini kullanır; sonuçlar SENTETİK olarak işaretlenir.
+
+### S2: PDF analizi (yalnızca SENTETİK test biçimi)
+Sentetik test PDF'i üretin (gerçek veri değildir; var olan dosyanın üzerine yazmaz):
+```powershell
+.\.venv\Scripts\python.exe -m gearinspect.synthetic sentetik_nok_tr.pdf --scenario nok --language tr
+```
+Senaryolar: `ok`, `nok`, `disagreement` (cihaz ile program farklı), `missing` (zorunlu parametre eksik); diller: `tr`, `de`, `en`.
+- **Yeni analiz**: "Ölçüm PDF'i seç" veya PDF'i sürükleyip bırakın, "Analizi başlat". İşlem arka planda çalışır; aşama gösterilir, "İptal" ile durdurulabilir (iptalde analiz kaydedilmez).
+- **Geçmiş**: Bir analiz ve satır seçin. Sağda kaynak kanıtı (sayfa, bölge, ham metin) ve PDF sayfasında kırmızı çerçeveli bölge görünür. "Değeri onayla…" / "Değeri düzelt…" yeni bir analiz sürümü oluşturur; önceki analiz değişmez. Ad beyana dayalıdır.
+- **Excel'e aktar…**: Rapor dilini (TR/EN) seçip XLSX kaydedin. Dosya kaydedildikten sonra karar kodları analizle karşılaştırılarak doğrulanır.
+- Desteklenmeyen dosyalar açık bir neden ile reddedilir: bilinmeyen biçim, Klingelnberg (henüz doğrulanmış şablon yok), taranmış PDF (metin katmanı yok), şifreli/bozuk PDF.
+- Bilinen sınırlama: Sentetik PDF'in sayfa görüntüsünde ğ/ş/ı harfleri çizilmez (ör. "sağ" → "sa"); okunan metin doğrudur.
 
 Development may use Claude Code with public/synthetic data; deployed GearInspect AI must run without internet. Claude Code is NOT the inference provider of the delivered software. No assumption that the coding service is free. Runtime components should be free of mandatory fees; standards may require licenses.
 

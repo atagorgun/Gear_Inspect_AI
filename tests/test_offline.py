@@ -55,3 +55,33 @@ def test_no_network_libraries_in_sources():
 
 def test_main_requires_no_ai_modules():
     assert not any(m.startswith(("torch", "transformers", "ollama", "paddle")) for m in sys.modules)
+
+
+def test_s2_pdf_pipeline_and_export_make_no_network_calls(no_network, tmp_path):
+    """T30 (S2 part): import -> extract -> render -> correct -> xlsx stays local."""
+    from gearinspect.app.config import DataPaths
+    from gearinspect.app.services import AnalysisService, create_context
+    from gearinspect.synthetic.generator import render, scenario
+
+    ctx = create_context(DataPaths(tmp_path / "d"))
+    service = AnalysisService(ctx.repository, ctx.paths)
+    pdf = tmp_path / "synthetic.pdf"
+    pdf.write_bytes(render(scenario("nok", "tr")))
+    run = service.analyze_pdf(pdf).run
+    assert service.page_image(run.document_id, 0, scale=1.0)
+    new = service.confirm_value(str(run.id), run.observations[1].id, author="A", reason="checked")
+    service.export_excel(str(new.id), tmp_path / "out.xlsx", "tr")
+    ctx.engine.dispose()
+    assert no_network == []
+
+
+def test_heavy_pdf_and_excel_libraries_are_lazy():
+    """Startup must not import PDF/XLSX libraries (responsiveness, T30)."""
+    import subprocess
+
+    code = ("import sys; import gearinspect.app.bootstrap, gearinspect.ui.main_window; "
+            "print(sorted(m for m in sys.modules if m.split('.')[0] in "
+            "('pdfplumber','pdfminer','pypdfium2','openpyxl','PIL')))")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                         env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
+    assert out.stdout.strip() == "[]"

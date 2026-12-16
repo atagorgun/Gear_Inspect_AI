@@ -24,7 +24,7 @@ from .enums import (
     VerificationState,
 )
 from .models import Bound, Observation
-from .quantities import Dimension
+from .quantities import Dimension, is_known_unit
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +55,12 @@ def computation_issues(obs: Observation) -> list[Issue]:
 
     issues: list[Issue] = []
     if obs.value is None:
-        if obs.verification_state is VerificationState.UNREADABLE:
+        if obs.raw_value and not obs.raw_unit:
+            # A value was printed but no unit: never inferred from magnitude.
+            issues.append(_insufficient(ReasonCode.MISSING_UNIT))
+        elif obs.raw_value and obs.raw_unit and not is_known_unit(obs.raw_unit):
+            issues.append(_review(ReasonCode.UNIT_CONFLICT))
+        elif obs.verification_state is VerificationState.UNREADABLE:
             issues.append(_insufficient(ReasonCode.UNREADABLE))
         else:
             issues.append(_insufficient(ReasonCode.MISSING_VALUE))

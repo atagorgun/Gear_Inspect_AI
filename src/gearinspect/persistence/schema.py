@@ -76,4 +76,21 @@ analysis_results = Table(
     Index("ix_analysis_results_parameter_verdict", "parameter_id", "verdict"),
 )
 
-APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results")
+corrections = Table(
+    "corrections",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("kind", String(40), nullable=False),
+    Column("source_run_id", String(36), ForeignKey("analysis_runs.id"), nullable=False),
+    Column("new_run_id", String(36), ForeignKey("analysis_runs.id"), nullable=False),
+    Column("old_observation_id", String(36), nullable=False),
+    Column("new_observation_id", String(36), nullable=False),
+    Column("author", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("snapshot_json", Text, nullable=False),
+    Index("ix_corrections_source_run_id", "source_run_id"),
+    Index("ix_corrections_new_run_id", "new_run_id"),
+)
+
+APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results", "corrections")

@@ -1,6 +1,6 @@
 # Dependency and license inventory
 
-Recorded from the actual S1 test environments (Linux container, Python 3.12.3 and 3.13.18, 2026-12-16) using installed package metadata. Supported Python: **3.12 and 3.13** (`requires-python = ">=3.12,<3.14"`). Versions are **tested**, not yet pinned for deployment: pinning with hashes happens in S7 after Windows compatibility tests (docs/ARCHITECTURE.md). No model weights, OCR assets, fonts or standards are used in S1.
+Recorded from the actual S1 test environments (Linux container, Python 3.12.3 and 3.13.18, 2026-12-16) using installed package metadata. Supported Python: **3.12 and 3.13** (`requires-python = ">=3.12,<3.14"`). Versions are **tested**, not yet pinned for deployment: pinning with hashes happens in S7 after Windows compatibility tests (docs/ARCHITECTURE.md). No model weights, OCR assets, fonts or standards are used in S1/S2 (the synthetic PDF writer references the standard Helvetica font name only; no font file is shipped).
 
 ## Runtime (declared in `pyproject.toml`)
 | Package | Tested version | License (metadata) | Purpose | Redistribution notes |
@@ -13,6 +13,16 @@ Recorded from the actual S1 test environments (Linux container, Python 3.12.3 an
 | MarkupSafe | 3.0.4 | BSD-3-Clause | Mako dependency (transitive) | Include license notice. |
 | greenlet | 3.5.6 | MIT AND PSF-2.0 | SQLAlchemy dependency on x86-64 (transitive; not used directly) | Include license notices. |
 | typing_extensions | 4.16.0 | PSF-2.0 | SQLAlchemy/Alembic dependency (transitive) | Include license notice. |
+| pdfplumber | 0.11.11 (min 0.11.4) | MIT | S2: PDF text layer with word positions | Include license notice. |
+| pdfminer.six | 20260107 | MIT | pdfplumber dependency (PDF parsing) | Include license notice. |
+| pypdfium2 | 5.15.2 (min 4.30) | BSD-3-Clause, Apache-2.0 + bundled PDFium (BSD-3-Clause/Apache-2.0 and third-party licenses listed in the wheel's `LICENSES`/`BUILD_LICENSES`) | S2: page images for the evidence view | Ship all license files from the wheel, including PDFium third-party notices (PDFium build 159.0.8149.0 in the test env). Review before S7 packaging. |
+| openpyxl | 3.1.5 (min 3.1.5) | MIT | S2: XLSX export | Include license notice. |
+| et_xmlfile | 2.0.0 | MIT | openpyxl dependency | Include license notice. |
+| pillow | 13.0.0 | MIT-CMU | pdfplumber/pypdfium2 image dependency | Include license notice; bundles third-party image libraries (license list in the wheel). |
+| cryptography | 51.0.1 | Apache-2.0 OR BSD-3-Clause | pdfminer.six dependency (encrypted-PDF support; GearInspect rejects encrypted PDFs) | Include license notice; bundles OpenSSL (Apache-2.0). |
+| cffi | 2.1.1 | MIT-0 | cryptography dependency | Include license notice. |
+| pycparser | 3.12 | BSD-3-Clause | cffi dependency | Include license notice. |
+| charset-normalizer | 3.5.3 | MIT | pdfminer.six dependency | Include license notice. |
 
 Standard library only: `decimal`, `sqlite3` (bundled SQLite 3.45.1 in the test environment; Windows version depends on the Python build), `json`, `importlib.resources`.
 
@@ -37,6 +47,9 @@ Test matrix (Linux container, `pytest`, 109 tests each):
 
 Windows itself was not available in this environment; the user's Windows run is the remaining check. SQLAlchemy 2.1 exists but is excluded (`<2.1`) until tested.
 
+## S2 dependency check (2026-12-16)
+Added with user approval for task S2 (pdfplumber, pypdfium2, openpyxl and their transitive packages). Licenses above are taken from installed package metadata (Python 3.12.3 and 3.13.18). PyPI shows Windows x64 wheels usable by CPython 3.13 for every binary package (pypdfium2 `py3-none-win_amd64`, pillow/cffi/charset-normalizer `cp313-win_amd64`, cryptography `abi3-win_amd64`); pdfplumber, pdfminer.six, openpyxl, et_xmlfile, pycparser are pure Python. The minimum versions were tested: 218 tests passed; openpyxl 3.1.2 emitted `datetime.utcnow()` deprecation warnings on 3.13, so the declared minimum is 3.1.5. All three libraries are imported lazily (not at application start; a test checks this). They make no network calls (socket-guard test).
+
 ## Development only (`.[dev]`)
 | Package | Tested version | License |
 |---|---|---|
@@ -47,7 +60,7 @@ Windows itself was not available in this environment; the user's Windows run is 
 | Pygments | 2.21.0 | BSD-2-Clause |
 
 ## Not used (deliberately deferred)
-Pydantic (frozen dataclasses suffice for S1), pdfplumber, pypdfium2, openpyxl, OCR, NumPy/SciPy/pandas, PyQtGraph, any AI runtime: each is added only by the task that needs it, with license review.
+Pydantic (frozen dataclasses suffice), OCR, PyMuPDF (AGPL, not acceptable), NumPy/SciPy/pandas, PyQtGraph, any AI runtime: each is added only by the task that needs it, with license review.
 
 ## Project license
 Not decided. No license file has been added for GearInspect AI itself; this is a user decision (see docs/DECISIONS.md).

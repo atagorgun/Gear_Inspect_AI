@@ -53,3 +53,42 @@ def test_unknown_language_rejected_and_state_kept():
 
 def test_missing_key_is_visible_not_silent():
     assert Translator("tr").t("no.such.key") == "[no.such.key]"
+
+
+def test_s2_dynamic_key_families_are_complete():
+    """Keys built from enum values at runtime (stage/error/sheet/...) exist in both catalogs."""
+    from gearinspect.app.importer import ImportErrorCode
+    from gearinspect.app.pipeline import Stage
+    from gearinspect.domain.enums import CorrectionKind, Verdict
+    from gearinspect.localization import load_catalog
+    from gearinspect.parsers.base import UnsupportedCode
+    from gearinspect.parsers.pdf_text import PdfErrorCode
+    from gearinspect.reporting.excel import SHEET_IDS
+
+    keys = {f"stage.{s.value}" for s in Stage} | {"stage.CANCEL_REQUESTED"}
+    keys |= {f"error.{c.value}" for enum in (ImportErrorCode, PdfErrorCode, UnsupportedCode) for c in enum}
+    keys |= {"error.CANCELED", "error.INTERNAL_ERROR"}
+    keys |= {f"xlsx.sheet.{sid}" for sid in SHEET_IDS}
+    keys |= {f"xlsx.correction.{k.value}" for k in CorrectionKind}
+    keys |= {f"xlsx.recommend.{v.value}" for v in (Verdict.NOK, Verdict.REVIEW_REQUIRED,
+                                                   Verdict.INSUFFICIENT_DATA, Verdict.UNSUPPORTED)}
+    keys |= {"xlsx.recommend.MISSING"}
+    for language in ("tr", "en"):
+        missing = keys - set(load_catalog(language))
+        assert not missing, (language, sorted(missing))
+
+
+def test_used_translation_keys_exist():
+    """Every literal key passed to t(...) in the sources is in the catalogs."""
+    import re
+    from pathlib import Path
+
+    from gearinspect.localization import load_catalog
+
+    src = Path(__file__).resolve().parents[1] / "src" / "gearinspect"
+    pattern = re.compile(r"""\bt\(\s*["']([a-z_]+\.[A-Za-z0-9_.]+)["']""")
+    used = {k for p in src.rglob("*.py") for k in pattern.findall(p.read_text(encoding="utf-8"))
+            if not k.endswith(".")}  # prefixes are covered by the dynamic-family test
+    assert len(used) > 50
+    for language in ("tr", "en"):
+        assert not used - set(load_catalog(language)), (language, sorted(used - set(load_catalog(language))))

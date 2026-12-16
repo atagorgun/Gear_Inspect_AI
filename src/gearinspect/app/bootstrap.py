@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     app = QApplication.instance() or QApplication(sys.argv[:1])
     window = MainWindow(
         Translator(args.lang),
-        AnalysisService(context.repository),
+        AnalysisService(context.repository, paths),
         data_dir=str(paths.root),
         schema_version=current_revision(context.engine) or "?",
     )

@@ -90,3 +90,34 @@ def obs(
 @pytest.fixture
 def make_obs():
     return obs
+
+
+# -- S2: synthetic PDF pipeline helpers ----------------------------------------
+
+
+@pytest.fixture
+def s2_context(tmp_path):
+    """Fresh data folder + migrated DB + analysis service (synthetic data only)."""
+    from gearinspect.app.config import DataPaths
+    from gearinspect.app.services import AnalysisService, create_context
+
+    ctx = create_context(DataPaths(tmp_path / "data"))
+    service = AnalysisService(ctx.repository, ctx.paths)
+    yield ctx, service
+    ctx.engine.dispose()
+
+
+@pytest.fixture
+def write_report(tmp_path):
+    """Write a SYNTHETIC GI-SYNTH-1 PDF and return its path."""
+    from gearinspect.synthetic.generator import render, scenario
+
+    counter = iter(range(10_000))
+
+    def _write(report_or_name="nok", language="en", **render_kwargs):
+        report = scenario(report_or_name, language) if isinstance(report_or_name, str) else report_or_name
+        path = tmp_path / f"report_{next(counter)}.pdf"
+        path.write_bytes(render(report, **render_kwargs))
+        return path
+
+    return _write

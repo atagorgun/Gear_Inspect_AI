@@ -50,7 +50,7 @@ def _run(parent=None):
 
 
 def test_migration_creates_schema_matching_metadata(engine):
-    assert current_revision(engine) == head_revision() == "0001_initial"
+    assert current_revision(engine) == head_revision() == "0002_corrections"
     insp = inspect(engine)
     for table in metadata.tables.values():
         assert table.name in insp.get_table_names()
@@ -61,7 +61,7 @@ def test_migration_is_idempotent(tmp_path):
     db = tmp_path / "x.db"
     open_database(db).dispose()
     engine = open_database(db)  # second start must not fail or duplicate
-    assert current_revision(engine) == "0001_initial"
+    assert current_revision(engine) == head_revision()
     engine.dispose()
 
 
@@ -140,3 +140,26 @@ def test_data_directory_layout_and_demo_service(tmp_path):
     assert "INCOMPLETE_COVERAGE" in service.run_snapshot(str(run1.id))["scoped_verdict"]["reason_codes"]
     assert len(service.recent_runs()) == 2
     ctx.engine.dispose()
+
+
+def test_upgrade_from_s1_database_keeps_runs(tmp_path):
+    """A database created by S1 (revision 0001) upgrades in place without data loss."""
+    from alembic import command
+
+    from gearinspect.persistence.database import _alembic_config, create_sqlite_engine
+
+    db = tmp_path / "s1.db"
+    engine = create_sqlite_engine(db)
+    cfg = _alembic_config()
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0001_initial")
+    run = _run()
+    Repository(engine).save_run(run)
+    engine.dispose()
+
+    upgraded = open_database(db)
+    assert current_revision(upgraded) == head_revision()
+    assert Repository(upgraded).get_run_snapshot(run.id) == to_jsonable(run)
+    assert "corrections" in inspect(upgraded).get_table_names()
+    upgraded.dispose()

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -11,11 +13,15 @@ from sqlalchemy import Engine
 from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import DeviceVerdict
 from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun
+from gearinspect.localization import Translator
+from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
 from gearinspect.persistence.repository import Repository, RunSummary
 
-from . import synthetic_demo
+from . import corrections, synthetic_demo
 from .config import DataPaths
+from .importer import DocumentStore
+from .pipeline import CancelToken, JobOutcome, Stage, analyze_pdf
 
 
 @dataclass
@@ -33,8 +39,60 @@ def create_context(paths: DataPaths) -> AppContext:
 
 
 class AnalysisService:
-    def __init__(self, repository: Repository) -> None:
+    def __init__(self, repository: Repository, paths: DataPaths | None = None) -> None:
         self._repo = repository
+        self._paths = paths
+        self._store = DocumentStore(paths.root) if paths else None
+
+    @property
+    def repository(self) -> Repository:
+        return self._repo
+
+    @property
+    def exports_dir(self) -> Path | None:
+        return self._paths.root / "exports" if self._paths else None
+
+    def analyze_pdf(self, path: Path, *, cancel: CancelToken | None = None,
+                    progress: Callable[[Stage], None] = lambda _s: None) -> JobOutcome:
+        if self._store is None:
+            raise RuntimeError("document store not configured")
+        return analyze_pdf(path, repository=self._repo, store=self._store, cancel=cancel, progress=progress)
+
+    def get_run(self, run_id: str) -> AnalysisRun | None:
+        return self._repo.get_run(run_id)
+
+    def page_image(self, document_id: UUID | str, page_index: int, scale: float = 2.0) -> bytes | None:
+        """PNG of a stored source page, or None if the run has no stored file (e.g. demo)."""
+        doc = self._repo.get_document(document_id)
+        if doc is None or not doc["stored_path"] or self._store is None:
+            return None
+        return render_page_png(self._store.read(doc["stored_path"]), page_index, scale=scale)
+
+    def correct_value(self, run_id: str, observation_id: UUID, **kwargs: str) -> AnalysisRun:
+        return corrections.correct_value(self._repo, run_id, observation_id, **kwargs)[0]
+
+    def confirm_value(self, run_id: str, observation_id: UUID, **kwargs: str) -> AnalysisRun:
+        return corrections.confirm_value(self._repo, run_id, observation_id, **kwargs)[0]
+
+    def export_excel(self, run_id: str, path: Path, language: str, *, overwrite: bool = False) -> Path:
+        from gearinspect.reporting.excel import DocumentRef, export_run  # lazy: heavy import
+
+        run = self._repo.get_run(run_id)
+        if run is None:
+            raise KeyError(run_id)
+        doc = self._repo.get_document(run.document_id) if run.document_id else None
+        ref = DocumentRef(doc["sha256"] if doc else None, doc["original_name"] if doc else None,
+                          doc["source_kind"] if doc else None)
+        history = self._repo.corrections_for_runs(self._repo.run_lineage(run.id))
+        return export_run(run, path, Translator(language), document=ref, corrections=history,
+                          overwrite=overwrite)
+
+    def default_export_path(self, run_id: str, language: str) -> Path:
+        from gearinspect.reporting.excel import default_export_name, unique_path
+
+        run = self._repo.get_run(run_id)
+        assert run is not None and self.exports_dir is not None
+        return unique_path(self.exports_dir, default_export_name(run, language))
 
     def run_synthetic_demo(self) -> AnalysisRun:
         """Evaluate the SYNTHETIC demo dataset and store it marked as synthetic."""

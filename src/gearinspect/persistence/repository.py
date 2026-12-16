@@ -13,11 +13,11 @@ from uuid import UUID
 
 from sqlalchemy import Engine, func, select
 
-from gearinspect.domain.models import AnalysisRun, Document
+from gearinspect.domain.models import AnalysisRun, Correction, Document
 from gearinspect.domain.quantities import decimal_to_str
-from gearinspect.domain.serialization import to_json, to_jsonable
+from gearinspect.domain.serialization import from_jsonable, to_json, to_jsonable
 
-from .schema import analysis_results, analysis_runs, documents
+from .schema import analysis_results, analysis_runs, corrections, documents
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,9 +47,62 @@ class Repository:
             row = conn.execute(select(documents).where(documents.c.sha256 == sha256)).mappings().first()
         return dict(row) if row else None
 
+    def get_document(self, document_id: UUID | str) -> dict[str, Any] | None:
+        with self._engine.connect() as conn:
+            row = conn.execute(select(documents).where(documents.c.id == str(document_id))).mappings().first()
+        return dict(row) if row else None
+
     # -- analysis runs ---------------------------------------------------
     def save_run(self, run: AnalysisRun) -> None:
         """Persist the run and all of its results in one transaction."""
+        with self._engine.begin() as conn:
+            self._insert_run(conn, run)
+
+    def save_correction(self, correction: Correction, new_run: AnalysisRun) -> None:
+        """Persist the new run and its correction record atomically."""
+        if correction.new_run_id != new_run.id:
+            raise ValueError("correction does not belong to the new run")
+        with self._engine.begin() as conn:
+            self._insert_run(conn, new_run)
+            conn.execute(corrections.insert().values(
+                id=str(correction.id),
+                created_at=correction.created_at.isoformat(),
+                kind=correction.kind.value,
+                source_run_id=str(correction.source_run_id),
+                new_run_id=str(correction.new_run_id),
+                old_observation_id=str(correction.old_observation.id),
+                new_observation_id=str(correction.new_observation.id),
+                author=correction.author,
+                reason=correction.reason,
+                snapshot_json=to_json(correction),
+            ))
+
+    def corrections_for_runs(self, run_ids: list[str]) -> list[Correction]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(corrections.c.snapshot_json)
+                .where(corrections.c.new_run_id.in_(run_ids))
+                .order_by(corrections.c.created_at)
+            ).scalars().all()
+        return [from_jsonable(Correction, json.loads(r)) for r in rows]
+
+    def get_run(self, run_id: UUID | str) -> AnalysisRun | None:
+        snapshot = self.get_run_snapshot(run_id)
+        return from_jsonable(AnalysisRun, snapshot) if snapshot is not None else None
+
+    def run_lineage(self, run_id: UUID | str) -> list[str]:
+        """IDs from ``run_id`` back to its original run (parent chain)."""
+        chain: list[str] = []
+        current: str | None = str(run_id)
+        with self._engine.connect() as conn:
+            while current and current not in chain:
+                chain.append(current)
+                current = conn.execute(
+                    select(analysis_runs.c.parent_run_id).where(analysis_runs.c.id == current)
+                ).scalar_one_or_none()
+        return chain
+
+    def _insert_run(self, conn: Any, run: AnalysisRun) -> None:
         run_row = {
             "id": str(run.id),
             "parent_run_id": str(run.parent_run_id) if run.parent_run_id else None,
@@ -82,10 +135,9 @@ class Repository:
             }
             for r in run.results
         ]
-        with self._engine.begin() as conn:
-            conn.execute(analysis_runs.insert().values(**run_row))
-            if result_rows:
-                conn.execute(analysis_results.insert(), result_rows)
+        conn.execute(analysis_runs.insert().values(**run_row))
+        if result_rows:
+            conn.execute(analysis_results.insert(), result_rows)
 
     def get_run_snapshot(self, run_id: UUID | str) -> dict[str, Any] | None:
         with self._engine.connect() as conn:

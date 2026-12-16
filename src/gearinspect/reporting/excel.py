@@ -1,0 +1,299 @@
+"""XLSX export of one immutable analysis snapshot (docs/EXCEL_EXPORT.md).
+
+* Built only from the stored run snapshot; no formulas, macros or links.
+* Sheet IDs ``01``-``08`` are stable; names and headers are localized.
+* Verdicts are written as localized text plus the stable machine code.
+* Untrusted text is never interpreted as a formula: such cells are forced to
+  string type with Excel's quote-prefix style (the text itself is unchanged).
+* Numbers are written as numbers; exact Decimal text is kept in raw columns.
+* Saved through a temporary file and an atomic rename; never overwrites
+  unless the caller asks for it.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections import Counter
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.styles import Alignment, Font
+from openpyxl.utils import get_column_letter
+
+from gearinspect.domain.enums import Verdict
+from gearinspect.domain.models import AnalysisRun, Bound, Correction, Observation
+from gearinspect.domain.quantities import Dimension, Quantity, decimal_to_str
+from gearinspect.localization import Translator
+
+RESULT_ID_HEADER = "result_id"  # stable machine column names (not localized)
+VERDICT_CODE_HEADER = "verdict_code"
+SHEET_IDS = ("01", "02", "03", "04", "05", "06", "07", "08")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠")
+_DISPLAY_UNIT = {Dimension.LENGTH: "µm", Dimension.ANGLE: "deg", Dimension.DIMENSIONLESS: "1"}
+
+
+@dataclass(frozen=True)
+class DocumentRef:
+    sha256: str | None
+    original_name: str | None
+    source_kind: str | None
+
+
+def is_formula_like(text: str) -> bool:
+    return text.lstrip("  ").startswith(_FORMULA_PREFIXES) or text.startswith(_FORMULA_PREFIXES)
+
+
+def _put(ws: Any, row: int, col: int, value: Any, *, bold: bool = False) -> None:
+    cell = ws.cell(row=row, column=col)
+    if isinstance(value, str):
+        value = ILLEGAL_CHARACTERS_RE.sub("�", value)
+        cell.value = value
+        if is_formula_like(value):
+            cell.data_type = "s"  # literal text, never a formula
+            cell.quotePrefix = True
+    elif isinstance(value, float):
+        raise TypeError("binary floats are not written; use Decimal")
+    else:
+        cell.value = value  # Decimal/int/None
+    if bold:
+        cell.font = Font(bold=True)
+
+
+def _display(q: Quantity | None) -> tuple[Decimal | None, str]:
+    if q is None:
+        return None, ""
+    unit = _DISPLAY_UNIT[q.dimension]
+    return q.to(unit).normalize() + 0, unit  # "+ 0" turns -0 into 0
+
+
+def _table(ws: Any, headers: list[str], rows: list[list[Any]]) -> None:
+    for c, h in enumerate(headers, start=1):
+        _put(ws, 1, c, h, bold=True)
+    for r, values in enumerate(rows, start=2):
+        for c, v in enumerate(values, start=1):
+            _put(ws, r, c, v)
+    ws.freeze_panes = "A2"
+    if rows:
+        ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(rows) + 1}"
+    for c, h in enumerate(headers, start=1):
+        longest = max([len(str(h))] + [len(str(row[c - 1])) for row in rows if row[c - 1] is not None])
+        ws.column_dimensions[get_column_letter(c)].width = min(60, max(10, longest + 2))
+
+
+def _kv(ws: Any, pairs: list[tuple[str, Any]]) -> None:
+    for r, (k, v) in enumerate(pairs, start=1):
+        _put(ws, r, 1, k, bold=True)
+        _put(ws, r, 2, v)
+        ws.cell(row=r, column=2).alignment = Alignment(wrap_text=True, vertical="top")
+    ws.column_dimensions["A"].width = 34
+    ws.column_dimensions["B"].width = 90
+    ws.page_setup.fitToWidth = 1
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+
+
+def _bound_cells(b: Bound | None) -> list[Any]:
+    if b is None:
+        return [None, None, ""]
+    lo, unit_lo = _display(b.lower)
+    hi, unit_hi = _display(b.upper)
+    return [lo, hi, unit_lo or unit_hi]
+
+
+def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
+                   corrections: list[Correction]) -> Workbook:
+    v = lambda verdict: f"{t.t('verdict.' + verdict.value)} [{verdict.value}]" if verdict else ""  # noqa: E731
+    obs_by_id: dict[Any, Observation] = {o.id: o for o in run.observations}
+    sv = run.scoped_verdict
+    counts = Counter(r.verdict for r in run.results)
+    info = run.report_info
+    na = t.t("xlsx.not_available")
+
+    wb = Workbook()
+    names = [f"{sid} {t.t('xlsx.sheet.' + sid)}"[:31] for sid in SHEET_IDS]
+    ws = wb.active
+    ws.title = names[0]
+    for name in names[1:]:
+        wb.create_sheet(name)
+    sheets = wb.worksheets
+
+    # 01 Summary
+    _kv(sheets[0], [
+        (t.t("xlsx.data_kind"), t.t("history.synthetic") if run.is_synthetic else t.t("history.real")),
+        (t.t("xlsx.part_raw"), info.part_number_raw if info and info.part_number_raw else na),
+        (t.t("xlsx.revision"), na),
+        (t.t("xlsx.document"), document.original_name or na),
+        (t.t("xlsx.format"), (info.layout or na) if info else na),
+        (t.t("xlsx.device_verdict"), f"{t.t('device.' + run.device_verdict.value)} [{run.device_verdict.value}]"),
+        (t.t("xlsx.program_verdict"), v(sv.verdict)),
+        (t.t("xlsx.scope"), t.t("scope." + sv.scope.value)),
+        (t.t("xlsx.policy"), f"{run.policy.id} v{run.policy.version}"
+                             + (f" — {t.t('history.nominal_only')}" if sv.nominal_only else "")),
+        (t.t("xlsx.human_disposition"), t.t("disposition." + run.human_disposition.value)),
+        (t.t("xlsx.date"), run.created_at.isoformat()),
+        (t.t("xlsx.coverage"), t.t("xlsx.yes") if run.coverage.coverage_verified else t.t("xlsx.no")),
+        (t.t("xlsx.missing"), ", ".join(sv.missing_parameters) or t.t("history.none")),
+        (t.t("xlsx.counts"), ", ".join(f"{t.t('verdict.' + k.value)}: {counts.get(k, 0)}" for k in Verdict
+                                       if counts.get(k, 0))),
+        (t.t("xlsx.blockers"), "; ".join(t.t("reason." + c.value) for c in sv.reason_codes) or t.t("history.none")),
+        (t.t("xlsx.summary"), _summary_text(run, t)),
+        (t.t("xlsx.disclaimer"), t.t("app.decision_support")),
+    ])
+
+    # 02 Geometry
+    _kv(sheets[1], [(t.t("xlsx.status"), t.t("xlsx.geometry_na"))])
+
+    # 03 Measurements
+    headers = [RESULT_ID_HEADER] + [t.t(k) for k in ("results.col.parameter", "xlsx.col.raw_label", "xlsx.col.kind",
+                                "results.col.tooth", "results.col.flank", "xlsx.col.scope", "results.col.raw",
+                                "xlsx.col.raw_unit", "xlsx.col.value", "xlsx.col.lower", "xlsx.col.upper",
+                                "xlsx.col.display_unit", "xlsx.col.exact_mm", "results.col.device",
+                                "results.col.nominal", "xlsx.col.policy", "results.col.verdict")]
+    headers += [VERDICT_CODE_HEADER] + [t.t(k) for k in ("xlsx.col.margin", "results.col.reasons",
+                                                         "xlsx.col.verification", "xlsx.col.page",
+                                                         "xlsx.col.bbox", "xlsx.col.source_text")]
+    rows = []
+    for r in run.results:
+        o = obs_by_id[r.observation_id]
+        value, unit = _display(r.normalized_value)
+        lo, hi, bunit = _bound_cells(r.evaluated_bound)
+        margin, _ = _display(r.margin)
+        ev = o.evidence[0] if o.evidence else None
+        rows.append([
+            str(r.id), o.parameter_id, o.raw_label, o.value_kind.value,
+            o.tooth, t.t("flank." + o.flank.value), o.scope.value, o.raw_value or "", o.raw_unit or "",
+            value, lo, hi, unit or bunit,
+            decimal_to_str(r.normalized_value.value) if r.normalized_value else "",
+            f"{t.t('device.' + r.device_result.value)}",
+            v(r.nominal_verdict), v(r.policy_verdict) if r.policy_verdict else ("—" if r.nominal_only else ""),
+            v(r.verdict), r.verdict.value, margin,
+            "; ".join(t.t("reason." + c.value) for c in r.reason_codes),
+            o.verification_state.value,
+            ev.page_number if ev else None,
+            f"{ev.bbox.x0},{ev.bbox.y0},{ev.bbox.x1},{ev.bbox.y1}" if ev and ev.bbox else "",
+            ev.original_text if ev else "",
+        ])
+    _table(sheets[2], headers, rows)
+
+    # 04 Nonconformities: confirmed NOK first, then unresolved rows
+    headers = [t.t(k) for k in ("xlsx.col.category", "results.col.parameter", "results.col.tooth",
+                                "results.col.flank", "results.col.raw", "results.col.verdict",
+                                "results.col.reasons", "xlsx.col.recommendation")]
+    rows = []
+    for category, wanted in (("xlsx.confirmed_nok", {Verdict.NOK}),
+                             ("xlsx.unresolved", {Verdict.REVIEW_REQUIRED, Verdict.INSUFFICIENT_DATA,
+                                                  Verdict.UNSUPPORTED})):
+        for r in run.results:
+            if r.verdict in wanted:
+                o = obs_by_id[r.observation_id]
+                rows.append([t.t(category), o.parameter_id, o.tooth, t.t("flank." + o.flank.value),
+                             f"{o.raw_value or '—'} {o.raw_unit or ''}".strip(), v(r.verdict),
+                             "; ".join(t.t("reason." + c.value) for c in r.reason_codes),
+                             t.t("xlsx.recommend." + r.verdict.value)])
+    for p in sv.missing_parameters:
+        rows.append([t.t("xlsx.unresolved"), p, None, "", "", v(Verdict.INSUFFICIENT_DATA),
+                     t.t("reason.INCOMPLETE_COVERAGE"), t.t("xlsx.recommend.MISSING")])
+    _table(sheets[3], headers, rows)
+
+    # 05 AI assessment (deterministic only in S2)
+    _kv(sheets[4], [(t.t("xlsx.status"), t.t("xlsx.ai_na")), (t.t("xlsx.summary"), _summary_text(run, t))])
+    # 06 Graphs
+    _kv(sheets[5], [(t.t("xlsx.status"), t.t("xlsx.graphs_na"))])
+
+    # 07 References
+    _kv(sheets[6], [
+        (t.t("xlsx.run_id"), str(run.id)),
+        (t.t("xlsx.parent_run"), str(run.parent_run_id) if run.parent_run_id else t.t("history.none")),
+        (t.t("xlsx.document"), document.original_name or na),
+        ("SHA-256", document.sha256 or na),
+        (t.t("xlsx.source_kind"), document.source_kind or na),
+        (t.t("xlsx.reader"), f"{info.adapter_id} {info.adapter_version}" if info else na),
+        (t.t("xlsx.reader_notes"), "; ".join(info.coverage_notes) if info and info.coverage_notes else t.t("history.none")),
+        (t.t("xlsx.policy"), f"{run.policy.id} v{run.policy.version}: {run.policy.description}"),
+        (t.t("xlsx.engine"), run.engine_version),
+        (t.t("xlsx.standard"), t.t("xlsx.no_standard")),
+    ])
+
+    # 08 Human review
+    headers = [t.t(k) for k in ("xlsx.date", "xlsx.col.kind", "results.col.parameter", "xlsx.col.old",
+                                "xlsx.col.new", "xlsx.col.author", "xlsx.col.reason", "xlsx.col.new_run")]
+    rows = [[c.created_at.isoformat(), t.t("xlsx.correction." + c.kind.value), c.old_observation.parameter_id,
+             f"{c.old_observation.raw_value or '—'} {c.old_observation.raw_unit or ''}".strip(),
+             f"{c.new_observation.raw_value or '—'} {c.new_observation.raw_unit or ''}".strip(),
+             c.author, c.reason, str(c.new_run_id)] for c in corrections]
+    _table(sheets[7], headers, rows)
+    last = len(rows) + 3
+    _put(sheets[7], last, 1, t.t("xlsx.human_disposition"), bold=True)
+    _put(sheets[7], last, 2, t.t("disposition." + run.human_disposition.value))
+    _put(sheets[7], last + 1, 1, t.t("xlsx.self_reported"))
+    return wb
+
+
+def _summary_text(run: AnalysisRun, t: Translator) -> str:
+    sv = run.scoped_verdict
+    nok = sum(1 for r in run.results if r.verdict is Verdict.NOK)
+    open_rows = sum(1 for r in run.results if r.verdict not in (Verdict.OK, Verdict.NOK, Verdict.NOT_APPLICABLE))
+    return t.t("xlsx.summary_text", verdict=t.t("verdict." + sv.verdict.value), nok=nok, open=open_rows,
+               missing=len(sv.missing_parameters))
+
+
+def export_run(run: AnalysisRun, path: Path, t: Translator, *, document: DocumentRef,
+               corrections: list[Correction], overwrite: bool = False) -> Path:
+    path = Path(path)
+    if path.exists() and not overwrite:
+        raise FileExistsError(path)
+    wb = build_workbook(run, t, document=document, corrections=corrections)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.stem}.{os.getpid()}.tmp.xlsx")
+    try:
+        wb.save(tmp)
+        verify_workbook(tmp, run)  # check before the file appears under its final name
+        if path.exists() and not overwrite:
+            raise FileExistsError(path)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return path
+
+
+def verify_workbook(path: Path, run: AnalysisRun) -> None:
+    """Re-open the file and check every verdict code against the snapshot."""
+    wb = load_workbook(path)
+    if len(wb.worksheets) != len(SHEET_IDS):
+        raise ValueError("unexpected sheet count")
+    ws = wb.worksheets[2]
+    header = [c.value for c in ws[1]]
+    if RESULT_ID_HEADER not in header or VERDICT_CODE_HEADER not in header:
+        raise ValueError("machine columns missing")
+    id_col, code_col = header.index(RESULT_ID_HEADER) + 1, header.index(VERDICT_CODE_HEADER) + 1
+    expected = {str(r.id): r.verdict.value for r in run.results}
+    found = {ws.cell(row=r, column=id_col).value: ws.cell(row=r, column=code_col).value
+             for r in range(2, ws.max_row + 1)}
+    if found != expected:
+        raise ValueError("workbook verdicts differ from the analysis snapshot")
+    summary = " ".join(str(c.value) for row in wb.worksheets[0].iter_rows() for c in row if c.value)
+    if f"[{run.scoped_verdict.verdict.value}]" not in summary:
+        raise ValueError("program verdict missing from summary")
+
+
+_SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]+")
+
+
+def default_export_name(run: AnalysisRun, language: str) -> str:
+    stamp = run.created_at.strftime("%Y%m%d-%H%M%S")
+    prefix = "SYNTHETIC_" if run.is_synthetic else ""
+    return _SAFE_NAME.sub("_", f"{prefix}GearInspect_{stamp}_{str(run.id)[:8]}_{language}.xlsx")
+
+
+def unique_path(directory: Path, name: str) -> Path:
+    candidate = Path(directory) / name
+    n = 2
+    while candidate.exists():
+        candidate = Path(directory) / f"{Path(name).stem}_{n}{Path(name).suffix}"
+        n += 1
+    return candidate

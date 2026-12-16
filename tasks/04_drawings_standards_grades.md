@@ -1,0 +1,5 @@
+# S4 — Drawing requirements, library, quality grade and reevaluation
+
+Read GEAR_RULES, DECISION_ENGINE, DOCUMENT_PARSING, AI_DESIGN. Add drawing PDF candidate extraction/verification, revision matching and requirement binding. Evaluate drawing even when device OK; retain independent verdicts. Build legal document import with FTS5, metadata/evidence, optional approved embeddings. Rule registry with verified edition, clause, applicability, units and tests. Implement actual standard rules only when authorized sources and independent engineer examples available; use isolated synthetic rule set for automated development. Achieved grade and scoped coverage; support straight/helical external/internal and involute spline only for verified measurement types and standards. No DWG or custom rule editor.
+
+Tests: T07–T10, T13, T16, T19–T22, T34–T36 plus grade boundaries, missing/ambiguous authority, revision/method mismatch, exact drawing evidence. Gate: verified alternate requirements, reference tests and grade computation in supported scope. Block real standard support until sources validated. Update PROGRESS and stop.

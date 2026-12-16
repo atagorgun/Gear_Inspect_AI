@@ -1,0 +1,16 @@
+# Excel workbook
+
+Mandatory .xlsx via openpyxl, no macros or external links; created from immutable run snapshot, not LLM-generated spreadsheet. Turkish or English selected independently. Stable sheet IDs/names under 31 characters, localized headers, freeze panes, filters, legible widths, numeric formats and units, print-friendly summary. Explicit verdict text (not color-only). Preserve Decimal source strings in raw columns if spreadsheet float precision could alter interpretation; numeric display for charts only within validated precision. Avoid rounding that changes apparent decision. No recalculation in Excel needed to reproduce verdict; include inputs and rule/version.
+
+| Sheet | Fields |
+|---|---|
+| 01 Summary | Part/instance/revision, device and software scope/verdict, human disposition, date, coverage, counts, blockers, summary |
+| 02 Geometry | Raw and normalized geometry, source and verification |
+| 03 Measurements | IDs, parameter/raw label, tooth/flank/scope, actual, units, report/drawing bounds, nominal/policy verdict, margin, grade, source refs |
+| 04 Nonconformities | Confirmed NOK and separate unresolved rows, reason codes and recommendations |
+| 05 AI Assessment | Generated or deterministic summary, model/version, evidence, limitations, proposed checks |
+| 06 Graphs | Original plot crops if permitted and reasonable size; source and observations; unavailable status |
+| 07 References | Source document hash/name, page, region, standard/edition, rule/policy, run versions |
+| 08 Human Review | Pending or disposition, name, time, reason, corrections and history links |
+
+S2 may populate only available sheets/fields; optional fields marked not available, not fabricated. No automatic file open or external hyperlinks. Escape formula injection in all untrusted string cells (=,+,-,@ and control-prefix variants); negative numeric data remains numeric. Use safe filenames, unique output or explicit overwrite confirmation, temp file then atomic save. Verify workbook reopens and all verdicts match snapshot. Export failures leave original analysis intact. Batch summary optional later.

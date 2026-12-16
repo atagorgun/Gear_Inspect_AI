@@ -1,0 +1,5 @@
+# S3 — Gleason, OCR, vision and local AI
+
+Read AI_DESIGN, DOCUMENT_PARSING and SECURITY. Verify actual hardware and versions/licenses; obtain approval before downloads. Add Gleason adapter only for evidenced templates, extend vendor readers with TR/EN/DE dictionaries, OCR fallback and candidate reconciliation, plot cropping and qualitative interpretation. Add typed local provider with Ollama localhost, cloud features disabled, configuration, timeout/cancel, lazy loading, optional lightweight model. Compare Qwen candidates on labeled examples, record measured performance and accuracy, no assumed scores. Deterministic explanation fallback; prohibit AI writing verdicts. Do not parse unknown vendor by guessing. Keep unsupported data visible.
+
+Tests: T12, T14–T15, T18, T24, T27–T28, T30–T31; held-out vendor data, no false OK, citation and extraction checks. Gate: offline/local inference and fallback, actual supported template list; no real vendor claim if sample missing. Update PROGRESS and stop.

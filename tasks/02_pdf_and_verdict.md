@@ -1,0 +1,5 @@
+# S2 — First end-to-end PDF and Excel
+
+Read DOCUMENT_PARSING, DATA_MODEL, DECISION_ENGINE, EXCEL_EXPORT, TEST_PLAN. Implement immutable hash-based import, basic PDF text/layout extraction/render, evidence mapping, synthetic PDF fixture generator and adapter labelled SYNTHETIC. Implement vendor probe interface and Klingelnberg adapter only from actual public/authorized legible samples; absent sample, return unsupported for real vendor PDFs and document validation blocker. Do not call synthetic format Klingelnberg. New analysis screen file picker/drag-drop, optional drawing marked unavailable until S4, worker/progress, source evidence view and manual verification/correction with new run, scoped report-limit verdict, export XLSX with available sheets. Preserve device verdict and unknowns. No AI or standard formula needed.
+
+Tests: T06, T11–T12 (simulated conflict), T14 parsing, T16, T18, T23–T24, T29, T31, T33–T35 and workbook roundtrip; golden PDF rows and source location. Include unknown template fail-closed. Gate: synthetic end-to-end import->evidence->verdict->xlsx; real Klingelnberg gate separately BLOCKED until labeled samples pass. Update PROGRESS and stop.

@@ -1,0 +1,7 @@
+# S1 — Foundation (start here, only)
+
+Read CLAUDE.md and required docs. Inspect OS, Python and available tools; do not install or download without approval. Create pyproject.toml, src/gearinspect, tests, .gitignore, license/dependency inventory, and minimal README run instructions. Create minimal Qt Widgets window, TR/EN string resources and switch, Home/New Analysis/History/Settings navigation; explicitly disable unsupported actions. Use no real PDF or AI yet. Implement typed domain for observation, evidence, bound, result, scope and decision policy; deterministic Decimal normalization and nominal/interval comparisons, validation and aggregation independent of UI. Create minimal SQLAlchemy SQLite persistence/migration for document, run and result snapshots, configurable temp data directory and test DB. Use synthetic observations only, clearly marked in UI if demo exists. Avoid all future heavy libraries.
+
+Tests: T01–T05, T10, T16–T17, T20–T21, T35, basic persistence and bilingual smoke; adapt to module scope without hiding failures. No standard-based formulas. Example run commands to provide after confirming environment: `python -m venv .venv`, `.\.venv\Scripts\python.exe -m pip install -e ".[dev]"`, `python -m pytest`, `python -m gearinspect` within venv. Dependency installation requires approval.
+
+Gate: core tests pass, minimal app launches on target Windows or explicitly mark GUI not tested if environment differs, no outbound runtime, repeatable setup instructions. Update PROGRESS; stop. No stage S2 implementation.

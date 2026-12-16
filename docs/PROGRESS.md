@@ -1,6 +1,6 @@
 # Development progress
 
-Status: S1 foundation implemented and tested in a Linux cloud container; Windows run not yet tested by the user. No real measurement reports, standards, AI weights or PDF support yet.
+Status: S1 foundation implemented and tested in a Linux cloud container on Python 3.12 and 3.13; Windows run not yet confirmed by the user. No real measurement reports, standards, AI weights or PDF support yet.
 
 Active task: none. `tasks/01_foundation.md` complete pending user review; `tasks/02_pdf_and_verdict.md` starts only when the user requests it.
 
@@ -63,3 +63,25 @@ Test-plan coverage in S1: T01, T02, T03, T04, T05, T06, T10, T16, T17, T20, T21,
 - Repeatable setup instructions: **PASS** (README; Windows execution pending user check).
 
 Next: user reviews S1 on Windows; `tasks/02_pdf_and_verdict.md` only on explicit request.
+
+---
+
+## 2026-12-16 — S1 maintenance: Python 3.13 support (no new features; S2 not started)
+
+Trigger: on the user's Windows PC (Python 3.13.17) `pip install -e ".[dev]"` failed with `requires a different Python: 3.13.17 not in '<3.13,>=3.12'`.
+
+Changes: `pyproject.toml` `requires-python` widened to `>=3.12,<3.14`, Python classifiers added, dependency minimums raised to releases declaring 3.13 support (PySide6-Essentials 6.8.1, SQLAlchemy 2.0.36, Alembic 1.15). README Windows steps, CLAUDE.md, ARCHITECTURE, DECISIONS and DEPENDENCIES updated. **No application or test code changed.**
+
+Commands and results (Linux container):
+```
+python3.13 -m venv .venv313 && .venv313/bin/python -m pip install -e ".[dev]"
+.venv313/bin/python -m pytest                                   -> 109 passed (Python 3.13.18)
+.venv313/bin/python -W error::DeprecationWarning -m pytest -q   -> 109 passed
+.venv313/bin/python -m gearinspect --smoke-test (offscreen)     -> smoke test OK
+minimum versions venv (3.13.18: PySide6-Essentials 6.8.1, SQLAlchemy 2.0.36, alembic 1.15.0)
+                                                                -> 109 passed
+.venv/bin/python -m pytest                                      -> 109 passed (Python 3.12.3)
+```
+PyPI JSON API check: Windows x64 wheels usable by CPython 3.13 exist for every dependency (details in DEPENDENCIES.md).
+
+Gate: Python 3.12/3.13 configuration **PASS** (Linux); Windows 3.13 install and GUI run **NOT TESTED** here, pending user check.

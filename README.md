@@ -10,14 +10,15 @@ This repository contains the design specifications, implementation tasks and the
 5. Her görev sonunda `docs/PROGRESS.md` güncellensin. Sorun yaşarsan çıktı ve hata mesajlarıyla dön; şirket belgelerini harici AI sistemlerine yükleme.
 
 ## Running the S1 foundation on Windows (Türkçe)
-Gereken: Windows 10/11 x64 ve **Python 3.12 x64** (python.org; kurulumda "py launcher" seçili kalsın). Proje klasöründe PowerShell açın:
+Gereken: Windows 10/11 x64 ve **Python 3.12 veya 3.13 (x64)** (python.org; kurulumda "py launcher" seçili kalsın). Python 3.14 henüz test edilmedi ve kabul edilmez. Proje klasöründe PowerShell açın (aşağıda 3.13 örneği; 3.12 için `py -3.12` yazın):
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\python.exe -m gearinspect
 ```
+- Daha önce farklı sürümle oluşturulmuş bir `.venv` klasörü varsa önce silin (`Remove-Item -Recurse -Force .venv`), sonra yeniden oluşturun.
 - `pip install` adımı yalnızca geliştirme kurulumunda internetten paket indirir (PySide6-Essentials, SQLAlchemy, Alembic, pytest). Uygulamanın kendisi çalışırken ağ kullanmaz.
 - Seçenekler: `--lang en` (İngilizce açılış), `--data-dir D:\GearData` (veri klasörü), `--smoke-test` (pencereyi oluşturup hemen kapanır), `--version`.
 - Varsayılan veri klasörü: `%LOCALAPPDATA%\GearInspectAI\GearInspectAI_Data` (veya `GEARINSPECT_DATA_DIR` ortam değişkeni).

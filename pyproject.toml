@@ -7,13 +7,20 @@ name = "gearinspect"
 version = "0.1.0a1"
 description = "GearInspect AI - offline, bilingual (TR/EN) decision-support assistant for gear measurement reports (S1 foundation)"
 readme = "README.md"
-requires-python = ">=3.12,<3.13"
-# Lower bounds only; exact versions are pinned for deployment in S7 after Windows tests.
-# Tested versions are recorded in docs/DEPENDENCIES.md.
+requires-python = ">=3.12,<3.14"
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: Microsoft :: Windows",
+]
+# Supported Python: 3.12 and 3.13 (3.14 not yet tested).
+# Lower bounds = first releases that declare Python 3.13 support on PyPI, and both
+# the minimum and the latest versions are tested (docs/DEPENDENCIES.md).
+# Exact versions are pinned with hashes for deployment in S7.
 dependencies = [
-    "PySide6-Essentials>=6.6,<7",  # Qt Widgets only (LGPLv3); not the full PySide6 bundle
-    "SQLAlchemy>=2.0,<2.1", # SQLite access (MIT)
-    "alembic>=1.13,<2",     # schema migrations (MIT)
+    "PySide6-Essentials>=6.8.1,<7",  # Qt Widgets only (LGPLv3); not the full PySide6 bundle
+    "SQLAlchemy>=2.0.36,<2.1",       # SQLite access (MIT)
+    "alembic>=1.15,<2",              # schema migrations (MIT)
 ]
 
 [project.optional-dependencies]

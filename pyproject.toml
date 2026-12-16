@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gearinspect"
+version = "0.1.0a1"
+description = "GearInspect AI - offline, bilingual (TR/EN) decision-support assistant for gear measurement reports (S1 foundation)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Lower bounds only; exact versions are pinned for deployment in S7 after Windows tests.
+# Tested versions are recorded in docs/DEPENDENCIES.md.
+dependencies = [
+    "PySide6-Essentials>=6.6,<7",  # Qt Widgets only (LGPLv3); not the full PySide6 bundle
+    "SQLAlchemy>=2.0,<2.1", # SQLite access (MIT)
+    "alembic>=1.13,<2",     # schema migrations (MIT)
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+gearinspect = "gearinspect.app.bootstrap:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gearinspect = ["localization/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

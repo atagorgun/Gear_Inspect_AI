@@ -14,5 +14,14 @@ Working name GearInspect AI; Windows x64 default; English agent-facing docs and 
 - Part identity/re-measurement policy and data retention/backup practices to confirm with real workflow.
 - Development environment and Claude Code availability/fees; no code or actual tests yet. Runtime free target does not guarantee every external dependency/source/service is cost-free.
 
+## S1 implementation decisions (2026-12-16, pending user review)
+- Domain records are frozen dataclasses (DATA_MODEL allows Pydantic or frozen dataclasses); Pydantic not added. Validation of document data is separate from construction so invalid rows stay visible.
+- UI dependency is `PySide6-Essentials` (Qt Widgets) instead of the full `PySide6` bundle, which pulls in WebEngine/Addons that are not needed. Same LGPL obligations.
+- Reason codes extended with validation codes (listed in DECISION_ENGINE.md); no existing code changed.
+- Persistence uses SQLAlchemy Core (not ORM) with Alembic revision `0001_initial`; `documents`, `analysis_runs`, `analysis_results` are append-only through SQLite triggers. Later stages (e.g. retention/deletion by explicit user action) need a new migration.
+- A SYNTHETIC demo button stores runs with `is_synthetic=1`, shown with a SYNTHETIC/SENTETİK label. Analytics (S6) must filter synthetic runs out.
+- UI language is held in memory (default Turkish) and not yet persisted between sessions; settings persistence can follow in S2/S5.
+- Project license for GearInspect AI itself: open, user decision.
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

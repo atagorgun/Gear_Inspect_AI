@@ -1,0 +1,79 @@
+"""SQLAlchemy Core schema (S1 subset of docs/DATABASE.md).
+
+Decimal values and snapshots are stored as TEXT; IDs as UUID strings; times as
+ISO 8601 UTC text. Tables are append-only (enforced by triggers in the
+migration). Later tasks extend the schema only through new migrations.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    Text,
+)
+
+metadata = MetaData()
+
+documents = Table(
+    "documents",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("sha256", String(64), nullable=False, unique=True),
+    Column("original_name", Text, nullable=False),
+    Column("media_type", String(100), nullable=False),
+    Column("size_bytes", Integer, nullable=False),
+    Column("stored_path", Text, nullable=True),
+    Column("import_time", String(40), nullable=False),
+    Column("source_kind", String(20), nullable=False),
+    Column("vendor", String(100), nullable=True),
+    Column("layout", String(100), nullable=True),
+    Column("language", String(20), nullable=True),
+)
+
+analysis_runs = Table(
+    "analysis_runs",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("parent_run_id", String(36), ForeignKey("analysis_runs.id"), nullable=True),
+    Column("document_id", String(36), ForeignKey("documents.id"), nullable=True),
+    Column("created_at", String(40), nullable=False),
+    Column("engine_version", String(40), nullable=False),
+    Column("policy_id", String(100), nullable=False),
+    Column("policy_version", String(40), nullable=False),
+    Column("requirement_scope", String(40), nullable=False),
+    Column("program_verdict", String(40), nullable=False),
+    Column("device_verdict", String(20), nullable=False),
+    Column("human_disposition", String(20), nullable=False),
+    Column("is_synthetic", Boolean, nullable=False),
+    Column("snapshot_json", Text, nullable=False),
+    Index("ix_analysis_runs_created_at", "created_at"),
+    Index("ix_analysis_runs_program_verdict", "program_verdict"),
+)
+
+analysis_results = Table(
+    "analysis_results",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("run_id", String(36), ForeignKey("analysis_runs.id"), nullable=False),
+    Column("observation_id", String(36), nullable=False),
+    Column("parameter_id", String(100), nullable=False),
+    Column("verdict", String(40), nullable=False),
+    Column("nominal_verdict", String(40), nullable=True),
+    Column("policy_verdict", String(40), nullable=True),
+    Column("normalized_value", Text, nullable=True),
+    Column("unit", String(10), nullable=True),
+    Column("margin", Text, nullable=True),
+    Column("reason_codes", Text, nullable=False),
+    Column("snapshot_json", Text, nullable=False),
+    Index("ix_analysis_results_run_id", "run_id"),
+    Index("ix_analysis_results_parameter_verdict", "parameter_id", "verdict"),
+)
+
+APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results")

@@ -1,0 +1,45 @@
+# Python / tooling
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Runtime data - never commit (may contain production documents/results)
+GearInspectAI_Data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+logs/
+*.log
+exports/
+*.xlsx
+
+# Documents: real reports/drawings/standards must never enter the repo.
+# Synthetic fixtures, if ever needed as files, go in an explicitly allowed path.
+*.pdf
+*.dwg
+*.dxf
+
+# Model weights / OCR assets
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+*.bin
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+secrets/

@@ -1,0 +1,151 @@
+"""Stable machine enums of the domain model.
+
+Values are persisted and exported, so they must never be renamed. User-facing
+text comes from the localization catalogs (keys ``verdict.<VALUE>`` etc.).
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class SourceKind(StrEnum):
+    """Origin of a document. Synthetic data must never be mixed with production."""
+
+    PUBLIC = "PUBLIC"
+    SYNTHETIC = "SYNTHETIC"
+    AUTHORIZED = "AUTHORIZED"
+
+
+class ValueKind(StrEnum):
+    ABSOLUTE_DIMENSION = "ABSOLUTE_DIMENSION"
+    SIGNED_DEVIATION = "SIGNED_DEVIATION"
+    NONNEGATIVE_MAGNITUDE = "NONNEGATIVE_MAGNITUDE"
+    GRADE = "GRADE"
+    BOOLEAN = "BOOLEAN"
+    UNKNOWN = "UNKNOWN"
+
+
+class ObservationScope(StrEnum):
+    TOOTH = "TOOTH"
+    FLANK_SUMMARY = "FLANK_SUMMARY"
+    ALL_TEETH_SUMMARY = "ALL_TEETH_SUMMARY"
+    MEAN = "MEAN"
+    SEGMENT = "SEGMENT"
+    FEATURE = "FEATURE"
+    UNKNOWN = "UNKNOWN"
+
+
+class Flank(StrEnum):
+    LEFT = "LEFT"
+    RIGHT = "RIGHT"
+    BOTH = "BOTH"
+    UNKNOWN = "UNKNOWN"
+    NA = "NA"
+
+
+class VerificationState(StrEnum):
+    """VERIFIED means supported parser/format validation with evidence,
+    not merely a high OCR confidence."""
+
+    CANDIDATE = "CANDIDATE"
+    VERIFIED = "VERIFIED"
+    HUMAN_VERIFIED = "HUMAN_VERIFIED"
+    CONFLICT = "CONFLICT"
+    UNREADABLE = "UNREADABLE"
+
+
+TRUSTED_VERIFICATION_STATES = frozenset(
+    {VerificationState.VERIFIED, VerificationState.HUMAN_VERIFIED}
+)
+
+
+class DeviceVerdict(StrEnum):
+    """Verdict printed by the measuring device/software. Never recomputed."""
+
+    OK = "OK"
+    NOK = "NOK"
+    UNKNOWN = "UNKNOWN"
+
+
+class Verdict(StrEnum):
+    """Software (program) verdict.
+
+    Aggregated (scoped) verdicts use only OK, NOK, REVIEW_REQUIRED and
+    INSUFFICIENT_DATA. Individual result rows may additionally be
+    NOT_APPLICABLE or UNSUPPORTED. All verdicts are advisory.
+    """
+
+    OK = "OK"
+    NOK = "NOK"
+    REVIEW_REQUIRED = "REVIEW_REQUIRED"
+    INSUFFICIENT_DATA = "INSUFFICIENT_DATA"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    UNSUPPORTED = "UNSUPPORTED"
+
+
+class HumanDisposition(StrEnum):
+    """Human disposition is separate from every software verdict.
+
+    Only PENDING exists in S1; recording dispositions is task S5.
+    """
+
+    PENDING = "PENDING"
+
+
+class RequirementScope(StrEnum):
+    """Which requirement set a verdict refers to. Never mixed silently."""
+
+    REPORT_LIMITS = "REPORT_LIMITS"
+    DRAWING_REQUIREMENTS = "DRAWING_REQUIREMENTS"
+
+
+class LimitType(StrEnum):
+    UPPER_ONLY = "UPPER_ONLY"
+    LOWER_ONLY = "LOWER_ONLY"
+    INTERVAL = "INTERVAL"
+    BOOLEAN = "BOOLEAN"
+    UNKNOWN = "UNKNOWN"
+
+
+class BoundSide(StrEnum):
+    LOWER = "LOWER"
+    UPPER = "UPPER"
+
+
+class PolicyKind(StrEnum):
+    NOMINAL_ONLY = "NOMINAL_ONLY"
+    INTERVAL_GUARD_BAND = "INTERVAL_GUARD_BAND"
+
+
+class ReasonCode(StrEnum):
+    """Stable reason codes (docs/DECISION_ENGINE.md). Localized via ``reason.<CODE>``."""
+
+    # Codes listed in docs/DECISION_ENGINE.md
+    LIMIT_EXCEEDED = "LIMIT_EXCEEDED"
+    WITHIN_LIMIT = "WITHIN_LIMIT"
+    UNIT_CONFLICT = "UNIT_CONFLICT"
+    UNREADABLE = "UNREADABLE"
+    UNKNOWN_LAYOUT = "UNKNOWN_LAYOUT"
+    MISSING_REQUIREMENT = "MISSING_REQUIREMENT"
+    REVISION_CONFLICT = "REVISION_CONFLICT"
+    AUTHORITY_CONFLICT = "AUTHORITY_CONFLICT"
+    METHOD_MISMATCH = "METHOD_MISMATCH"
+    UNKNOWN_UNCERTAINTY = "UNKNOWN_UNCERTAINTY"
+    UNCERTAINTY_OVERLAP = "UNCERTAINTY_OVERLAP"
+    DEVICE_DISAGREEMENT = "DEVICE_DISAGREEMENT"
+    VERIFIED_OVERRIDE = "VERIFIED_OVERRIDE"
+    UNSUPPORTED_RULE = "UNSUPPORTED_RULE"
+    INCOMPLETE_COVERAGE = "INCOMPLETE_COVERAGE"
+    AI_UNAVAILABLE = "AI_UNAVAILABLE"
+    # Validation codes added in S1 (documented in docs/DECISION_ENGINE.md)
+    MISSING_VALUE = "MISSING_VALUE"
+    MISSING_UNIT = "MISSING_UNIT"
+    INVALID_VALUE = "INVALID_VALUE"
+    INVALID_BOUNDS = "INVALID_BOUNDS"
+    SEMANTIC_TYPE_UNKNOWN = "SEMANTIC_TYPE_UNKNOWN"
+    AMBIGUOUS_SCOPE = "AMBIGUOUS_SCOPE"
+    MISSING_EVIDENCE = "MISSING_EVIDENCE"
+    UNVERIFIED_VALUE = "UNVERIFIED_VALUE"
+    VALUE_CONFLICT = "VALUE_CONFLICT"
+    EMPTY_RESULT_SET = "EMPTY_RESULT_SET"

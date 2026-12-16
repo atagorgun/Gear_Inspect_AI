@@ -9,9 +9,9 @@ from uuid import UUID
 from .aggregation import aggregate
 from .enums import DeviceVerdict, RequirementScope
 from .evaluation import evaluate_report_limits
-from .models import AnalysisRun, CoverageSpec, DecisionPolicy, Observation
+from .models import AnalysisRun, CoverageSpec, DecisionPolicy, Observation, ReportInfo
 
-ENGINE_VERSION = "0.1.0-s1"
+ENGINE_VERSION = "0.2.0-s2"
 
 
 def _utc_now() -> datetime:
@@ -27,6 +27,7 @@ def analyze_report_limits(
     is_synthetic: bool,
     document_id: UUID | None = None,
     parent_run_id: UUID | None = None,
+    report_info: ReportInfo | None = None,
     clock: Callable[[], datetime] = _utc_now,
 ) -> AnalysisRun:
     """Evaluate observations against their report limits and build an immutable run.
@@ -55,4 +56,5 @@ def analyze_report_limits(
         is_synthetic=is_synthetic,
         document_id=document_id,
         parent_run_id=parent_run_id,
+        report_info=report_info,
     )

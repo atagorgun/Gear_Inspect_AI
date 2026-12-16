@@ -28,5 +28,18 @@ Working name GearInspect AI; Windows x64 default; English agent-facing docs and 
 - Dependency minimums raised to the first releases whose PyPI metadata declares Python 3.13 support: PySide6-Essentials 6.8.1, SQLAlchemy 2.0.36, Alembic 1.15.0. No application code changed.
 - Validation: full suite run on Python 3.12.3 and 3.13.18 (latest allowed versions) and on 3.13.18 with the minimum versions; Windows cp313 wheels confirmed on PyPI. Windows execution itself remains to be confirmed by the user.
 
+## 2026-12-16 — S2 implementation decisions (pending user review)
+- New runtime dependencies pdfplumber, pypdfium2, openpyxl (+ transitive) approved by the user for S2; licenses recorded in DEPENDENCIES.md.
+- Encrypted PDFs are rejected (fail closed), including those that open without a password; the user must supply an unprotected original.
+- Imported files: `source_kind = AUTHORIZED` for user imports (the user is responsible for authorization), `SYNTHETIC` only when the GI-SYNTH-1 banner is present. Synthetic runs stay marked in UI, history and Excel (file name prefix `SYNTHETIC_`).
+- GI-SYNTH-1 is an invented test format, not based on any vendor layout. It is never called Klingelnberg or Gleason.
+- Klingelnberg: vendor name detection only, then `VENDOR_TEMPLATE_NOT_VALIDATED`. No manual "read anyway" or vendor override, because no layout can be validated without samples. A PDF matching more than one probe is `AMBIGUOUS_LAYOUT`.
+- Documents of unsupported layouts are still stored (original preserved, no run); corrupt/encrypted/non-PDF files are not stored.
+- Corrections in S2 cover observation values only (value correction or confirmation), each producing a new run with the whole report re-evaluated. Limit/identity corrections and dispositions are S5. The corrected observation keeps the original evidence reference; the old and new values are in the correction record.
+- Validation detail (engine 0.2.0-s2): a raw value with no unit -> MISSING_UNIT (INSUFFICIENT_DATA); with an unknown unit -> UNIT_CONFLICT (REVIEW_REQUIRED). Previously both produced MISSING_VALUE. No other engine rule changed.
+- Excel: sheet names are localized with stable number prefixes (`01 …` to `08 …`); machine columns `result_id`/`verdict_code` stay in English for verification and downstream tools. Not-yet-available sheets (geometry, AI, graphs) are present and say so.
+- Evidence view highlights unrotated pages only; synthetic PDF images lack ğ/ş/ı glyphs (Helvetica without an embedded font), text layer unaffected.
+- One PDF per job; batch is S5.
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

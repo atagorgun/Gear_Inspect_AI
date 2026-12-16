@@ -1,0 +1,59 @@
+"""Vendor/layout adapter contract (docs/DOCUMENT_PARSING.md).
+
+``probe`` decides whether an adapter recognises a document; ``extract`` returns
+candidate observations with evidence, coverage and warnings. Adapters contain
+no verdict logic.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from enum import StrEnum
+from uuid import UUID
+
+from gearinspect.domain.enums import DeviceVerdict
+from gearinspect.domain.models import CoverageSpec, Observation, ReportInfo
+
+from .pdf_text import PdfText
+
+
+class UnsupportedCode(StrEnum):
+    UNKNOWN_LAYOUT = "UNKNOWN_LAYOUT"
+    AMBIGUOUS_LAYOUT = "AMBIGUOUS_LAYOUT"
+    NO_TEXT_LAYER = "NO_TEXT_LAYER"
+    VENDOR_TEMPLATE_NOT_VALIDATED = "VENDOR_TEMPLATE_NOT_VALIDATED"
+
+
+class UnsupportedDocument(Exception):
+    def __init__(self, code: UnsupportedCode, detail: str = "") -> None:
+        super().__init__(f"{code}: {detail}" if detail else str(code))
+        self.code = code
+
+
+@dataclass(frozen=True, slots=True)
+class ProbeResult:
+    matched: bool
+    layout: str | None = None
+    vendor: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Extraction:
+    observations: tuple[Observation, ...]
+    coverage: CoverageSpec
+    device_verdict: DeviceVerdict
+    report_info: ReportInfo
+    warnings: tuple[str, ...]
+
+
+class VendorAdapter(ABC):
+    adapter_id: str
+    version: str
+    synthetic: bool = False
+
+    @abstractmethod
+    def probe(self, pdf: PdfText) -> ProbeResult: ...
+
+    @abstractmethod
+    def extract(self, pdf: PdfText, document_id: UUID) -> Extraction: ...

@@ -1,8 +1,8 @@
 # Development progress
 
-Status: S1 foundation implemented and tested in a Linux cloud container on Python 3.12 and 3.13; Windows run not yet confirmed by the user. No real measurement reports, standards, AI weights or PDF support yet.
+Status: S1 **COMPLETE** (user-validated on Windows, Python 3.13.17). S2 synthetic pipeline implemented and tested in a Linux cloud container on Python 3.12 and 3.13; Windows run pending user check. Real vendor PDFs (Klingelnberg, Gleason) are NOT supported: no authorized samples yet. No standards, AI weights or OCR.
 
-Active task: none. `tasks/01_foundation.md` complete pending user review; `tasks/02_pdf_and_verdict.md` starts only when the user requests it.
+Active task: none. `tasks/02_pdf_and_verdict.md` done up to its synthetic gate (Klingelnberg gate BLOCKED). `tasks/03_*` starts only when the user requests it.
 
 After every task, append:
 - Date and stage; implemented files and features.
@@ -64,6 +64,8 @@ Test-plan coverage in S1: T01, T02, T03, T04, T05, T06, T10, T16, T17, T20, T21,
 
 Next: user reviews S1 on Windows; `tasks/02_pdf_and_verdict.md` only on explicit request.
 
+**Update 2026-12-16 — S1 COMPLETE.** The user validated S1 on Windows with Python 3.13.17: dependencies installed, all automated tests passed, the application opened, and the basic UI, synthetic analysis, history and offline checks passed (user report; not observed by the agent). Windows sub-gate: **PASS (user-confirmed)**.
+
 ---
 
 ## 2026-12-16 — S1 maintenance: Python 3.13 support (no new features; S2 not started)
@@ -85,3 +87,58 @@ minimum versions venv (3.13.18: PySide6-Essentials 6.8.1, SQLAlchemy 2.0.36, ale
 PyPI JSON API check: Windows x64 wheels usable by CPython 3.13 exist for every dependency (details in DEPENDENCIES.md).
 
 Gate: Python 3.12/3.13 configuration **PASS** (Linux); Windows 3.13 install and GUI run **NOT TESTED** here, pending user check.
+
+---
+
+## 2026-12-16 — S2 PDF import, evidence and report-limit verdict (`tasks/02_pdf_and_verdict.md`)
+
+Started from main `45247a8` (S1 + Python 3.13) after the user marked S1 complete and asked for S2.
+
+### Implemented
+- **Immutable hash-based import** (`app/importer.py`): size limit 100 MB, SHA-256, stored once as `documents/<2 hex>/<sha256>.pdf` (staged file + fsync + atomic rename), never overwritten; a duplicate hash reuses the stored original after re-hashing it and allows a new analysis (T11); a tampered stored original fails closed (`STORED_FILE_MISMATCH`); a new file is removed if its database insert fails. Original file name kept as metadata only.
+- **PDF text/layout + rendering** (`parsers/pdf_text.py`): pdfplumber words with positions (Decimal points, top-left origin, page rotation recorded); pypdfium2 page PNG for evidence. Signature check, encrypted PDFs rejected (also when openable without a password), corrupt/empty/>500-page PDFs fail closed with explicit codes (T24). Libraries are imported lazily (not at startup).
+- **Vendor probe interface** (`parsers/base.py`, `parsers/registry.py`): every adapter probes; no match -> `UNKNOWN_LAYOUT`, more than one -> `AMBIGUOUS_LAYOUT`, no text layer -> `NO_TEXT_LAYER` (OCR is S3). No value is ever read from an unsupported layout.
+- **SYNTHETIC format GI-SYNTH-1** (`synthetic/`): an invented table format with a mandatory banner `GEARINSPECT SYNTHETIC TEST REPORT - NOT REAL DATA`, EN/DE/TR labels and decimal separators, continuation pages, END marker. Zero-dependency deterministic PDF writer and CLI `python -m gearinspect.synthetic out.pdf --scenario nok --language tr` (never overwrites). Scenarios ok/nok/disagreement/missing use the illustrative TEST_PLAN values only. **It is not a vendor layout.**
+- **SYNTHETIC adapter** (`parsers/synthetic_adapter.py`, id `synthetic-gi-synth-1`): column assignment by header positions; evidence = page, bbox, raw text, `PDF_TEXT_LAYER`, parser version. Fail-closed mapping: wrong decimal separator / unparseable value -> UNREADABLE; empty limit cell -> limit present but unknown (T06); missing unit -> MISSING_UNIT; unknown unit -> UNIT_CONFLICT; two words in one cell -> ambiguous (T18); unknown tooth/flank -> UNKNOWN scope/flank; duplicate (parameter, tooth, flank) -> all CONFLICT (T12, simulated conflict); missing END marker, page-number gaps, missing header/metadata or unparsed lines -> coverage unverified.
+- **Klingelnberg adapter** (`parsers/klingelnberg.py`): detects the vendor name only and always returns `VENDOR_TEMPLATE_NOT_VALIDATED`. No layout guessed. BLOCKED until authorized, labeled samples exist.
+- **Pipeline** (`app/pipeline.py`): read -> hash -> text -> detect -> store/reuse -> extract -> evaluate -> save, progress stages and cancellation before every step; saving is one transaction, so a cancel leaves no run (T31). `source_kind` = SYNTHETIC when the banner is present, otherwise AUTHORIZED (user import).
+- **Manual verification/correction** (`app/corrections.py`, migration `0002_corrections`): confirm or correct a value (with unit, decimal separator, self-reported name, reason). Creates a NEW run (`parent_run_id`) by re-evaluating all rows; device verdict, coverage, policy, report info are carried over; the source run is unchanged and the `corrections` table is append-only (T23). Limit corrections and dispositions are S5.
+- **XLSX export** (`reporting/excel.py`, openpyxl): sheets 01 Summary, 02 Geometry (not available, S4), 03 Measurements, 04 Nonconformities (confirmed NOK, then unresolved rows and missing mandatory parameters), 05 AI (not available, S3; deterministic summary only), 06 Graphs (not available), 07 References (SHA-256, adapter, engine and policy versions, "no standard formula applied"), 08 Human Review (corrections, disposition PENDING, self-reported names). TR/EN labels; device verdict, program verdict and human disposition shown separately; original raw text and exact mm text kept. Formula-like text (`= + - @`, tab/CR/LF, full-width forms, leading spaces) is written as literal text (T29). Floats are refused. Written to a temp file, re-opened and verified against the snapshot (every verdict code + summary), then atomically renamed; no silent overwrite; default names `SYNTHETIC_GearInspect_<time>_<run>_<lang>.xlsx`.
+- **UI**: New analysis page with file picker, drag-drop (one PDF at a time), background worker (`QThread`) with stage display and cancel; drawing button disabled with "task S4" label. History page: runs, rows, evidence panel (page image crop with the source region highlighted, raw text, method, verification state), confirm/correct dialogs, Excel export with language choice. Closing the window cancels and waits for the worker.
+- Engine: `ENGINE_VERSION = 0.2.0-s2`; validation now distinguishes a missing unit (MISSING_UNIT, insufficient) from an unknown unit (UNIT_CONFLICT, review) when a raw value exists. `AnalysisRun.report_info` added; S1 snapshots still load.
+- Localization: 228 keys per language (TR/EN), including every stage/error/sheet code; tests check that every literal key used in the code exists.
+
+### Environment
+Linux container; Python 3.12.3 (`.venv`) and 3.13.18 (`.venv313`). New runtime dependencies (user-approved 2026-12-16): pdfplumber, pypdfium2, openpyxl (+ transitive pdfminer.six, Pillow, cryptography, cffi, pycparser, charset-normalizer, et_xmlfile); licenses in DEPENDENCIES.md. Windows x64 wheels for CPython 3.13 checked on PyPI.
+
+### Commands and results
+```
+.venv/bin/python -m pip install -e ".[dev]"   ;   .venv313/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m pytest -q                                 -> 218 passed (Python 3.12.3)
+.venv313/bin/python -m pytest -q                              -> 218 passed (Python 3.13.18)
+.venv/bin/python -m pytest -q -W error::DeprecationWarning    -> 218 passed
+.venv313/bin/python -m pytest -q -W error::DeprecationWarning -> 218 passed
+minimum-versions venv (3.13.18: pdfplumber 0.11.4, pypdfium2 4.30.0, openpyxl 3.1.2, PySide6-Essentials 6.8.1,
+  SQLAlchemy 2.0.36, alembic 1.15.1)                          -> 218 passed (openpyxl 3.1.2 emits utcnow
+  deprecation warnings on 3.13, so the declared minimum is 3.1.5)
+QT_QPA_PLATFORM=offscreen python -m gearinspect --smoke-test  -> smoke test OK
+```
+New test files: `test_synthetic_pdf.py` (14), `test_synthetic_adapter.py` (24), `test_import_pipeline.py` (20), `test_corrections.py` (11), `test_excel_export.py` (28), `test_ui_s2.py` (7); extended `test_offline.py` (+2), `test_localization.py` (+2), `test_persistence.py` (+1, S1 -> S2 migration keeps runs). One S1 UI assertion changed on purpose: "select PDF" is now enabled (S2 feature); the drawing button stays disabled. Two S1 persistence assertions now expect the new head revision `0002_corrections`.
+
+Test-plan coverage: T06, T11, T12 (simulated duplicate conflict), T14 (EN/DE/TR golden rows + source locations), T16, T18, T23, T24, T29, T31, T33, T34, T35, workbook roundtrip, unknown template fail-closed, T30 socket guard for the S2 flow.
+
+### Limitations and risks
+- Only the SYNTHETIC format is readable. Real Klingelnberg PDFs stop with `VENDOR_TEMPLATE_NOT_VALIDATED`; Gleason is S3; scanned PDFs stop with `NO_TEXT_LAYER` (OCR S3). A manual vendor/layout choice is not offered (it could not be validated).
+- The synthetic PDF uses the standard Helvetica font: PDFium page images do not draw ğ, ş, ı (e.g. "sağ" appears as "sa" in the image); the text layer and evidence text are correct. Real vendor PDFs embed their own fonts.
+- Evidence highlight is drawn for unrotated pages only (rotation is stored; rotated pages show the full image without a box).
+- One file per job (batch is S5). Correction covers values only; limits, identity, disposition are S5. Reviewer names are self-reported.
+- Excel: numeric cells hold display values (µm/deg) converted from exact Decimals; the exact mm value is also written as text.
+- Evidence crop/highlight and drag-drop were checked offscreen on Linux only; Windows GUI behaviour pending user check.
+
+### Exit gate
+- Synthetic end-to-end import -> evidence -> verdict -> xlsx: **PASS** (Linux, Python 3.12 and 3.13; automated tests).
+- Klingelnberg reader gate: **BLOCKED** — no authorized, legible, labeled Klingelnberg sample PDFs. Needed: original PDFs (OK and NOK, each layout/language in use) with a reference transcription of every value; then an adapter and golden tests can be built.
+- Windows GUI run of S2: **NOT TESTED** here, pending user check.
+- No outbound runtime: **PASS** for the S2 flow (socket guard test).
+
+Next: user reviews S2 on Windows. Task 03 only on explicit request.

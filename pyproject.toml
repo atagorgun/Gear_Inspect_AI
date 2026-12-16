@@ -21,6 +21,9 @@ dependencies = [
     "PySide6-Essentials>=6.8.1,<7",  # Qt Widgets only (LGPLv3); not the full PySide6 bundle
     "SQLAlchemy>=2.0.36,<2.1",       # SQLite access (MIT)
     "alembic>=1.15,<2",              # schema migrations (MIT)
+    "pdfplumber>=0.11.4,<0.12",      # PDF text layer + word positions (MIT; uses pdfminer.six, MIT)
+    "pypdfium2>=4.30,<6",            # PDF page rendering for evidence (Apache-2.0 / BSD-3; bundles PDFium)
+    "openpyxl>=3.1.5,<3.2",          # XLSX export (MIT)
 ]
 
 [project.optional-dependencies]

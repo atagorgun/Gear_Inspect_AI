@@ -16,6 +16,7 @@ from uuid import UUID, uuid4
 
 from .enums import (
     BoundSide,
+    CorrectionKind,
     DeviceVerdict,
     Flank,
     HumanDisposition,
@@ -292,6 +293,24 @@ class ScopedVerdict:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ReportInfo:
+    """What the reader recognised about the source report.
+
+    ``part_number_raw`` is the text printed in the report; it is not a
+    confirmed part identity (part/instance resolution is task S5).
+    """
+
+    adapter_id: str
+    adapter_version: str
+    layout: str | None
+    language: str | None
+    vendor: str | None
+    part_number_raw: str | None
+    synthetic_format: bool
+    coverage_notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AnalysisRun:
     """Immutable snapshot of one analysis version (inputs + outputs)."""
 
@@ -308,8 +327,41 @@ class AnalysisRun:
     is_synthetic: bool = False
     document_id: UUID | None = None
     parent_run_id: UUID | None = None
+    report_info: ReportInfo | None = None
 
     def __post_init__(self) -> None:
+        if self.created_at.tzinfo is None:
+            raise ValueError("created_at must be timezone-aware")
+
+    def observation(self, observation_id: UUID) -> Observation:
+        for o in self.observations:
+            if o.id == observation_id:
+                return o
+        raise KeyError(observation_id)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Correction:
+    """Append-only human correction or confirmation of one observation.
+
+    ``author`` is self-reported text, not an authenticated identity. The
+    correction never changes ``source_run_id``; it produces ``new_run_id``.
+    """
+
+    id: UUID = field(default_factory=uuid4)
+    created_at: datetime
+    kind: CorrectionKind
+    source_run_id: UUID
+    new_run_id: UUID
+    old_observation: Observation
+    new_observation: Observation
+    author: str
+    reason: str
+
+    def __post_init__(self) -> None:
+        _check_enum(self.kind, CorrectionKind, "kind")
+        if not self.author.strip() or not self.reason.strip():
+            raise ValueError("author and reason are required")
         if self.created_at.tzinfo is None:
             raise ValueError("created_at must be timezone-aware")
 
@@ -318,6 +370,7 @@ __all__ = [
     "AnalysisRun",
     "BBox",
     "Bound",
+    "Correction",
     "CoverageSpec",
     "DecisionPolicy",
     "Document",
@@ -326,5 +379,6 @@ __all__ = [
     "INTERVAL_GUARD_BAND_EXAMPLE_POLICY",
     "NOMINAL_ONLY_POLICY",
     "Observation",
+    "ReportInfo",
     "ScopedVerdict",
 ]

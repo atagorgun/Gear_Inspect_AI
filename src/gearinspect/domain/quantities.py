@@ -102,6 +102,10 @@ def unit_info(unit: str) -> tuple[Dimension, Decimal]:
         raise QuantityError(f"unknown or unsupported unit: {unit!r}") from None
 
 
+def is_known_unit(unit: str) -> bool:
+    return unit.strip() in _UNITS
+
+
 def decimal_to_str(value: Decimal) -> str:
     """Fixed-point text (never exponent notation) for storage and display."""
     return format(value, "f")

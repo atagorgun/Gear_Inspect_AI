@@ -93,6 +93,11 @@ class HumanDisposition(StrEnum):
     PENDING = "PENDING"
 
 
+class CorrectionKind(StrEnum):
+    VALUE_CORRECTION = "VALUE_CORRECTION"
+    VALUE_CONFIRMATION = "VALUE_CONFIRMATION"
+
+
 class RequirementScope(StrEnum):
     """Which requirement set a verdict refers to. Never mixed silently."""
 

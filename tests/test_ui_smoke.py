@@ -42,9 +42,12 @@ def test_navigation_and_default_turkish(window):
 
 def test_unsupported_actions_are_disabled(window):
     page = window.new_analysis
-    for button in (page.select_pdf, page.add_drawing, page.start):
-        assert not button.isEnabled()
-        assert button.toolTip()
+    # S2: PDF selection works; the drawing stays unavailable until S4 and
+    # the start button waits for a chosen file.
+    assert page.select_pdf.isEnabled()
+    assert not page.add_drawing.isEnabled()
+    assert page.add_drawing.toolTip()
+    assert not page.start.isEnabled()
 
 
 def test_language_switch_keeps_state(window):

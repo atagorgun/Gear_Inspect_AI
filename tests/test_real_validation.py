@@ -265,13 +265,13 @@ def test_unknown_text_layout_is_still_unknown_layout(s2_context, tmp_path):
 
 # -- validation harness: row comparison never invents a match ------------------------
 def _row(**kw):
-    base = dict(file="f.pdf", page=1, case="c", parameter="fHalpha", flank="L", tooth="19", value="-6.3",
-                lower="-5.5", upper="5.5", unit="um", status="NOK")
+    base = dict(file="f.pdf", page=1, case="c", parameter="fHalpha", flank="L", tooth="19", value="-2.7",
+                lower="-2.0", upper="2.0", unit="um", status="NOK")
     base.update(kw)
     return rdv.ExpectedRow(**base)
 
 
-def _obs(param="FH_ALPHA", flank=Flank.LEFT, tooth=19, value="-0.0063"):
+def _obs(param="FH_ALPHA", flank=Flank.LEFT, tooth=19, value="-0.0027"):
     return SimpleNamespace(id=object(), parameter_id=param, flank=flank, tooth=tooth,
                            value=SimpleNamespace(value=Decimal(value)) if value is not None else None)
 
@@ -283,11 +283,11 @@ def _res(obs, verdict):
 def test_compare_matched_converts_micrometres():
     o = _obs()
     r = rdv.compare_row(_row(), [o], _res(o, Verdict.NOK), None)
-    assert r.outcome is rdv.RowOutcome.MATCHED and r.software_value_mm == "-0.0063"
+    assert r.outcome is rdv.RowOutcome.MATCHED and r.software_value_mm == "-0.0027"
 
 
-@pytest.mark.parametrize("value, outcome", [("0.0063", "SIGN_MISMATCH"), ("-6.3", "UNIT_MISMATCH"),
-                                            ("-0.0069", "VALUE_MISMATCH")])
+@pytest.mark.parametrize("value, outcome", [("0.0027", "SIGN_MISMATCH"), ("-2.7", "UNIT_MISMATCH"),
+                                            ("-0.0021", "VALUE_MISMATCH")])
 def test_compare_value_errors_are_critical(value, outcome):
     o = _obs(value=value)
     r = rdv.compare_row(_row(), [o], _res(o, Verdict.NOK), None)
@@ -298,6 +298,14 @@ def test_compare_wrong_flank_is_critical():
     o = _obs(flank=Flank.RIGHT)
     r = rdv.compare_row(_row(), [o], _res(o, Verdict.NOK), None)
     assert r.outcome is rdv.RowOutcome.FLANK_MISMATCH and r.outcome in rdv.CRITICAL
+
+
+def test_compare_other_flank_with_its_own_value_is_not_a_flank_error():
+    """Only the other flank's own (different) value exists, e.g. this flank's tooth label
+    could not be verified: nothing was extracted for this flank, nothing was swapped."""
+    o = _obs(value="0.0011", flank=Flank.RIGHT)
+    r = rdv.compare_row(_row(), [o], _res(o, Verdict.NOK), None)
+    assert r.outcome is rdv.RowOutcome.NOT_EXTRACTED
 
 
 @pytest.mark.parametrize("status", ["NOK", "NO_LIMIT"])
@@ -326,7 +334,7 @@ def test_parameter_map_uses_only_existing_software_ids():
 
 
 def test_token_seen_is_numeric_and_page_bound():
-    pdf = extract_text(_thesis_pdf(label="-6.30"))
+    pdf = extract_text(_thesis_pdf(label="-2.70"))
     assert rdv.token_seen(pdf, _row(page=1))
     assert not rdv.token_seen(pdf, _row(page=2))
     assert not rdv.token_seen(None, _row())

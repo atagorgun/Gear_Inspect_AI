@@ -226,9 +226,15 @@ def compare_row(row: ExpectedRow, observations: list[Any], results: dict[Any, An
     if not cands:
         return RowResult(row, RowOutcome.NOT_EXTRACTED, seen)
     same_flank = [o for o in cands if want_flank is None or o.flank == want_flank]
-    if not same_flank:
-        return RowResult(row, RowOutcome.FLANK_MISMATCH, seen)
     want = row.canonical(row.value)
+    if not same_flank:
+        # Wrong flank = THIS row's value was attached to another flank. An observation of
+        # the other flank holding a different value (e.g. the other flank's own tooth, whose
+        # label was verified while this flank's was not) is no flank error: nothing was
+        # extracted for this flank (Task 04A.1 refinement, reported in REAL_DATA_VALIDATION).
+        if any(o.value is not None and o.value.value == want for o in cands):
+            return RowResult(row, RowOutcome.FLANK_MISMATCH, seen)
+        return RowResult(row, RowOutcome.NOT_EXTRACTED, seen)
     obs = next((o for o in same_flank if o.value is not None and o.value.value == want), None)
     if obs is None:
         o = same_flank[0]

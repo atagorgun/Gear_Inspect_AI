@@ -393,3 +393,32 @@ See `docs/REAL_DATA_VALIDATION.md` (04A open findings): tooth numbers often unco
 
 ### Gate
 04A: reader implemented, fail-closed on real data — **not production-validated** (independent validation, 04D, not met). 04B/04C/04D and Task 05 not started; waiting for the user's review.
+
+## 2026-12-17 — 04A.1 Klingelnberg OCR and reading improvements (`tasks/04a1_klingelnberg_ocr_improvements.md`)
+User decision: 04A changes approved, 04A not marked complete; sub-task 04A.1 before 04B. PR #7 and #8 were merged into `main` in that order (checked: `c47bbf0` → `d605954` → merge `529eb3d`); 04A.1 is based on them.
+
+### Implemented
+- `ocr/cells.py`: `separate_touching` (diagonal / thin-neck cuts, provable cases only), `single_number_skeleton` (wide bold-italic glyphs as one glyph when one separate point and one stem), `faint_print` / `restore_faint` (faint grey text darkened on a copy, points and minus signs kept), `spaced_sheet` (re-reading with glyph columns spread apart), thicker edge ruling remnants removed in `clean_crop`, `whiten`.
+- `parsers/klingelnberg.py`: the above wired into `PageCells.read` (all on working copies; evidence boxes unchanged); `ACCEPTED_FAINT_PRINT` + `KLN_FAINT_PRINT`; tooth labels verified one by one and assigned by position (`_tooth_of`, `KLN_TOOTH_NUMBER_UNVERIFIED`); `PARSER_VERSION = "04a1.0-candidate"` (frozen, `docs/KLN_READER_FREEZE.md`).
+- `tools/real_data_validation.py`: `FLANK_MISMATCH` only when the row's own value is on another flank.
+- Docs: `docs/KLN_TECHNICAL_AMBIGUITIES.md` (16 open items, value-free), `docs/KLN_READER_FREEZE.md`, 04A.1 section in `docs/REAL_DATA_VALIDATION.md`, DECISIONS, DOCUMENT_PARSING.
+- Tests: `tests/test_04a1_cell_ocr.py` (23), `tests/test_real_validation.py` +1. No new dependency.
+
+### Commands and results
+```
+.venv/bin/python -W error::DeprecationWarning -m pytest -q       -> 657 passed, 1 skipped (3.12.3; skip = PyInstaller)
+.venv313/bin/python -W error::DeprecationWarning -m pytest -q    -> 658 passed (3.13)
+.venv/bin/python -m gearinspect --self-test --report st.json     -> ok=true, 11/11
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m gearinspect --smoke-test -> smoke test OK
+.venv313/bin/python packaging/build.py                           -> BUILD OK (Linux trial)
+python tools/real_data_validation.py --only <pair8, pair9, bevel, gleason, secondary> -> docs/REAL_DATA_VALIDATION.md (04A.1)
+```
+Real data (development tests; pair 11 not run): Klingelnberg correct values 28/44 → 36/44 (KTH 6/16 → 13/16, bevel 22/28 → 23/28), limits 22 → 31, NOK caught (nominal) 2/8 → 7/8, wrong value/flank/sign/unit 0, false OK 0/0. Every value read is correct (36/36); 8 rows withheld or without a verified tooth number.
+
+### Limitations and risks
+- Results are development tests (pair 8, pair 9 and bevel used for debugging); no independent evidence. Target "≥95 % correct" not reached (82 % of reference rows; the rest withheld, not wrong).
+- Strict unanimity rule kept; looser rules would read more on dev data but are not validated.
+- Open technical meanings: `docs/KLN_TECHNICAL_AMBIGUITIES.md`.
+
+### Gate
+04A.1 development gate: PASS on development data (0 critical, 0 false OK). Production validation: BLOCKED until independent validation (pair 11 with new references, 04D). 04A not marked complete; 04B/04C/04D and Task 05 not started.

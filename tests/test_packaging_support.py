@@ -143,10 +143,24 @@ def test_self_test_passes_and_writes_report(tmp_path, capsys):
     report = json.loads(report_file.read_text(encoding="utf-8"))
     assert report["ok"] is True and report["blocked_network_attempts"] == []
     names = [c["name"] for c in report["checks"]]
-    assert names == ["resources", "database", "examples", "page_rendering", "correction", "excel_export", "gui"]
+    assert names == ["resources", "database", "examples", "page_rendering", "correction", "excel_export", "ocr",
+                     "explanation", "gui"]
     assert all(c["ok"] for c in report["checks"])
+    assert "deterministic explanation" in report["checks"][7]["detail"]
     assert "SYNTHETIC_REVIEW_REQUIRED_TR.pdf=REVIEW_REQUIRED" in report["checks"][2]["detail"]
     assert report["version"] == __version__
+
+
+def test_self_test_reports_missing_ocr_without_failing(tmp_path, monkeypatch):
+    pytest.importorskip("PySide6")
+    from gearinspect.app import selftest
+    from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
+
+    monkeypatch.setattr(OcrProvider, "status", lambda self, refresh=False: OcrStatus(False, reason="OCR_ENGINE_NOT_FOUND"))
+    report = selftest.run_self_test(tmp_path / "data")
+    check = next(c for c in report.checks if c.name == "ocr")
+    assert check.ok and "OCR_ENGINE_NOT_FOUND" in check.detail
+    assert report.ok
 
 
 def test_self_test_fails_when_an_example_is_wrong(tmp_path, monkeypatch):

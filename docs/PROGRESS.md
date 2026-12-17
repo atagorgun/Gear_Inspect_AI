@@ -1,8 +1,8 @@
 # Development progress
 
-Status: S1 and S2 **COMPLETE** (user-validated on Windows). Windows packaging (EXE + CI) user-validated. S3 in progress. Real vendor PDFs (Klingelnberg, Gleason) are NOT supported: no authorized samples yet. No standards, AI weights or OCR.
+Status: S1 and S2 **COMPLETE** (user-validated on Windows). Windows packaging (EXE + CI) user-validated. S3 (`tasks/03_local_ai_and_vendors.md`) implemented to its offline/synthetic gate; awaiting user tests. Real vendor PDFs (Klingelnberg, Gleason) are NOT supported: no authorized samples yet. No standards or AI weights are bundled; OCR (Tesseract) is optional and external.
 
-Active task: none. `tasks/02_pdf_and_verdict.md` done up to its synthetic gate (Klingelnberg gate BLOCKED). `tasks/03_*` starts only when the user requests it.
+Active task: S3 delivered for review (PR). `tasks/04_*` starts only when the user requests it.
 
 After every task, append:
 - Date and stage; implemented files and features.
@@ -225,3 +225,68 @@ GitHub Actions, PR #4:
 - User check of the downloaded package on their Windows PC: **PASS (user-confirmed 2026-12-17)**.
 
 Next: user tests the artifact. Task 03 only on explicit request.
+
+
+## 2026-12-17 — S3 OCR fallback, vocabulary, local AI (`tasks/03_local_ai_and_vendors.md`)
+
+Started from main `ad50208` (packaging merged) after the user confirmed S2 and packaging on Windows. User decisions: Tesseract 5 with tur/deu/eng data (install approved for development; conditions below); local AI "no download" — no Ollama or model was installed.
+
+User conditions for OCR and how they are met:
+| Condition | Implementation / test |
+|---|---|
+| fully offline | external program on local files, no network code; offline guard; `test_offline.py` |
+| text layer first, no needless OCR | OCR only for pages without words; `test_ocr.py::test_text_pdf_never_runs_ocr` |
+| program works without Tesseract | `OCR_UNAVAILABLE` for scanned PDFs only; self-test reports, does not fail |
+| OCR values never a final OK without a human | CANDIDATE + coverage unverified; per-value confirmation; tests incl. real Tesseract |
+| tests for decimal separators, negatives, units, look-alike characters | `test_s3_vendors_dictionary.py`, `test_ocr.py` confusion/unit tests |
+| keep raw OCR output, confidence, position | `ocr_pages` (TSV), evidence confidence + bbox in PDF points |
+| UI must not freeze | OCR inside the background analysis job; status/AI calls via `ui/tasks.py` |
+| bundle Tesseract later, no separate install | discovery of `<install>/ocr/tesseract/`; `build.py --tesseract-dir` |
+
+### Implemented
+- **Source launcher** `GearInspect.vbs` (repo root): `.venv\Scripts\pythonw.exe -m gearinspect`, no console, TR/EN message with setup commands if `.venv` or packages are missing.
+- **Vendors** (`parsers/blocked_vendor.py`): Gleason detection-only adapter next to Klingelnberg; both raise `VENDOR_TEMPLATE_NOT_VALIDATED`. `SUPPORTED_VENDOR_TEMPLATES = ()`.
+- **Vocabulary** (`parsers/dictionary.py`): scoped TR/EN/DE terms for GI-SYNTH-1 (flank, result, header), exact lookup after normalization; the synthetic adapter uses it.
+- **Number parsing**: ASCII digits only (fix).
+- **OCR** (`ocr/tesseract.py`, `parsers/ocr_fallback.py`, `parsers/pdf_text.py`): discovery, version/language check, per-page rendering (300 dpi, pixel cap), TSV parsing, line grouping, cancel/timeout with process-group kill, no console window on Windows; trust policy; stored-page reuse. Pipeline stage `RUNNING_OCR`.
+- **Persistence**: migration `0003_ocr_pages` (append-only).
+- **Reconciliation** (`parsers/reconcile.py`): AGREE / CONFLICT / NO_READING / UNRESOLVED; agreement never raises trust.
+- **Local AI** (`ai/`): provider interface, Ollama client (loopback only, cloud models refused, no pulls, timeout/cancel, response size cap), settings file (off by default), explanation contract with validation and deterministic TR/EN fallback, vision candidate reading of a value region, evaluation harness `python -m gearinspect.ai.evaluate`.
+- **UI (functional, minimal)**: Settings → OCR status (background) and local-AI settings with save/test; History → "Açıklama" (background, dialog) and "Yerel modelle kontrol et" (only with a vision model; display only); OCR rows: confirmation dialog states value/unit/limits covered.
+- **Self-test**: 9 checks (+ `ocr`: scanned example must not be OK and has no verified value, or "OCR not available" note; + `explanation`: deterministic explanation of the NOK example).
+- **Examples**: `examples/scanned/` 3 SYNTHETIC image-only PDFs (OK_DE, NOK_TR, OK_EN at 200 dpi); expected result REVIEW_REQUIRED.
+- **Packaging**: layout check requires migration 0003; optional `--tesseract-dir`.
+
+### Environment
+Linux container. Python 3.12.3 (`.venv`), 3.13.18 (`.venv313`, with PyInstaller). Tesseract 5.3.4 + tessdata_fast eng/deu/tur 4.1.0 via apt (user-approved). No new Python dependency. No Ollama, no model.
+
+### Commands and results
+```
+.venv313/bin/python -m pytest -q -W error::DeprecationWarning   -> 442 passed (Python 3.13.18, real Tesseract tests included)
+.venv/bin/python -m pytest -q -W error::DeprecationWarning      -> 441 passed, 1 skipped (Python 3.12.3; skip = PyInstaller not installed)
+.venv/bin/python -m gearinspect --self-test --report st.json    -> ok=true, 9/9 (ocr: SYNTHETIC_SCANNED_NOK_TR.pdf=REVIEW_REQUIRED, 0.95 s)
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m gearinspect --smoke-test -> smoke test OK
+.venv313/bin/python packaging/build.py                          -> BUILD OK (Linux trial; frozen self-test 9/9 OK, OCR via system Tesseract)
+```
+New tests: `test_s3_vendors_dictionary.py` (67), `test_ocr.py` (28, 3 need a real Tesseract and are skipped without it), `test_reconcile.py` (11), `test_ai.py` (52, fake Ollama on 127.0.0.1), `test_ui_s3.py` (7); additions in `test_packaging_files.py`, `test_packaging_support.py`, `test_localization.py`, `test_offline.py`. All earlier tests still pass; changed expectations: head revision 0003; a no-text PDF without OCR now reports `OCR_UNAVAILABLE` instead of `NO_TEXT_LAYER`.
+
+Test plan coverage: T12 (reconcile, OCR conflicts), T14 (TR/DE/EN separators, signs, units, look-alikes), T15 (AI unavailable → deterministic), T18 (ambiguous/unit-missing rows stay review/insufficient), T24 (Gleason/unknown → unsupported; work in background), T27 (injected text has no effect), T28 (fabricated values/IDs/verdicts rejected), T30 (loopback only, no downloads), T31 (OCR cancel/timeout, nothing stored). Held-out vendor data: not available.
+
+Measured with real Tesseract 5.3.4 on the 3 synthetic scanned examples: all DONE → REVIEW_REQUIRED, values CANDIDATE or CONFLICT, word confidence ≈ 0.93–0.97, ≈ 0.6–1.2 s per page; re-analysis reuses stored OCR (≈ 0 s). Typical confusions observed: `F_ALPHA` → `F ALPHA`, `µm` → `um`, `i.O.` → `İ.O.`; at 400/600 dpi also `Flank` → `Hank`, `7,5` → `1,5` (hence 300 dpi). These are synthetic scans, not representative of real reports.
+
+### Limitations and risks
+- No real Klingelnberg/Gleason template: supported vendor list is empty (BLOCKED until authorized samples).
+- OCR is validated only on synthetic scans; real scan quality, tables, stamps and handwriting are untested. Rotated scanned pages are not OCR'd.
+- Local AI was tested only against a fake server; no Qwen (or other) model was run; accuracy/latency on the user's hardware are unknown (BLOCKED, harness ready).
+- Plot cropping and qualitative plot interpretation not implemented (no validated plot regions) — BLOCKED.
+- Ollama's own cloud features cannot be disabled from GearInspect; GearInspect refuses cloud models and non-loopback endpoints, but the user's Ollama configuration should also be checked.
+- Bundled Tesseract (Windows): DLL license notices still to be collected (S7). VBScript deprecation risk for the source launcher.
+
+### Exit gate
+- Offline/local inference with deterministic fallback, loopback only: **PASS** (fake runtime).
+- OCR fallback with candidate-only trust, raw output storage, cancel: **PASS** (synthetic + real Tesseract on Linux). Windows Tesseract check: user test pending.
+- Actual supported vendor template list: **empty — BLOCKED** (no samples). No real vendor claim made.
+- Qwen candidate comparison on labeled examples: **BLOCKED** (no download approved; user hardware).
+- Plot cropping/interpretation: **BLOCKED**.
+
+Next: user tests (Windows launcher, Tesseract status, scanned examples, optional Ollama). Task 04 only on explicit request.

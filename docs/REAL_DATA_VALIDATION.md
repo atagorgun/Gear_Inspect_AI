@@ -167,3 +167,131 @@ Recognition: 13/13 Klingelnberg fixtures recognised with the right template (12 
 
 ## Gate status (04A)
 Reader implemented and fail-closed on real data (0 critical errors, 0 false OK), **but not production-validated**: no independent group with references remains for KTH, the bevel hold-out is one page of the development document, and NOK values are mostly withheld. 04B/04C/04D and Task 05 not started.
+
+# Task 04A.1 — Klingelnberg OCR and reading improvements: real-data results (2026-12-17)
+
+Same package (outside the repository), same harness. Aggregate and value-free.
+Reader version frozen as `04a1.0-candidate` (see `docs/KLN_READER_FREEZE.md`).
+Status: **CANDIDATE, not production-validated.**
+
+## Scope of the runs and honesty limits
+- **KTH pair 11 was not run, opened or inspected at any time in 04A.1** (user decision:
+  its new references are prepared separately for independent validation). All
+  scratch tools assert that no pair-11 file is read.
+- Pair 8, pair 9 and both bevel pages were used for development and debugging in
+  04A.1. **All numbers below are development-test results, not independent
+  validation.** The bevel "holdout" page of 04A was also looked at in 04A.1.
+- Runs: `--only 01_primary/KTH_P40_pair8 --only 01_primary/KTH_P40_pair9
+  --only 01_primary/Klingelnberg_bevel --only 02_gleason --only 04_secondary`.
+
+## Results (strict unanimity rule, as shipped)
+
+| Metric | 04A baseline | 04A.1 |
+|---|---|---|
+| Klingelnberg recognition | 13/13 (incl. pair 11) | 9/9 run (pair 11 not run); 8 non-Klingelnberg fixtures still rejected (fail closed) |
+| Correct reference value, total | 28/44 | **36/44** |
+| — KTH (pair 8 gear_before) | 6/16 | **13/16** |
+| — bevel (pages 1+2) | 22/28 | **23/28** |
+| Values read and wrong (value / flank / sign / unit) | 0 | **0** (every value that was read is correct: 36/36) |
+| Withheld (CONFLICT / UNREADABLE) | 12 | 6 |
+| Not extracted | 4 | 2 |
+| Correct tolerance limits | 22 | **31** |
+| Reference NOK caught by the nominal comparison | 2/8 | **7/8** |
+| False OK (final / nominal) | 0 / 0 | **0 / 0** |
+
+- The one NOK row not caught: a profile slope value of tooth 19, left flank. The value
+  is read, but the tooth label above the column has one dissenting digit reading, so
+  the label stays unverified and the value has no tooth number (never guessed).
+- Target "≥95 % correct reading of readable reference values": 36/44 = 82 % of all
+  reference rows; of the values the reader gives, 36/36 are correct. The remaining 8
+  rows are withheld or unassigned, never wrong. **Target not reached** (reasons below).
+- Final software verdict of every Klingelnberg observation is still REVIEW_REQUIRED.
+
+## Harness classification refinement (reported, test added)
+The first 04A.1 run counted 2 rows as `FLANK_MISMATCH`. Analysis: no value was put on a
+wrong flank. The left-flank tooth-19 label was unverified, so the left values got no
+tooth number, while the right flank's own tooth-19 values (correct, different numbers)
+existed; the harness counted "an observation of that tooth on another flank" as a
+flank error. A flank error now requires that THIS row's value appears on another flank;
+otherwise the row is `NOT_EXTRACTED`. Regression test:
+`tests/test_real_validation.py::test_compare_other_flank_with_its_own_value_is_not_a_flank_error`
+(the existing wrong-flank test still passes).
+
+## What changed in the reader (synthetic tests in `tests/test_04a1_cell_ocr.py`)
+1. **Bold italic out-of-limit values**: their glyphs are wider than 1.45 × the page
+   median and were marked `W` (never accepted). They were not touching. A group that
+   shows exactly one separate decimal point and whose wide blobs each have glyph height,
+   are not wider than high and have one vertical stem is given a one-number skeleton
+   (`single_number_skeleton`), used for measured values and MdK only (tolerances and
+   grades keep the strict skeleton). Readings must still be unanimous.
+2. **Touching glyphs separated** only where provable (`separate_touching`): a blob joined
+   only diagonally (splits under 4-connectivity into glyph parts and ≤1 point), or a
+   thin neck between two glyph-height parts in a blob ≥1.4× wider than high. Solid
+   blobs stay `W`.
+3. **Faint grey print** (`faint_print` / `restore_faint`): components that are faint
+   throughout, thin and apart from normal print are darkened in the working copy, with
+   the whole light text line (keeps faint points and minus signs). Values read from it are
+   `ACCEPTED_FAINT_PRINT` with warning `KLN_FAINT_PRINT` (meaning of the grey print unknown).
+4. **Spaced re-reading** (`spaced_sheet`): groups whose structure shows a decimal point or
+   minus sign but whose readings all dropped it (UNREADABLE only, never CONFLICT) are read
+   again with the glyph columns spread apart; additional votes under the same strict rule.
+5. **Thicker ruling remnants** along the top/bottom edge of a cell are removed before
+   splitting (a minus sign is at mid height and never that long).
+6. **Tooth numbers by position**: every label above a tooth column is verified on its own
+   (strict consensus of single-line + single-character/word readings AND the full-page OCR
+   word at the same position). A column gets a tooth number only from the one verified label
+   over it; unverified → no tooth number + `KLN_TOOTH_NUMBER_UNVERIFIED`. On the 8 dev
+   reports 103/128 labels are verified (04A: 0 — every table failed); none conflicts with the
+   printed sequence.
+7. Original images and all evidence coordinates are unchanged; every step works on a
+   copy of the working raster.
+
+Effect on all value groups of the dev pages (pair 8, pair 9, bevel; 2 892 groups):
+120 groups newly ACCEPTED (87 new groups, 33 previously UNREADABLE), 0 previously
+accepted value groups lost (1 header text group, a standard number, is no longer
+accepted; it carries no value).
+
+## Pre-processing methods evaluated
+| Method | Result | Adopted |
+|---|---|---|
+| Character separation (diagonal / neck cut) | fixes truly touching glyphs | yes, provable cases only |
+| Italic slant: one-number skeleton for wide single glyphs | fixes all bold italic NOK values on dev pages | yes, gated (one point, one stem, aspect) |
+| Italic deskew (shear 0.2, as one extra vote on every value group of the dev pages) | 11 UNREADABLE → ACCEPTED, but 61 ACCEPTED → CONFLICT (the sheared reading disagrees with the four others); bold italic values were already unanimous after the skeleton fix | no |
+| Morphology (3×3 closing of faint strokes, only over pixels with ink trace) | needed for faint print; unrestricted closing fattened strokes into `W` | yes, restricted |
+| Adaptive (local mean) thresholding (one extra vote, same measurement) | 9 UNREADABLE → ACCEPTED, 6 UNREADABLE → CONFLICT, 6 ACCEPTED → CONFLICT | no (no net gain under the strict rule) |
+| Alternative scaling / spacing | spreading glyph columns restored lost decimal points and minus signs | yes (spaced re-reading) |
+| Tesseract numeric settings | digit whitelist kept; psm 10 for one-glyph and psm 8 for multi-glyph tooth labels; psm 8 extra votes kept for short value groups | yes |
+
+## Unanimity rule: measurement of alternatives (development data only)
+All value groups of the dev pages under the final code: 1 564 ACCEPTED, 160 CONFLICT,
+1 168 UNREADABLE. Of the 160 conflicts, a simple majority (≥3 agreeing, more than all
+others) would accept 104, "at most one dissent" 68; 67 conflicts come only from the
+extra single-word votes (all single-line variants agree) — these votes were added in
+04A because single-line mode misread a printed digit in all variants.
+
+Reference rows (pair 8 gear_before + bevel, same code, rule swapped in a scratch wrapper):
+
+| Rule | correct value | wrong value/flank/sign/unit | NOK caught | false OK |
+|---|---|---|---|---|
+| strict unanimity (shipped) | 36/44 | 0 | 7/8 | 0 |
+| at most one dissent | 40/44 | 0 | 8/8 | 0 |
+| simple majority | 41/44 | 0 | 8/8 | 0 |
+
+The alternatives produced no wrong value on these 44 rows, but the rows are development
+data and 44 rows cannot show a low error rate; the conflicts they would accept include
+known digit confusions. **The strict rule is kept** (user instruction: no loosening of
+safety criteria to increase the readable count); a looser rule can only be considered
+after independent validation with references. Conflicting values stay for user review.
+
+## Why the targets were not fully reached
+- 8 reference rows have no value: 6 withheld because the readings disagree or do
+  not match the glyph structure (bevel digit confusions between similar digits, a faint
+  value whose thin strokes are partly lost), 2 without a verified tooth number. Accepting them requires relaxing the
+  unanimity rule or the tooth-label verification, which was not done.
+- Tolerance cells still not read on dev pages: some "Cα" and "ffβ" tolerances and the bevel
+  rows "Ro" and "Fp z/8" (permissible cell blob `W`), left without a limit.
+
+## Gate status (04A.1)
+Development gate: improvements implemented and measured on real dev data, 0 critical
+errors, 0 false OK. **Not production-validated**; independent validation (pair 11 with
+the user's new references, 04D) is pending. 04B/04C/04D and Task 05 not started.

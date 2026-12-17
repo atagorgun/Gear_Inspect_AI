@@ -56,7 +56,7 @@ PAGE_PROFILE_HELIX = "CYL_PROFILE_HELIX"
 PAGE_PITCH = "CYL_PITCH"
 PAGE_BEVEL_T2T = "BEVEL_T2T"
 METHOD = "OCR_CELL"  # starts with "OCR": the OCR trust policy applies
-PARSER_VERSION = "04a.1-candidate"
+PARSER_VERSION = "04a1.0-candidate"  # frozen at the end of Task 04A.1 (docs/KLN_READER_FREEZE.md)
 VALUE_WHITELIST = "0123456789.,-+/±LR"
 MIN_VALUE_AGREE = 3  # of len(oc.VARIANTS) readings
 MIN_GRADE_AGREE = 2
@@ -112,9 +112,12 @@ class Group:
     box: tuple[int, int, int, int]
     skeleton: str
     readings: tuple[oc.CellText, ...]
+    number_skeleton: str | None = None  # skeleton when the field holds ONE number (oc.single_number_skeleton)
+    faint: bool = False  # printed in faint grey and darkened for reading (meaning of the grey print unknown)
 
-    def value(self, min_agree: int = MIN_VALUE_AGREE) -> oc.Consensus:
-        return oc.consensus(list(self.readings), self.skeleton, min_agree=min_agree)
+    def value(self, min_agree: int = MIN_VALUE_AGREE, *, single_number: bool = False) -> oc.Consensus:
+        skeleton = self.number_skeleton if single_number and self.number_skeleton else self.skeleton
+        return oc.consensus(list(self.readings), skeleton, min_agree=min_agree)
 
 
 class PageCells:
@@ -136,16 +139,25 @@ class PageCells:
         raster = oc.erase_rulings(raster, bands)
         engine = source.engine
         cells = [c for b in bands for c in b.cells]
+        # Values printed in faint grey are darkened in the working image (Task 04A.1).
+        faint_px = [px for c in cells for px in oc.faint_print(raster, c)]
+        raster = oc.restore_faint(raster, faint_px)
         general = oc.read_cells(engine, raster, cells, languages=source.languages, cancel=source.cancel)  # type: ignore[arg-type]
         boxes: dict[oc.Cell, list[tuple[tuple[int, int, int, int], str]]] = {}
         pseudo: list[oc.Cell] = []
         split = {cell: oc.split_cell(raster, cell) for cell in cells}
         ref = oc.median_width([w for bs in split.values() for box in bs for w in oc.glyph_widths(raster, box)])
+        # Touching glyphs are cut apart in the working image only where provably separate
+        # (Task 04A.1); the original page image and all evidence coordinates are unchanged.
+        cuts = [px for bs in split.values() for box in bs for px in oc.separate_touching(raster, box, ref_width=ref)]
+        raster = oc.whiten(raster, cuts)
+        numbers: dict[tuple[int, int, int, int], str | None] = {}
         for cell in cells:
             for gi, box in enumerate(split[cell]):
                 skeleton = oc.glyph_skeleton(raster, box, ref_width=ref)
                 if skeleton:
                     boxes.setdefault(cell, []).append((box, skeleton))
+                    numbers[box] = oc.single_number_skeleton(raster, box, ref_width=ref)
                     pseudo.append(oc.Cell(cell.band, cell.col * 100 + gi, box))
         per_variant = [oc.read_cells(engine, raster, pseudo, languages="eng", whitelist=VALUE_WHITELIST,  # type: ignore[arg-type]
                                      variant=v, cancel=source.cancel) for v in oc.VARIANTS]
@@ -155,13 +167,31 @@ class PageCells:
         short = [p for p, sk in zip(pseudo, skeletons, strict=True) if sk.count(oc.GLYPH) <= SHORT_GLYPHS]
         extra = [oc.read_cells(engine, raster, short, languages="eng", whitelist=VALUE_WHITELIST,  # type: ignore[arg-type]
                                variant=v, cancel=source.cancel, psm=8) for v in oc.VARIANTS[:2]]
+        # A group whose structure shows a decimal point or minus sign that no reading kept
+        # (UNREADABLE, not CONFLICT) is read again with its glyph columns spread apart:
+        # more independent votes under the same strict rule (Task 04A.1).
+        def first_votes(i: int) -> tuple[oc.CellText, ...]:
+            p = pseudo[i]
+            return tuple(r[p] for r in per_variant) + tuple(r[p] for r in extra if p in r)
+
+        flat = [(box, sk) for cell in cells for box, sk in boxes.get(cell, [])]
+        respace = [i for i, (box, sk) in enumerate(flat) if (oc.DOT in sk or oc.MINUS in sk)
+                   and oc.consensus(list(first_votes(i)), numbers.get(box) or sk,
+                                    min_agree=MIN_VALUE_AGREE).state == oc.UNREADABLE]
+        spaced: dict[int, tuple[oc.CellText, ...]] = {}
+        if respace:
+            sheet, sboxes = oc.spaced_sheet(raster, [flat[i][0] for i in respace], ref_width=ref)
+            scells = [oc.Cell(-1, i, b) for i, b in zip(respace, sboxes, strict=True)]
+            sreads = [oc.read_cells(engine, sheet, scells, languages="eng", whitelist=VALUE_WHITELIST,  # type: ignore[arg-type]
+                                    variant=v, cancel=source.cancel) for v in oc.VARIANTS]
+            spaced = {c.col: tuple(r[c] for r in sreads) for c in scells}
         groups: dict[oc.Cell, list[Group]] = {}
         index = 0
         for cell in cells:
             for box, skeleton in boxes.get(cell, []):
-                p = pseudo[index]
-                votes = tuple(r[p] for r in per_variant) + tuple(r[p] for r in extra if p in r)
-                groups.setdefault(cell, []).append(Group(box, skeleton, votes))
+                votes = first_votes(index) + spaced.get(index, ())
+                faint = any(box[0] <= x < box[2] and box[1] <= y < box[3] for x, y in faint_px)
+                groups.setdefault(cell, []).append(Group(box, skeleton, votes, numbers.get(box), faint))
                 index += 1
         return cls(raster, bands, general, groups, ref)
 
@@ -255,6 +285,7 @@ class Reading:
     consensus: oc.Consensus
     boxes: tuple[tuple[int, int, int, int], ...]
     direction: str | None = None  # "L"/"R" printed before a helix value
+    faint: bool = False
 
     @property
     def text(self) -> str | None:
@@ -289,15 +320,15 @@ def read_value(groups: list[Group], *, allow_direction: bool = False, general: s
             return Reading(oc.Consensus(oc.UNREADABLE, None, c.readings, groups[0].skeleton, None), boxes)
         groups = groups[1:]
     if len(groups) == 1 and allow_direction and direction is None:
-        c = groups[0].value()
+        c = groups[0].value(single_number=True)
         if c.state == oc.ACCEPTED and c.text and c.text[0] in "LR" and to_decimal(c.text[1:]) is not None:
             # letter and number printed close together: one text group "R0.7"
-            return Reading(replace(c, text=c.text[1:]), boxes, c.text[0])
+            return Reading(replace(c, text=c.text[1:]), boxes, c.text[0], groups[0].faint)
     if len(groups) != 1:
         bad = oc.Consensus(oc.UNREADABLE, None, tuple(" ".join(r.text for r in g.readings) for g in groups),
                            " ".join(g.skeleton for g in groups), None)
         return Reading(bad, boxes)
-    return Reading(groups[0].value(), boxes, direction)
+    return Reading(groups[0].value(single_number=True), boxes, direction, groups[0].faint)
 
 
 @dataclass
@@ -336,6 +367,10 @@ class Builder:
                 read_state = "NOT_A_NUMBER" if number is None else "UNIT_NOT_PRINTED"
             else:
                 value = Quantity.of(number, unit)
+                if reading.faint:
+                    # Grey print: read after darkening; what the grey print means is not documented.
+                    read_state = "ACCEPTED_FAINT_PRINT"
+                    self.result.warnings.append(f"KLN_FAINT_PRINT:p{self.page_index + 1}:{parameter_id}")
         original = text if text is not None else "readings: " + " | ".join(cons.readings)
         box = (min(b[0] for b in reading.boxes), min(b[1] for b in reading.boxes),
                max(b[2] for b in reading.boxes), max(b[3] for b in reading.boxes))
@@ -409,14 +444,19 @@ _MEAN_ROWS = {"FH_ALPHA_M": "FH_ALPHA_VAR", "FH_BETA_M": "FH_BETA_VAR"}
 
 
 def tooth_labels(source: SourceContext, pc: PageCells, anchor: oc.Band, header: oc.Band,
-                 page: PageText | None) -> tuple[list[int], list[int]] | None:
-    """Tooth numbers printed above a profile/helix table ("19 13 7 1 Zahn 1 7 13 19").
+                 page: PageText | None) -> list[tuple[int, int | None]] | None:
+    """Tooth numbers printed above a profile/helix table ("19 13 7 1 Zahn 1 7 13 19"),
+    each with the x position (page image pixels) of its centre.
 
-    Two independent sources must give the SAME numbers: (1) the strip above the
-    table split into text groups, each number agreed by >= 3 of the cell readings,
-    and (2) the full-page OCR words in the same strip. Numbers left of "Zahn" belong
-    to the left flank, those right of it to the right flank; they are assigned to the
-    tooth columns by ORDER (they are not column-aligned on the sheet).
+    Every label is verified on its own, by two independent readings: (1) the digit
+    readings of its text group (single-line mode, plus single-character mode for one
+    glyph or single-word mode for several, in the two variants used for short value
+    groups) must be
+    unanimous under the strict consensus rule, and (2) the full-page OCR word at the same
+    position must read the same number. A label failing either check is kept with number
+    None: its column then gets no tooth number. Nothing is inferred from the order,
+    spacing or symmetry of the other labels. (Task 04A.1: columns are assigned by the
+    label position, see ``_tooth_of``; 04A assigned them by order.)
     """
     if page is None:
         return None
@@ -429,27 +469,38 @@ def tooth_labels(source: SourceContext, pc: PageCells, anchor: oc.Band, header: 
         return None
     general = oc.read_cells(source.engine, pc.raster, groups, languages=source.languages,  # type: ignore[arg-type]
                             cancel=source.cancel)
-    variants = [oc.read_cells(source.engine, pc.raster, groups, languages="eng", whitelist="0123456789",  # type: ignore[arg-type]
-                              variant=v, cancel=source.cancel) for v in oc.VARIANTS]
-    cells: list[str] = []
+    skeletons = {g: oc.glyph_skeleton(pc.raster, g.box, ref_width=pc.ref_width) for g in groups}
+    single = [g for g in groups if skeletons[g] == oc.GLYPH]
+    several = [g for g in groups if skeletons[g] != oc.GLYPH]
+    votes: list[dict[oc.Cell, oc.CellText]] = []
+    # Single-line mode often returns nothing for a lone "1"; the second vote set reads
+    # one-glyph labels as a single character and longer ones as a single word.
+    for psm, todo in ((7, groups), (10, single), (8, several)):
+        if todo:
+            votes += [oc.read_cells(source.engine, pc.raster, todo, languages="eng", whitelist="0123456789",  # type: ignore[arg-type]
+                                    variant=v, cancel=source.cancel, psm=psm)
+                      for v in (oc.VARIANTS if psm == 7 else oc.VARIANTS[:2])]
+    words = [w for w in page.words if "zahn" in _norm(w.text) or re.fullmatch(r"\d+", _norm(w.text))]
+    labels: list[tuple[int, int | None]] = []
     for g in groups:
-        if "zahn" in _norm(general[g].text):
-            cells.append("zahn")
-            continue
-        texts = [v[g].text for v in variants if v[g].text]
-        top = max(set(texts), key=texts.count) if texts else ""
-        if not top.isdigit() or texts.count(top) < MIN_VALUE_AGREE:
-            return None
-        cells.append(top)
-    x0, y0, x1, y1 = pc.raster.to_points(box)
-    plo, _, phi, _ = pc.raster.to_points((lo, box[1], hi, box[3]))
-    words = sorted((w for w in page.words if y0 <= (w.top + w.bottom) / 2 <= y1 and plo <= (w.x0 + w.x1) / 2 <= phi),
-                   key=lambda w: w.x0)
-    page_tokens = [t for w in words for t in re.findall(r"zahn|\d+", _norm(w.text))]
-    if page_tokens != cells or cells.count("zahn") != 1:
-        return None
-    split = cells.index("zahn")
-    return [int(n) for n in cells[:split]], [int(n) for n in cells[split + 1:]]
+        gx0, gy0, gx1, gy1 = pc.raster.to_points(g.box)
+        here = [_norm(w.text) for w in words
+                if gx0 - 1 <= (w.x0 + w.x1) / 2 <= gx1 + 1 and gy0 - 2 <= (w.top + w.bottom) / 2 <= gy1 + 2]
+        if "zahn" in _norm(general[g].text) or any("zahn" in t for t in here):
+            continue  # the "Zahn" caption between the two flanks
+        cons = oc.consensus([v[g] for v in votes if g in v], skeletons[g], min_agree=MIN_VALUE_AGREE)
+        ok = cons.state == oc.ACCEPTED and cons.text is not None and cons.text.isdigit() and here == [cons.text]
+        labels.append(((g.box[0] + g.box[2]) // 2, int(cons.text) if ok and cons.text else None))
+    return labels
+
+
+def _tooth_of(cell: oc.Cell, labels: list[tuple[int, int | None]]) -> tuple[int | None, bool]:
+    """Tooth number of a tooth column: the one label whose centre lies over the cell.
+    Returns (number, verified); no label, several labels or an unverified label: None."""
+    over = [n for x, n in labels if cell.box[0] <= x <= cell.box[2]]
+    if len(over) != 1 or over[0] is None:
+        return None, False
+    return over[0], True
 
 
 def _has_columns(band: oc.Band, header: oc.Band) -> bool:
@@ -512,7 +563,7 @@ def _groups(pc: PageCells, cells: list[oc.Cell]) -> list[Group]:
 
 
 def _cyl_row(pc: PageCells, b: Builder, header: oc.Band, row: oc.Band, pid: str, unit: str | None,
-             teeth: tuple[list[int], list[int]] | None) -> None:
+             teeth: list[tuple[int, int | None]] | None) -> None:
     cols = _column_map(header, row)
     page = b.page_index + 1
     if -1 in cols:
@@ -561,18 +612,15 @@ def _cyl_row(pc: PageCells, b: Builder, header: oc.Band, row: oc.Band, pid: str,
             b.observation(pid, label, mean, unit=unit, bound=bound, scope=ObservationScope.MEAN, flank=flank,
                           flank_raw=raw_flank, measured_grade=grade, required_grade=required)
         tooth_cells = sorted(cols.get(teeth_col, []), key=lambda c: c.box[0])
-        numbers = None
-        if teeth is not None:
-            numbers = teeth[0] if flank is Flank.LEFT else teeth[1]
-            if len(numbers) != len(tooth_cells):
-                b.result.warnings.append(f"KLN_TOOTH_COUNT_MISMATCH:p{page}:{pid}:{flank.value}")
-                numbers = None
-        for i, cell in enumerate(tooth_cells):
+        for cell in tooth_cells:
             reading = read_value(pc.groups.get(cell, []), allow_direction=helix, general=pc.text(cell))
             if reading is None:
                 continue  # blank cell: nothing printed
+            tooth, verified = _tooth_of(cell, teeth) if teeth is not None else (None, False)
+            if not verified:
+                b.result.warnings.append(f"KLN_TOOTH_NUMBER_UNVERIFIED:p{page}:{pid}:{flank.value}")
             b.observation(pid, label, reading, unit=unit, bound=bound, scope=ObservationScope.TOOTH, flank=flank,
-                          tooth=numbers[i] if numbers else None, flank_raw=raw_flank, required_grade=required)
+                          tooth=tooth, flank_raw=raw_flank, required_grade=required)
 
 
 # -- cylindrical: pitch / runout / dimension over balls -----------------------------
@@ -693,7 +741,7 @@ def _runout_and_mdk(pc: PageCells, b: Builder, header: oc.Band, unit: str) -> No
         return
     if "mdk" not in page_text_of(pc):
         b.result.notes.append(f"KLN_MDK_LABEL_NOT_CONFIRMED:p{page}")
-    soll_values = [g.value() for g in pc.groups.get(soll[0], [])[1:]]
+    soll_values = [g.value(single_number=True) for g in pc.groups.get(soll[0], [])[1:]]
     limits = [to_decimal(c.text) for c in soll_values if c.state == oc.ACCEPTED]
     bound = None
     if len(soll_values) == 2 and len(limits) == 2 and None not in limits:
@@ -704,7 +752,7 @@ def _runout_and_mdk(pc: PageCells, b: Builder, header: oc.Band, unit: str) -> No
         b.result.warnings.append(f"KLN_MDK_LIMITS_NOT_READ:p{page}")
     b.result.notes.append(f"KLN_UNIT_FROM_LAYOUT:p{page}:MdK:mm")
     for i, group in enumerate(pc.groups.get(ist[0], [])[1:], start=1):
-        reading = Reading(group.value(), (group.box,))
+        reading = Reading(group.value(single_number=True), (group.box,), None, group.faint)
         b.observation("MDK", "MdK Ist", reading, unit="mm", bound=bound, scope=ObservationScope.FEATURE,
                       flank=Flank.NA, characteristic_id=f"MDK#{i}")
 

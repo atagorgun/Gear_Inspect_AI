@@ -19,3 +19,6 @@ Store original plot crop/coordinates, axes, units, scale, magnification, tooth/f
 
 ## Drawing PDF
 Extract antet/title block (part/rev/units), gear table, special notes, dimension/tolerance callouts, feature/datum identifiers, standard and edition, nominal modifications and measurement conditions. Bind requirement to exact characteristic/tooth scope. Drawing revision and applicability must be established; absent revision -> user review. Preserve source page and region for every requirement; show conflicting requirements and missing measurements. Reuse only verified extraction of exact drawing hash/revision. DWG later via tested legal adapter; unsupported features explicit, PDF export fallback. No visual estimation of dimensions from drawing scale.
+
+## Klingelnberg tooth numbers (Task 04A.1)
+Tooth numbers are printed above the profile/helix tables, not inside the tooth columns. Each label is verified on its own (strict consensus of its digit readings and agreement with the full-page OCR word at the same position) and assigned to the one tooth column it lies over. A column with no verified label gets no tooth number (`KLN_TOOTH_NUMBER_UNVERIFIED`); numbers are never inferred from order or symmetry. Open technical meanings of the sheets: `docs/KLN_TECHNICAL_AMBIGUITIES.md`.

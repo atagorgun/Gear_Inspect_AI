@@ -100,5 +100,15 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - Parameters with different physical meaning keep different IDs: cylindrical DIN 3962 pitch values (FP_MAX, FU_MAX, RP, FP_TOTAL, FP_Z8, FR, RS) and bevel DIN 3965 values (B_*) are not merged; mean rows (fHαm, fHβm) and their variation are separate IDs. The catalogue (`domain/parameters.py`) holds no tolerances.
 - Evaluation groups for the real-data run are chosen by the operator on the command line (`--group`), not in code: development = KTH pair 9 and bevel page 1; test = KTH pair 8; hold-out = KTH pair 11 (no references: no accuracy claim) and bevel page 2. Before and after reports of one gear stay in the same group.
 
+## 2026-12-17 — 04A.1 Klingelnberg OCR improvements (pending user review)
+- User decision: 04A.1 is a sub-task of 04A; 04A is not marked complete. KTH pair 11 is excluded from all development (not run, not opened); pair 8, pair 9 and bevel results are development tests only.
+- The strict consensus rule is unchanged (no loosening). Majority and one-dissent rules were measured on development data only and are not adopted (`docs/REAL_DATA_VALIDATION.md`).
+- New working-image steps (all on copies; original image and evidence coordinates unchanged): provable separation of touching glyphs; one-number skeleton for wide single glyphs (bold italic), used for measured values and MdK but not for tolerances or grades; faint grey print restoration with `ACCEPTED_FAINT_PRINT` and warning `KLN_FAINT_PRINT`; spaced re-reading of UNREADABLE groups whose structure shows a point or minus; removal of thicker ruling remnants at cell edges.
+- Deskew (shear) and adaptive thresholding were measured and not adopted (no net gain under the strict rule).
+- Tooth numbers: each label is verified on its own (strict cell consensus AND full-page OCR word at the same position) and assigned to the tooth column it lies over; an unverified label gives no tooth number (`KLN_TOOTH_NUMBER_UNVERIFIED`). Order-based assignment of 04A is removed.
+- Harness: `FLANK_MISMATCH` now requires the row's own value on another flank; another flank's different value is `NOT_EXTRACTED` (reason and test in `docs/REAL_DATA_VALIDATION.md`).
+- Open technical meanings (L/R letters, MdK Soll, Kon, MfHβ, faint and bold italic print, ...) are listed in `docs/KLN_TECHNICAL_AMBIGUITIES.md` for engineering review; none is taken as confirmed.
+- Reader frozen as `04a1.0-candidate` (`docs/KLN_READER_FREEZE.md`) for independent validation.
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

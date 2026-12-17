@@ -311,6 +311,10 @@ def clean_crop(raster: Raster, box: tuple[int, int, int, int]):  # type: ignore[
     edge = 4
     flat = [c for c in _components(crop, 200)
             if (c[2] - c[0] + 1 >= h and c[3] - c[1] + 1 <= max(3, h // 8))  # skewed ruling remnant
+            # a thicker ruling remnant along the top or bottom edge across (almost) the whole crop
+            # (Task 04A.1); a minus sign is at mid height and never this long
+            or ((c[2] - c[0] + 1) * 10 >= w * 9 and c[2] - c[0] + 1 >= 2 * h
+                and (c[3] - c[1] + 1) * 6 <= h and (c[1] * 5 >= h * 4 or c[3] * 5 <= h))
             or (c[4] <= 6 and (c[1] < edge or c[3] >= h - edge or c[0] < edge or c[2] >= w - edge))]  # grid dots
     if flat:
         crop = crop.copy()
@@ -439,22 +443,24 @@ def median_width(widths: list[int]) -> int | None:
     return sorted(widths)[len(widths) // 2] if len(widths) >= 20 else None
 
 
-def glyph_skeleton(raster: Raster, box: tuple[int, int, int, int], threshold: int = 170,
-                   ref_width: int | None = None) -> str:
-    """Shape classes of the glyphs in a text group, left to right (e.g. "P#.#" for "±6.5")."""
-    crop = clean_crop(raster, box)
-    if crop is None:
-        return ""
+def _dot_like(c: tuple[int, int, int, int, int], height: int, top: int) -> bool:
+    return ((c[3] - c[1] + 1) * 10 <= height * 3 and (c[2] - c[0] + 1) * 10 <= height * 4
+            and (c[3] - top) * 10 >= height * 7)
+
+
+def _skeleton_columns(crop, threshold: int, ref_width: int | None  # type: ignore[no-untyped-def]
+                      ) -> tuple[list[tuple[str, tuple[int, int, int, int, int]]], int, int]:
+    """Glyph columns of a cleaned crop: (class, bounding box with pixel count), text height, top."""
     comps = [c for c in _components(crop, threshold) if c[4] >= 2]
     if not comps:
-        return ""
+        return [], 0, 0
     top = min(c[1] for c in comps)
     bottom = max(c[3] for c in comps)
     height = bottom - top + 1
     comps = [c for c in comps if c[4] >= 3 or (c[3] - c[1] + 1) * 4 > height]  # scan specks
+
     def dot_like(c: tuple[int, int, int, int, int]) -> bool:
-        return ((c[3] - c[1] + 1) * 10 <= height * 3 and (c[2] - c[0] + 1) * 10 <= height * 4
-                and (c[3] - top) * 10 >= height * 7)
+        return _dot_like(c, height, top)
 
     columns: list[list[tuple[int, int, int, int, int]]] = []
     for c in sorted(comps):
@@ -474,26 +480,348 @@ def glyph_skeleton(raster: Raster, box: tuple[int, int, int, int], threshold: in
                 columns[-1].append(c)
                 continue
         columns.append([c])
-    classes = []
+    out = []
     for col in columns:
         x0, x1 = min(k[0] for k in col), max(k[2] for k in col)
         y0, y1 = min(k[1] for k in col), max(k[3] for k in col)
         w, h = x1 - x0 + 1, y1 - y0 + 1
-        low = sorted(col, key=lambda k: k[3])[-1]
-        low_h, low_w = low[3] - low[1] + 1, low[2] - low[0] + 1
+        box = (x0, y0, x1, y1, sum(k[4] for k in col))
         if h * 10 <= height * 3 and w * 10 <= height * 4 and (y1 - top) * 10 >= height * 7:
-            classes.append(DOT)
+            cls = DOT
         elif h * 4 <= height and (y0 - top) * 10 >= height * 2 and (y1 - top) * 10 <= height * 8 and w * 10 >= height * 2:
-            classes.append(MINUS)
+            cls = MINUS
         elif len(col) == 2 and _is_plus_over_bar(crop, col, height, top):
-            classes.append(PLUS_MINUS)
+            cls = PLUS_MINUS
         elif ref_width and len(col) == 1 and w * 100 > ref_width * WIDE_GLYPH_PCT:
             # One blob wider than any digit of this height: two characters touching (e.g. a
             # decimal point fused with the next digit, "6.5" seen as "65"). Matches no reading.
-            classes.append(WIDE)
+            cls = WIDE
         else:
-            classes.append(GLYPH)
-    return "".join(classes)
+            cls = GLYPH
+        out.append((cls, box))
+    return out, height, top
+
+
+def glyph_skeleton(raster: Raster, box: tuple[int, int, int, int], threshold: int = 170,
+                   ref_width: int | None = None) -> str:
+    """Shape classes of the glyphs in a text group, left to right (e.g. "P#.#" for "±6.5")."""
+    crop = clean_crop(raster, box)
+    if crop is None:
+        return ""
+    columns, _, _ = _skeleton_columns(crop, threshold, ref_width)
+    return "".join(cls for cls, _ in columns)
+
+
+# -- touching glyphs (Task 04A.1) -----------------------------------------------------
+# Bold/italic values (printed out of limit) and decimal points printed against the next
+# digit form one blob. Such a blob is never read as one glyph by default (WIDE). Two
+# repairs make it readable without trusting the OCR more:
+#   1. separate_touching: the blob is cut apart in the WORKING image (never the original
+#      raster or the PDF) when its parts are provably separate glyphs, so that both the
+#      glyph skeleton and Tesseract see them apart;
+#   2. single_number_skeleton: in a field that holds ONE number and already shows its
+#      decimal point separately, a wide blob of glyph shape with a single stem is one
+#      (wide, italic) glyph - it cannot hide a second decimal point.
+# The readings must still match the new skeleton glyph for glyph and agree unanimously.
+STEM_PCT = 60  # a vertical stroke at least this % of the text height
+MAX_GLYPH_ASPECT_PCT = 100  # one glyph is at most as wide as it is high
+TWO_GLYPH_ASPECT_PCT = 140  # two touching glyphs are at least this much wider than high
+SEPARATION_GAP = 1  # pixels removed on each side of a cut
+
+
+def _label(image, threshold: int, connectivity: int = 8,  # type: ignore[no-untyped-def]
+           only: set[tuple[int, int]] | None = None) -> list[list[tuple[int, int]]]:
+    """Ink components as pixel lists (optionally restricted to the pixels in ``only``)."""
+    w, h = image.size
+    px = image.load()
+    steps = ((-1, 0), (1, 0), (0, -1), (0, 1)) if connectivity == 4 else tuple(
+        (dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)
+
+    def ink(x: int, y: int) -> bool:
+        return px[x, y] < threshold and (only is None or (x, y) in only)
+
+    seen: set[tuple[int, int]] = set()
+    out = []
+    candidates = sorted(only) if only is not None else [(x, y) for y in range(h) for x in range(w)]
+    for start in candidates:
+        if start in seen or not ink(*start):
+            continue
+        seen.add(start)
+        stack, pixels = [start], []
+        while stack:
+            cx, cy = stack.pop()
+            pixels.append((cx, cy))
+            for dx, dy in steps:
+                n = (cx + dx, cy + dy)
+                if 0 <= n[0] < w and 0 <= n[1] < h and n not in seen and ink(*n):
+                    seen.add(n)
+                    stack.append(n)
+        out.append(pixels)
+    return out
+
+
+def _bbox(pixels: list[tuple[int, int]]) -> tuple[int, int, int, int, int]:
+    xs = [p[0] for p in pixels]
+    ys = [p[1] for p in pixels]
+    return min(xs), min(ys), max(xs), max(ys), len(pixels)
+
+
+def _stems(pixels: list[tuple[int, int]], height: int) -> int:
+    """Separate runs of columns holding a vertical stroke of at least STEM_PCT of the height."""
+    by_x: dict[int, list[int]] = {}
+    for x, y in pixels:
+        by_x.setdefault(x, []).append(y)
+    tall = []
+    for x, ys in sorted(by_x.items()):
+        ys.sort()
+        run = best = 1
+        for a, b in zip(ys, ys[1:], strict=False):
+            run = run + 1 if b == a + 1 else 1
+            best = max(best, run)
+        if best * 100 >= height * STEM_PCT:
+            tall.append(x)
+    return sum(1 for i, x in enumerate(tall) if i == 0 or x != tall[i - 1] + 1)
+
+
+def _glyph_part(b: tuple[int, int, int, int, int], height: int) -> bool:
+    w, h = b[2] - b[0] + 1, b[3] - b[1] + 1
+    return h * 10 >= height * 7 and w * 100 <= h * MAX_GLYPH_ASPECT_PCT
+
+
+def separate_touching(raster: Raster, box: tuple[int, int, int, int], *, ref_width: int | None,
+                      threshold: int = 170) -> list[tuple[int, int]]:
+    """Page pixels to paint white so that touching glyphs of a WIDE blob come apart.
+
+    Returned only when the parts are certain: (a) the blob is joined only diagonally
+    (it splits under 4-connectivity) into glyph-height parts and at most one decimal
+    point; or (b) it is clearly two glyphs wide and a thin neck between two glyph-height
+    parts can be cut. Otherwise nothing is returned and the blob stays WIDE.
+    """
+    crop = clean_crop(raster, box)
+    if crop is None or not ref_width:
+        return []
+    columns, height, top = _skeleton_columns(crop, threshold, ref_width)
+    if WIDE not in (cls for cls, _ in columns):
+        return []
+    blobs = _label(crop, threshold)
+    cut: set[tuple[int, int]] = set()
+    for cls, (x0, y0, x1, y1, _) in columns:
+        if cls != WIDE:
+            continue
+        blob = next((b for b in blobs if _bbox(b)[:4] == (x0, y0, x1, y1)), None)
+        if blob is None:
+            continue
+        cut |= _split_diagonal(crop, blob, threshold, height, top) or _split_neck(blob, height)
+    return [(box[0] + x, box[1] + y) for x, y in sorted(cut)]
+
+
+def _split_diagonal(crop, blob: list[tuple[int, int]], threshold: int, height: int,  # type: ignore[no-untyped-def]
+                    top: int) -> set[tuple[int, int]]:
+    pieces = [p for p in _label(crop, threshold, 4, set(blob)) if len(p) >= 8]
+    if len(pieces) < 2:
+        return set()
+    boxes = [_bbox(p) for p in pieces]
+    dots = [b for b in boxes if _dot_like(b, height, top)]
+    glyphs = [b for b in boxes if _glyph_part(b, height)]
+    if len(dots) > 1 or len(dots) + len(glyphs) != len(pieces) or not glyphs:
+        return set()
+    owner = {px: i for i, p in enumerate(pieces) for px in p}
+    cut = set()
+    for (x, y) in blob:
+        mine = owner.get((x, y))
+        near = {owner.get((x + dx, y + dy)) for dx in range(-SEPARATION_GAP, SEPARATION_GAP + 1)
+                for dy in range(-SEPARATION_GAP, SEPARATION_GAP + 1)} - {None, mine}
+        if near:  # a pixel next to another part (or a speck bridging two parts)
+            cut.add((x, y))
+    return cut
+
+
+def _split_neck(blob: list[tuple[int, int]], height: int) -> set[tuple[int, int]]:
+    x0, _, x1, _, _ = _bbox(blob)
+    width = x1 - x0 + 1
+    if width * 100 < height * TWO_GLYPH_ASPECT_PCT:
+        return set()
+    counts: dict[int, int] = {}
+    for x, _ in blob:
+        counts[x] = counts.get(x, 0) + 1
+    middle = range(x0 + width // 4, x1 - width // 4 + 1)
+    neck = min(middle, key=lambda x: (counts.get(x, 0), abs(2 * x - x0 - x1)))
+    if counts.get(neck, 0) * 4 > height:
+        return set()  # no thin neck: not provably two glyphs
+    cut = {(x, y) for x, y in blob if abs(x - neck) <= SEPARATION_GAP}
+    left = [(x, y) for x, y in blob if x < neck - SEPARATION_GAP]
+    right = [(x, y) for x, y in blob if x > neck + SEPARATION_GAP]
+    if not left or not right or not (_glyph_part(_bbox(left), height) and _glyph_part(_bbox(right), height)):
+        return set()
+    return cut
+
+
+FAINT_LIGHT = 235  # lightest grey still counted as faint print
+FAINT_DARK = 150  # "dark" pixel of normal print
+FAINT_DARK_PCT = 20  # a faint component has at most this % of dark pixels (normal print: most)
+FAINT_MIN_PIXELS = 60  # faint ink of at least this many pixels in one cell
+FAINT_GAIN = 4  # contrast gain applied to faint pixels
+FAINT_TRACE = 250  # stroke gaps are closed only over pixels with at least this trace of ink
+
+
+def faint_print(raster: Raster, cell: Cell) -> list[tuple[int, int]]:
+    """Page pixels of text printed in light grey (few pixels of normal darkness).
+
+    Some sheets print values in a faint grey that the normal thresholds do not see. Only
+    components of the cell that are faint throughout and together have text size count;
+    anti-aliased edges of normal print belong to dark components and are excluded.
+    """
+    from PIL import ImageFilter
+
+    x0, y0, x1, y1 = cell.box
+    crop = raster.image.crop(cell.box)
+    px = crop.load()
+    closed = crop.filter(ImageFilter.MinFilter(3))  # joins the specks of broken thin strokes
+    faint, normal = [], []
+    for comp in _label(closed, FAINT_LIGHT):
+        own = [(x, y) for x, y in comp if px[x, y] < FAINT_LIGHT]
+        if len(own) < 5:
+            continue
+        dark = sum(1 for x, y in own if px[x, y] < FAINT_DARK)
+        b = _bbox(own)
+        area = (b[2] - b[0] + 1) * (b[3] - b[1] + 1)
+        if dark * 100 > len(own) * FAINT_DARK_PCT:
+            normal.append(b)
+        elif len(own) * 2 <= area:  # thin strokes, not a shaded area
+            faint.append((b, own))
+
+    def apart(b: tuple[int, int, int, int, int]) -> bool:  # no overlap with normal print
+        return all(b[2] < n[0] - 2 or b[0] > n[2] + 2 or b[3] < n[1] - 2 or b[1] > n[3] + 2 for n in normal)
+
+    pixels = [p for b, own in faint if apart(b) for p in own]
+    if len(pixels) < FAINT_MIN_PIXELS:
+        return []
+    bx0, by0, bx1, by1, _ = _bbox(pixels)
+    if (by1 - by0 + 1) * 10 < (y1 - y0) * 4:
+        return []  # too flat for text: a grid remnant
+    # Every light mark on the text line counts, however small: a faint decimal point or
+    # minus sign must come back with its digits (a lost minus would change the sign).
+    w, _ = crop.size
+
+    def in_normal(x: int, y: int) -> bool:
+        return any(n[0] - 2 <= x <= n[2] + 2 and n[1] - 2 <= y <= n[3] + 2 for n in normal)
+
+    line = [(x, y) for y in range(max(0, by0 - 3), min(crop.size[1], by1 + 4)) for x in range(w)
+            if px[x, y] < FAINT_LIGHT and not in_normal(x, y)]
+    return [(x0 + x, y0 + y) for x, y in line]
+
+
+def restore_faint(raster: Raster, pixels: list[tuple[int, int]]) -> Raster:
+    """A copy of the working raster with faint print darkened (contrast gain; one-pixel
+    gaps of broken strokes closed only where the scan shows a trace of ink, so that the
+    strokes are not fattened). The original image is not changed."""
+    if not pixels:
+        return raster
+    image = raster.image.copy()
+    px = image.load()
+    src = raster.image.load()
+    w, h = image.size
+    for x, y in pixels:
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < w and 0 <= ny < h and src[nx, ny] < FAINT_TRACE:
+                    v = max(0, 255 - (255 - src[x, y]) * FAINT_GAIN)
+                    if v < px[nx, ny]:
+                        px[nx, ny] = v
+    return replace(raster, image=image)
+
+
+def whiten(raster: Raster, pixels: list[tuple[int, int]]) -> Raster:
+    """A copy of the working raster with ``pixels`` painted white (evidence boxes unchanged)."""
+    if not pixels:
+        return raster
+    image = raster.image.copy()
+    px = image.load()
+    for x, y in pixels:
+        px[x, y] = 255
+    return replace(raster, image=image)
+
+
+SPACING_PCT = 60  # gap between glyph columns in a spaced re-reading, % of the text height
+
+
+def spaced_sheet(raster: Raster, boxes: list[tuple[int, int, int, int]], *, ref_width: int | None,
+                 threshold: int = 170) -> tuple[Raster, list[tuple[int, int, int, int]]]:
+    """A synthetic working image with each group's glyph columns spread apart.
+
+    Tesseract drops a decimal point or a minus sign that sits close to a digit, even
+    when the glyph structure shows it as a separate mark. Re-reading the same pixels
+    with wider gaps between the columns gives additional, independent readings. Each
+    column keeps its own pixels (and their grey levels); nothing is added or redrawn.
+    Returns the sheet (same raster metadata, new image) and one box per input group.
+    """
+    from PIL import Image
+
+    parts = []
+    for box in boxes:
+        crop = clean_crop(raster, box)
+        if crop is None:
+            parts.append(None)
+            continue
+        columns, height, _top = _skeleton_columns(crop, threshold, ref_width)
+        blobs = _label(crop, threshold)
+        src = crop.load()
+        gap = max(4, height * SPACING_PCT // 100)
+        widths = [c[2] - c[0] + 1 for _, c in columns]
+        image = Image.new("L", (sum(widths) + gap * (len(columns) + 1), crop.size[1]), 255)
+        px = image.load()
+        x = gap
+        for (_cls, (x0, y0, x1, y1, _)), w in zip(columns, widths, strict=True):
+            mine = [p for b in blobs if x0 <= _bbox(b)[0] and _bbox(b)[2] <= x1
+                    and y0 <= _bbox(b)[1] and _bbox(b)[3] <= y1 for p in b]
+            near = {(bx + dx, by + dy) for bx, by in mine for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+            for cx, cy in near:
+                if x0 <= cx <= x1 and 0 <= cy < crop.size[1]:
+                    px[x + cx - x0, cy] = min(px[x + cx - x0, cy], src[cx, cy])
+            x += w + gap
+        parts.append(image)
+    width = max([p.size[0] for p in parts if p is not None], default=1)
+    height = sum(p.size[1] + 20 for p in parts if p is not None) + 20
+    sheet = Image.new("L", (width + 40, height), 255)
+    out = []
+    y = 20
+    for p in parts:
+        if p is None:
+            out.append((0, 0, 1, 1))
+            continue
+        sheet.paste(p, (20, y))
+        out.append((20, y, 20 + p.size[0], y + p.size[1]))
+        y += p.size[1] + 20
+    return replace(raster, image=sheet), out
+
+
+def single_number_skeleton(raster: Raster, box: tuple[int, int, int, int], *, ref_width: int | None,
+                           threshold: int = 170) -> str | None:
+    """Skeleton of a ONE-number field in which wide single glyphs count as one glyph.
+
+    Only when the group already shows exactly one separate decimal point (a number has
+    no second one, so a wide blob cannot hide a fused point) and every WIDE blob has
+    glyph height, is not wider than high and has at most one vertical stem (two stems
+    = two touching glyphs such as "11"). None when this does not apply.
+    """
+    crop = clean_crop(raster, box)
+    if crop is None:
+        return None
+    columns, height, top = _skeleton_columns(crop, threshold, ref_width)
+    classes = [cls for cls, _ in columns]
+    if WIDE not in classes or classes.count(DOT) != 1:
+        return None
+    blobs = _label(crop, threshold)
+    out = []
+    for cls, (x0, y0, x1, y1, _) in columns:
+        if cls == WIDE:
+            blob = next((b for b in blobs if _bbox(b)[:4] == (x0, y0, x1, y1)), None)
+            if blob is None or not _glyph_part(_bbox(blob), height) or _stems(blob, height) > 1:
+                return None
+            cls = GLYPH
+        out.append(cls)
+    return "".join(out)
 
 
 def _is_plus_over_bar(crop, col, height: int, top: int) -> bool:  # type: ignore[no-untyped-def]

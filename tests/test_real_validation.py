@@ -300,6 +300,14 @@ def test_compare_wrong_flank_is_critical():
     assert r.outcome is rdv.RowOutcome.FLANK_MISMATCH and r.outcome in rdv.CRITICAL
 
 
+def test_compare_other_flank_with_its_own_value_is_not_a_flank_error():
+    """Only the other flank's own (different) value exists, e.g. this flank's tooth label
+    could not be verified: nothing was extracted for this flank, nothing was swapped."""
+    o = _obs(value="0.0011", flank=Flank.RIGHT)
+    r = rdv.compare_row(_row(), [o], _res(o, Verdict.NOK), None)
+    assert r.outcome is rdv.RowOutcome.NOT_EXTRACTED
+
+
 @pytest.mark.parametrize("status", ["NOK", "NO_LIMIT"])
 def test_compare_software_ok_against_nok_or_no_limit_is_false_ok(status):
     o = _obs()

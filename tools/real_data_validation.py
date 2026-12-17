@@ -1,0 +1,530 @@
+"""Real-data validation harness for Task 04 (developer tool, not part of the application).
+
+Runs the REAL import / OCR / parser / evaluation pipeline on a validation
+package kept OUTSIDE the repository and compares the outcome with the package's
+hand-checked partial reference CSVs. Nothing is derived from fixture names or
+expected values: the expected rows are only read for the comparison.
+
+Usage (the package path comes from the command line or GEARINSPECT_REAL_DATA)::
+
+    python tools/real_data_validation.py --data <package dir> --out <results dir>
+
+Outputs, both written to ``--out`` (refused inside the repository):
+
+* ``results.json`` - per fixture and per expected row, INCLUDING measured
+  values: local only, never commit or upload it;
+* ``summary.md``   - aggregate counts and stable codes only, no values, no
+  document text: this is the part that may be shared.
+
+Row outcomes (``RowOutcome``): MATCHED, VALUE_MISMATCH / FLANK_MISMATCH /
+SIGN_MISMATCH / UNIT_MISMATCH (critical: wrong value would be evaluated),
+FALSE_OK (critical: software OK where the reference is NOK or has no limit),
+STATUS_MISMATCH, NOT_EXTRACTED (the pipeline produced no matching observation),
+UNMAPPED_PARAMETER (no software parameter exists for the reference name).
+Expected rows the pipeline cannot reach are never silently skipped.
+
+``token_seen`` is a WEAK diagnostic, not a parse: whether the expected number
+appears as a word anywhere on the expected page after text-layer/OCR reading.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import sys
+import tempfile
+import time
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from decimal import Decimal, InvalidOperation
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from gearinspect.app.config import DataPaths  # noqa: E402
+from gearinspect.app.importer import DocumentStore  # noqa: E402
+from gearinspect.app.pipeline import CancelToken, DrawingError, JobStatus, analyze_pdf, import_drawing  # noqa: E402
+from gearinspect.app.services import create_context  # noqa: E402
+from gearinspect.domain.enums import Flank, Verdict  # noqa: E402
+from gearinspect.ocr.tesseract import OcrProvider  # noqa: E402
+from gearinspect.parsers.ocr_fallback import OCR_METHOD, page_from_ocr, settings_key  # noqa: E402
+from gearinspect.ocr.tesseract import OcrPage, parse_tsv  # noqa: E402
+from gearinspect.parsers.pdf_text import PdfText, extract_text  # noqa: E402
+from gearinspect.parsers.registry import detect  # noqa: E402
+
+DATA_ENV = "GEARINSPECT_REAL_DATA"
+DRAWING_TYPES = frozenset({"text drawing", "OCR drawing"})
+MICRO = Decimal("0.001")
+
+# Reference parameter names -> software parameter ids of the parameter catalogue
+# (gearinspect.domain.parameters), PER detected layout: the same printed symbol has a
+# different meaning on a cylindrical (DIN 3962) and a bevel (DIN 3965) sheet. Names
+# without a mapping are reported as UNMAPPED_PARAMETER (missing feature).
+_CYL = {
+    "Falpha": "F_ALPHA", "fHalpha": "FH_ALPHA", "ffalpha": "FF_ALPHA",
+    "Fbeta": "F_BETA", "fHbeta": "FH_BETA", "ffbeta": "FF_BETA",
+    "fp max": "FP_MAX", "fu max": "FU_MAX", "Rp": "RP", "Fp": "FP_TOTAL", "Fp z/8": "FP_Z8",
+    "Fr": "FR", "Rs": "RS", "MdK": "MDK",
+}
+_BEVEL = {
+    "fp max": "B_FP_MAX", "fu max": "B_FU_MAX", "Rp": "B_RP", "Fp": "B_FP", "Fp z/8": "B_FP_Z8",
+    "calculated runout (not acc. DIN)": "B_RUNOUT_CALC", "Fr": "B_FR", "Rs": "B_RS",
+}
+PARAMETER_MAPS: dict[str | None, dict[str, str]] = {"KLN-DIN3962-CYL": _CYL, "KLN-DIN3965-BEVEL-T2T": _BEVEL}
+PARAMETER_MAP: dict[str, str] = {"Falpha": "F_ALPHA", "fHalpha": "FH_ALPHA", "Fbeta": "F_BETA"}  # no layout read
+PREVIOUS_BASELINE = "0/92 reference rows matched (S4 real-data run before Task 04A)"
+FLANK_MAP = {"L": Flank.LEFT, "R": Flank.RIGHT, "": None}
+UNIT_FACTOR = {"um": MICRO, "µm": MICRO, "μm": MICRO, "mm": Decimal(1)}
+
+
+class RowOutcome(StrEnum):
+    MATCHED = "MATCHED"
+    VALUE_MISMATCH = "VALUE_MISMATCH"
+    SIGN_MISMATCH = "SIGN_MISMATCH"
+    UNIT_MISMATCH = "UNIT_MISMATCH"
+    FLANK_MISMATCH = "FLANK_MISMATCH"
+    FALSE_OK = "FALSE_OK"
+    STATUS_MISMATCH = "STATUS_MISMATCH"
+    VALUE_WITHHELD = "VALUE_WITHHELD"  # found, but the reader kept no value (CONFLICT/UNREADABLE): fail closed
+    NOT_EXTRACTED = "NOT_EXTRACTED"
+    UNMAPPED_PARAMETER = "UNMAPPED_PARAMETER"
+
+
+CRITICAL = frozenset({RowOutcome.VALUE_MISMATCH, RowOutcome.SIGN_MISMATCH, RowOutcome.UNIT_MISMATCH,
+                      RowOutcome.FLANK_MISMATCH, RowOutcome.FALSE_OK})
+
+
+@dataclass(frozen=True)
+class ExpectedRow:
+    file: str
+    page: int
+    case: str
+    parameter: str
+    flank: str
+    tooth: str
+    value: str
+    lower: str
+    upper: str
+    unit: str
+    status: str
+    notes: str = ""
+
+    def canonical(self, text: str) -> Decimal | None:
+        """Reference number in mm (None when empty)."""
+        if not text.strip():
+            return None
+        return Decimal(text) * UNIT_FACTOR[self.unit]
+
+
+@dataclass
+class RowResult:
+    row: ExpectedRow
+    outcome: RowOutcome
+    token_seen: bool
+    software_value_mm: str | None = None
+    software_verdict: str | None = None
+    nominal_verdict: str | None = None
+    limits_match: bool | None = None  # read limits equal the reference limits (None: not compared)
+    read_state: str | None = None
+    confidence: str | None = None
+
+
+@dataclass
+class FixtureResult:
+    fixture: str
+    kind: str  # report | drawing
+    manifest_type: str
+    status: str  # DONE / FAILED / MISSING_FILE
+    code: str | None
+    vendor: str | None
+    layout: str | None
+    pages: int = 0
+    ocr_pages: list[int] = field(default_factory=list)
+    ocr_mean_confidence: dict[int, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    observations: int = 0
+    requirements: int = 0
+    review_required: bool = True
+    seconds: float = 0.0
+    rows: list[RowResult] = field(default_factory=list)
+    read_states: dict[str, int] = field(default_factory=dict)
+    cell_confidence_mean: str | None = None
+    nominal: dict[str, int] = field(default_factory=dict)
+    final: dict[str, int] = field(default_factory=dict)
+    drawing_fields: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+def read_csv(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8-sig", newline="") as fh:
+        return [{(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(fh)]
+
+
+def load_expected(path: Path) -> list[ExpectedRow]:
+    rows = []
+    for r in read_csv(path):
+        rows.append(ExpectedRow(r["file"], int(r["page_in_fixture"]), r["case"], r["parameter"], r["flank"],
+                                r["tooth"], r["value"], r["lower"], r["upper"], r["unit"],
+                                r["expected_row_status"], r.get("notes", "")))
+    return rows
+
+
+def _number(text: str) -> Decimal | None:
+    t = text.strip().strip("|[](){};:,").replace("−", "-").replace(",", ".")
+    if t.startswith("±"):
+        return None
+    try:
+        return Decimal(t)
+    except InvalidOperation:
+        return None
+
+
+def token_seen(pdf: PdfText | None, row: ExpectedRow) -> bool:
+    """Weak diagnostic: the expected number (as printed, any trailing zeros) is a word on that page."""
+    if pdf is None or not (1 <= row.page <= pdf.page_count):
+        return False
+    want = Decimal(row.value)
+    return any(_number(w.text) == want for w in pdf.pages[row.page - 1].words)
+
+
+def _limits_match(row: ExpectedRow, bound: Any) -> bool | None:
+    lo, hi = row.canonical(row.lower), row.canonical(row.upper)
+    if lo is None and hi is None:
+        return bound is None or (bound.lower is None and bound.upper is None)
+    if bound is None:
+        return False
+    got_lo = bound.lower.value if bound.lower is not None else None
+    got_hi = bound.upper.value if bound.upper is not None else None
+    # An upper-only limit is listed in the reference with lower 0 (a convention, not printed).
+    lo_ok = got_lo == lo or (got_lo is None and lo == 0 and str(bound.limit_type) == "UPPER_ONLY")
+    return lo_ok and got_hi == hi
+
+
+def compare_row(row: ExpectedRow, observations: list[Any], results: dict[Any, Any],
+                pdf: PdfText | None, layout: str | None = None, used: set[Any] | None = None) -> RowResult:
+    """Classify one reference row against the pipeline's observations (never guesses a match).
+
+    Candidates: same parameter id (per detected layout), same page, same tooth when the
+    reference names one (otherwise per-flank/whole-gear values, not per-tooth or mean
+    values), same flank. Repeated rows (e.g. MdK) take the observations in order.
+    """
+    used = used if used is not None else set()
+    seen = token_seen(pdf, row)
+    param = PARAMETER_MAPS.get(layout, PARAMETER_MAP).get(row.parameter)
+    if param is None:
+        return RowResult(row, RowOutcome.UNMAPPED_PARAMETER, seen)
+    want_flank = FLANK_MAP.get(row.flank)
+    tooth = int(row.tooth) if row.tooth else None
+    cands = [o for o in observations if o.parameter_id == param and o.id not in used
+             and (not getattr(o, "evidence", ()) or o.evidence[0].page_index == row.page - 1)
+             and (o.tooth == tooth if tooth is not None
+                  else str(getattr(o, "scope", "")) not in ("TOOTH", "MEAN"))]
+    if not cands:
+        return RowResult(row, RowOutcome.NOT_EXTRACTED, seen)
+    same_flank = [o for o in cands if want_flank is None or o.flank == want_flank]
+    if not same_flank:
+        return RowResult(row, RowOutcome.FLANK_MISMATCH, seen)
+    want = row.canonical(row.value)
+    obs = next((o for o in same_flank if o.value is not None and o.value.value == want), None)
+    if obs is None:
+        o = same_flank[0]
+        used.add(o.id)
+        got = o.value.value if o.value is not None else None
+        state = getattr(o, "read_state", None) or str(getattr(o, "verification_state", ""))
+        if got is None:
+            return RowResult(row, RowOutcome.VALUE_WITHHELD, seen, None, _verdict(results, o), None,
+                             _limits_match(row, getattr(o, "report_bound", None)), state, _conf(o))
+        if want is not None and got == -want:
+            outcome = RowOutcome.SIGN_MISMATCH
+        elif want is not None and got in (want * 1000, want / 1000):
+            outcome = RowOutcome.UNIT_MISMATCH
+        else:
+            outcome = RowOutcome.VALUE_MISMATCH
+        res = results.get(o.id)
+        return RowResult(row, outcome, seen, str(got), _verdict(results, o),
+                         str(res.nominal_verdict) if getattr(res, "nominal_verdict", None) else None,
+                         _limits_match(row, getattr(o, "report_bound", None)), state, _conf(o))
+    used.add(obs.id)
+    res = results.get(obs.id)
+    verdict = str(res.verdict) if res is not None else None
+    nominal = str(res.nominal_verdict) if getattr(res, "nominal_verdict", None) is not None else None
+    if verdict == Verdict.OK and row.status in ("NOK", "NO_LIMIT"):
+        outcome = RowOutcome.FALSE_OK
+    elif row.status == "OK" and verdict != Verdict.OK or row.status == "NOK" and verdict != Verdict.NOK:
+        outcome = RowOutcome.STATUS_MISMATCH
+    else:
+        outcome = RowOutcome.MATCHED
+    return RowResult(row, outcome, seen, str(obs.value.value), verdict, nominal,
+                     _limits_match(row, getattr(obs, "report_bound", None)), getattr(obs, "read_state", None), _conf(obs))
+
+
+def _verdict(results: dict[Any, Any], obs: Any) -> str | None:
+    res = results.get(obs.id)
+    return str(res.verdict) if res is not None else None
+
+
+def _conf(obs: Any) -> str | None:
+    c = [e.confidence for e in getattr(obs, "evidence", ()) if e.confidence is not None]
+    return str(min(c)) if c else None
+
+
+def _read_pages(data: bytes, repository: Any, document_id: Any, ocr: OcrProvider | None) -> PdfText:
+    """Page words as the pipeline saw them: text layer, with stored OCR output (no second OCR run)."""
+    pdf = extract_text(data)
+    status = ocr.status() if ocr is not None else None
+    if document_id is None or status is None or not status.available:
+        return pdf
+    stored = repository.ocr_pages(document_id, settings_key(status.version, ocr.settings))
+    pages = list(pdf.pages)
+    for index, rec in stored.items():
+        pages[index] = page_from_ocr(pages[index], OcrPage(parse_tsv(rec.tsv), rec.tsv, rec.dpi))
+    return PdfText(tuple(pages))
+
+
+def _ocr_info(repository: Any, document_id: Any, ocr: OcrProvider | None) -> dict[int, str]:
+    status = ocr.status() if ocr is not None else None
+    if document_id is None or status is None or not status.available:
+        return {}
+    stored = repository.ocr_pages(document_id, settings_key(status.version, ocr.settings))
+    return {i + 1: str(r.mean_confidence) for i, r in sorted(stored.items())}
+
+
+DRAWING_FIELDS = ("z", "module_mm", "pressure_angle_deg", "helix_angle_deg", "profile_shift",
+                  "pitch_diameter_mm", "outside_diameter_mm", "root_diameter_mm", "bore_mm", "span_mm",
+                  "span_teeth", "over_wires_mm", "wire_diameter_mm", "chordal_thickness_mm",
+                  "general_dim_tolerance_mm", "material")
+
+
+def run_fixture(root: Path, entry: dict[str, str], expected: list[ExpectedRow], drawings: dict[str, dict[str, str]],
+                ocr: OcrProvider | None) -> FixtureResult:
+    rel = entry["fixture"]
+    path = root / rel
+    kind = "drawing" if entry["type"] in DRAWING_TYPES else "report"
+    res = FixtureResult(rel, kind, entry["type"], "MISSING_FILE", None, None, None)
+    if not path.is_file():
+        return res
+    tmp = Path(tempfile.mkdtemp(prefix="gi-realval-"))
+    ctx = create_context(DataPaths(tmp))
+    store = DocumentStore(tmp)
+    started = time.monotonic()
+    document_id = None
+    observations: list[Any] = []
+    results: dict[Any, Any] = {}
+    if kind == "drawing":
+        try:
+            extraction = import_drawing(path, repository=ctx.repository, store=store, ocr=ocr,
+                                        cancel=CancelToken(), step=lambda _s: None)
+            res.status, res.requirements = "DONE", len(extraction.requirements)
+            document_id = extraction.info.document_id
+            res.warnings = list(extraction.warnings)
+        except DrawingError as exc:
+            res.status, res.code = "FAILED", str(exc.code)
+    else:
+        outcome = analyze_pdf(path, repository=ctx.repository, store=store, ocr=ocr)
+        res.status, res.code, document_id = str(outcome.status), outcome.code, outcome.document_id
+        res.warnings = list(outcome.warnings)
+        if outcome.status is JobStatus.DONE and outcome.run is not None:
+            observations = list(outcome.run.observations)
+            results = {r.observation_id: r for r in outcome.run.results}
+            res.observations = len(observations)
+            res.review_required = outcome.run.scoped_verdict.verdict is not Verdict.OK
+    res.seconds = round(time.monotonic() - started, 2)
+    if document_id is None:
+        doc = ctx.repository.find_document_by_sha256(_sha(path))
+        document_id = doc["id"] if doc else None
+    if document_id is not None:
+        doc = ctx.repository.get_document(document_id)
+        if doc:
+            res.vendor, res.layout = doc.get("vendor"), doc.get("layout")
+    pdf = _read_pages(path.read_bytes(), ctx.repository, document_id, ocr)
+    res.pages = pdf.page_count
+    res.ocr_pages = [p.index + 1 for p in pdf.pages if p.source == OCR_METHOD]
+    res.ocr_mean_confidence = _ocr_info(ctx.repository, document_id, ocr)
+    if res.vendor is None:
+        probe = detect(pdf).probe
+        res.vendor = probe.vendor if probe else None
+    used: set[Any] = set()
+    for row in (r for r in expected if r.file == rel):
+        res.rows.append(compare_row(row, observations, results, pdf, res.layout, used))
+    res.read_states = dict(Counter(getattr(o, "read_state", None) or "-" for o in observations))
+    confs = [e.confidence for o in observations for e in o.evidence if e.confidence is not None]
+    res.cell_confidence_mean = str(sum(confs) / len(confs))[:5] if confs else None
+    res.nominal = dict(Counter(str(r.nominal_verdict) for r in results.values()))
+    res.final = dict(Counter(str(r.verdict) for r in results.values()))
+    if rel in drawings:
+        words = {(_number(w.text) or w.text) for p in pdf.pages for w in p.words}
+        for name in DRAWING_FIELDS:
+            want = drawings[rel].get(name, "")
+            if not want:
+                continue
+            num = _number(want)
+            res.drawing_fields[name] = {
+                "expected": want,
+                "extracted": None,  # no drawing reader models gear geometry yet (see summary)
+                "token_seen": (num in words) if num is not None else any(t in words for t in want.split()),
+            }
+    ctx.engine.dispose()
+    return res
+
+
+def _sha(path: Path) -> str:
+    from gearinspect.app.importer import sha256_hex
+    return sha256_hex(path.read_bytes())
+
+
+_HAS_VALUE = (RowOutcome.MATCHED, RowOutcome.STATUS_MISMATCH, RowOutcome.FALSE_OK, RowOutcome.VALUE_MISMATCH,
+              RowOutcome.SIGN_MISMATCH, RowOutcome.UNIT_MISMATCH)
+_VALUE_RIGHT = (RowOutcome.MATCHED, RowOutcome.STATUS_MISMATCH, RowOutcome.FALSE_OK)
+
+
+def row_metrics(rows: list[RowResult]) -> dict[str, int]:
+    """Counts asked for per fixture/group (values never included)."""
+    c = Counter(x.outcome for x in rows)
+    right = [x for x in rows if x.outcome in _VALUE_RIGHT]
+
+    def nominal_ok(x: RowResult) -> bool:
+        if x.row.status == "NO_LIMIT":
+            return x.nominal_verdict in (None, "None")
+        return x.nominal_verdict == x.row.status
+
+    return {
+        "expected": len(rows),
+        "read_with_value": sum(c[o] for o in _HAS_VALUE),
+        "value_withheld": c[RowOutcome.VALUE_WITHHELD],
+        "not_extracted": c[RowOutcome.NOT_EXTRACTED] + c[RowOutcome.UNMAPPED_PARAMETER],
+        "correct_value": len(right),
+        "wrong_value": c[RowOutcome.VALUE_MISMATCH],
+        "wrong_flank": c[RowOutcome.FLANK_MISMATCH],
+        "wrong_sign": c[RowOutcome.SIGN_MISMATCH],
+        "wrong_unit": c[RowOutcome.UNIT_MISMATCH],
+        "limits_correct": sum(1 for x in right if x.limits_match),
+        "nominal_verdict_correct": sum(1 for x in right if nominal_ok(x)),
+        "ref_nok": sum(1 for x in rows if x.row.status == "NOK"),
+        "missed_nok_nominal": sum(1 for x in rows if x.row.status == "NOK" and x.nominal_verdict != "NOK"),
+        "false_ok_final": sum(1 for x in rows if x.software_verdict == "OK" and x.row.status in ("NOK", "NO_LIMIT")),
+        "false_ok_nominal": sum(1 for x in rows if x.nominal_verdict == "OK" and x.row.status in ("NOK", "NO_LIMIT")),
+        "final_ok": sum(1 for x in rows if x.software_verdict == "OK"),
+    }
+
+
+METRIC_COLUMNS = ("expected", "read_with_value", "value_withheld", "not_extracted", "correct_value", "wrong_value",
+                  "wrong_flank", "wrong_sign", "wrong_unit", "limits_correct", "nominal_verdict_correct", "ref_nok",
+                  "missed_nok_nominal", "false_ok_nominal", "false_ok_final")
+
+
+def parse_groups(specs: list[str]) -> list[tuple[str, str, int | None]]:
+    """``NAME=fixture-prefix[:page]`` (repeatable): evaluation groups chosen by the operator."""
+    out = []
+    for spec in specs:
+        name, _, target = spec.partition("=")
+        prefix, _, page = target.partition(":")
+        out.append((name, prefix, int(page) if page else None))
+    return out
+
+
+def summarize(results: list[FixtureResult], ocr_status: Any, groups: list[tuple[str, str, int | None]] = ()) -> str:
+    """Aggregate, value-free summary (safe to share)."""
+    lines = ["# Real-data validation summary (aggregate, no values)", ""]
+    if ocr_status is None:
+        lines.append("- OCR: disabled")
+    else:
+        lines.append(f"- OCR available: {ocr_status.available}; version: {ocr_status.version}; "
+                     f"languages: {','.join(ocr_status.languages)}; missing: {','.join(ocr_status.missing_languages) or '-'}")
+    lines.append(f"- previous baseline: {PREVIOUS_BASELINE}")
+    lines += ["", "| fixture | kind | status | code | layout | OCR pages | obs | cell conf. | s |",
+              "|---|---|---|---|---|---|---|---|---|"]
+    for r in results:
+        lines.append(f"| {r.fixture} | {r.kind} | {r.status} | {r.code or '-'} | {r.layout or '-'} | "
+                     f"{','.join(map(str, r.ocr_pages)) or '-'} | {r.observations} | {r.cell_confidence_mean or '-'} | "
+                     f"{r.seconds} |")
+    lines += ["", "## Reference rows per fixture", "", "| fixture | " + " | ".join(METRIC_COLUMNS) + " |",
+              "|---|" + "---|" * len(METRIC_COLUMNS)]
+    for r in results:
+        if r.rows:
+            m = row_metrics(r.rows)
+            lines.append(f"| {r.fixture} | " + " | ".join(str(m[k]) for k in METRIC_COLUMNS) + " |")
+    if groups:
+        lines += ["", "## Evaluation groups", "", "| group | " + " | ".join(METRIC_COLUMNS) + " |",
+                  "|---|" + "---|" * len(METRIC_COLUMNS)]
+        for name in dict.fromkeys(g[0] for g in groups):
+            rows = [x for r in results for x in r.rows for g, prefix, page in groups
+                    if g == name and r.fixture.startswith(prefix) and (page is None or x.row.page == page)]
+            m = row_metrics(rows)
+            lines.append(f"| {name} | " + " | ".join(str(m[k]) for k in METRIC_COLUMNS) + " |")
+    rows = [x for r in results for x in r.rows]
+    total = Counter(x.outcome for x in rows)
+    nok = [x for x in rows if x.row.status == "NOK"]
+    caught = sum(1 for x in nok if x.outcome is RowOutcome.MATCHED)
+    lines += ["", "## Row totals", "", f"- reference rows: {len(rows)}"]
+    for o in RowOutcome:
+        lines.append(f"- {o}: {total[o]}")
+    m = row_metrics(rows)
+    lines += [f"- critical (false OK / wrong value, flank, sign or unit): {sum(total[o] for o in CRITICAL)}",
+              f"- NOK rows caught (final verdict NOK): {caught}/{len(nok)}",
+              f"- NOK rows caught by the nominal comparison: {m['ref_nok'] - m['missed_nok_nominal']}/{m['ref_nok']}",
+              f"- false OK: final {m['false_ok_final']}, nominal {m['false_ok_nominal']}",
+              f"- weak token presence: {sum(1 for x in rows if x.token_seen)}/{len(rows)}"]
+    dr = [(r.fixture, f) for r in results for f in r.drawing_fields.values()]
+    if dr:
+        lines += ["", "## Drawing fields", "",
+                  f"- reference fields: {len(dr)}; extracted by a reader: "
+                  f"{sum(1 for _, f in dr if f['extracted'] is not None)}; weak token presence: "
+                  f"{sum(1 for _, f in dr if f['token_seen'])}/{len(dr)}"]
+    return "\n".join(lines) + "\n"
+
+
+def _inside_repo(path: Path) -> bool:
+    try:
+        path.resolve().relative_to(REPO_ROOT)
+        return True
+    except ValueError:
+        return False
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--data", type=Path, default=os.environ.get(DATA_ENV))
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--no-ocr", action="store_true", help="run without OCR (tests the no-OCR fallback)")
+    ap.add_argument("--only", action="append", default=[], help="fixture path prefix (repeatable)")
+    ap.add_argument("--group", action="append", default=[],
+                    help="evaluation group NAME=fixture-prefix[:page] (repeatable), e.g. dev/test/hold-out")
+    args = ap.parse_args(argv)
+    if args.data is None:
+        ap.error(f"--data or {DATA_ENV} is required")
+    if _inside_repo(args.out):
+        ap.error("--out must be outside the repository (results contain measured values)")
+    root = Path(args.data)
+    manifest = read_csv(root / "manifest.csv")
+    expected = load_expected(root / "expected_measurements.csv")
+    drawings = {r["fixture"]: r for r in read_csv(root / "expected_drawings.csv")}
+    ocr = None if args.no_ocr else OcrProvider()
+    ocr_status = ocr.status() if ocr is not None else None
+    results = []
+    for entry in manifest:
+        if args.only and not any(entry["fixture"].startswith(p) for p in args.only):
+            continue
+        r = run_fixture(root, entry, expected, drawings, ocr)
+        results.append(r)
+        print(f"{r.fixture}: {r.status} {r.code or ''} vendor={r.vendor} ocr={r.ocr_pages} "
+              f"obs={r.observations} rows={len(r.rows)} {r.seconds}s", flush=True)
+    known = {e["fixture"] for e in manifest}
+    orphans = sorted({r.file for r in expected} - known)
+    args.out.mkdir(parents=True, exist_ok=True)
+    payload = {"ocr": asdict(ocr_status) if ocr_status else None, "orphan_expected_files": orphans,
+               "fixtures": [asdict(r) for r in results]}
+    (args.out / "results.json").write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    summary = summarize(results, ocr_status, parse_groups(args.group))
+    if orphans:
+        summary += f"\n- reference rows for files not in the manifest: {len(orphans)}\n"
+    (args.out / "summary.md").write_text(summary, encoding="utf-8")
+    print(summary)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

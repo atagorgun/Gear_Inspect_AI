@@ -21,7 +21,7 @@ from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import SourceKind
 from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, DecisionPolicy, Document
 from gearinspect.ocr.tesseract import OcrCancelled, OcrProvider, OcrSettings
-from gearinspect.parsers.base import UnsupportedCode, UnsupportedDocument
+from gearinspect.parsers.base import SourceContext, UnsupportedCode, UnsupportedDocument
 from gearinspect.parsers.ocr_fallback import (
     OcrOutcome,
     apply_ocr,
@@ -95,6 +95,7 @@ class _Imported:
     reused: bool
     ocr_outcome: OcrOutcome | None
     ocr_available: bool
+    data: bytes = b""
 
 
 def _import_pdf(path: Path, *, repository: Repository, store: DocumentStore, ocr: OcrProvider | None,
@@ -144,7 +145,19 @@ def _import_pdf(path: Path, *, repository: Repository, store: DocumentStore, ocr
         doc_id, reused = doc.id, False
     if ocr_outcome is not None:
         repository.save_ocr_pages(doc_id, ocr_outcome.records)  # original OCR output, unchanged
-    return _Imported(pdf, doc_id, reused, ocr_outcome, ocr_available)
+    return _Imported(pdf, doc_id, reused, ocr_outcome, ocr_available, data)
+
+
+def _source(imported: _Imported, ocr: OcrProvider | None, cancel: CancelToken) -> SourceContext:
+    """Original bytes and the OCR engine for layouts read cell by cell from page images (Task 04A)."""
+    status = ocr.status() if ocr is not None else None
+    engine = ocr.engine() if ocr is not None and status is not None and status.available else None
+    return SourceContext(imported.data, engine, cancel=lambda: cancel.cancelled)
+
+
+def _image_left_unread(pdf: PdfText) -> bool:
+    """A large image without text-layer words could not be OCR-read (no engine, or OCR failed)."""
+    return any(p.unread_image for p in pdf.pages)
 
 
 class DrawingErrorCode(StrEnum):
@@ -174,6 +187,8 @@ def import_drawing(path: Path, *, repository: Repository, store: DocumentStore, 
                            else DrawingErrorCode.DRAWING_OCR_UNAVAILABLE)
     reader = detect_drawing(imported.pdf)
     if reader is None:
+        if _image_left_unread(imported.pdf):  # the drawing is in an image nobody could read
+            raise DrawingError(DrawingErrorCode.DRAWING_OCR_UNAVAILABLE)
         raise DrawingError(DrawingErrorCode.DRAWING_UNKNOWN_LAYOUT)
     try:
         extraction = reader.extract(imported.pdf, imported.document_id)
@@ -222,13 +237,15 @@ def analyze_pdf(
             code = str(detection.unsupported)
             if detection.unsupported is UnsupportedCode.NO_TEXT_LAYER and not imported.ocr_available:
                 code = str(UnsupportedCode.OCR_UNAVAILABLE)
+            elif detection.unsupported is UnsupportedCode.UNKNOWN_LAYOUT and _image_left_unread(pdf):
+                code = str(UnsupportedCode.OCR_UNAVAILABLE)  # report content is in an unread image
             elif is_synthetic_drawing(pdf):
                 code = str(DrawingErrorCode.DRAWING_GIVEN_AS_REPORT)
             return JobOutcome(JobStatus.FAILED, code, document_id=doc_id, reused_document=reused,
                               warnings=ocr_outcome.warnings if ocr_outcome else ())
 
         step(Stage.EXTRACTING)
-        extraction = detection.adapter.extract(pdf, doc_id)
+        extraction = detection.adapter.extract_with_source(pdf, doc_id, _source(imported, ocr, cancel))
         if ocr_outcome is not None and ocr_outcome.used_ocr:
             extraction = apply_ocr_trust_policy(extraction, ocr_outcome.warnings)
 

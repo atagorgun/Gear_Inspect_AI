@@ -8,6 +8,7 @@ no verdict logic.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
@@ -48,6 +49,20 @@ class Extraction:
     warnings: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class SourceContext:
+    """Original document bytes and the local OCR engine, for layouts read from page images.
+
+    ``engine`` is a :class:`gearinspect.ocr.tesseract.TesseractEngine` or None when no
+    OCR engine is available. The bytes are only read, never changed.
+    """
+
+    data: bytes
+    engine: object | None
+    languages: str = "eng+deu"
+    cancel: Callable[[], bool] | None = None
+
+
 class VendorAdapter(ABC):
     adapter_id: str
     version: str
@@ -58,3 +73,7 @@ class VendorAdapter(ABC):
 
     @abstractmethod
     def extract(self, pdf: PdfText, document_id: UUID) -> Extraction: ...
+
+    def extract_with_source(self, pdf: PdfText, document_id: UUID, source: SourceContext | None) -> Extraction:
+        """Like :meth:`extract`, for adapters that also need the page images (default: ignores them)."""
+        return self.extract(pdf, document_id)

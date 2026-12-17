@@ -244,20 +244,18 @@ def test_no_text_layer():
     assert d.unsupported is UnsupportedCode.NO_TEXT_LAYER
 
 
-def test_klingelnberg_name_is_blocked_not_guessed():
-    d = _detect([TextItem(40, 40, "KLINGELNBERG P 26 measuring report"), TextItem(40, 60, "fa 8 10 OK")])
-    assert isinstance(d.adapter, KlingelnbergAdapter)
-    assert d.probe.vendor == "Klingelnberg"
-    with pytest.raises(UnsupportedDocument) as err:
-        d.adapter.extract(extract_text(build_pdf([[TextItem(40, 40, "Klingelnberg")]])), DOC)
-    assert err.value.code is UnsupportedCode.VENDOR_TEMPLATE_NOT_VALIDATED
+def test_klingelnberg_name_alone_is_not_recognised():
+    # Task 04A: a catalogue or paper that merely names the vendor is UNKNOWN_LAYOUT.
+    d = detect(extract_text(build_pdf([[TextItem(40, 40, "KLINGELNBERG P 26 measuring report"),
+                                        TextItem(40, 60, "fa 8 10 OK")]])))
+    assert d.adapter is None and d.unsupported is UnsupportedCode.UNKNOWN_LAYOUT
 
 
-def test_synthetic_report_mentioning_klingelnberg_is_ambiguous():
+def test_synthetic_report_mentioning_klingelnberg_stays_synthetic():
     report = scenario("ok")
     report.extra_lines = ["Comparison note: Klingelnberg"]
     d = detect(extract_text(render(report)))
-    assert d.adapter is None and d.unsupported is UnsupportedCode.AMBIGUOUS_LAYOUT
+    assert isinstance(d.adapter, SyntheticAdapter)
 
 
 def test_synthetic_adapter_is_labelled_synthetic():

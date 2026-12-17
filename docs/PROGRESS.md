@@ -346,3 +346,50 @@ Performance: drawing + report analysis ≈ 40 ms per pair on the synthetic examp
 - Windows user tests: pending.
 
 Next: user tests on Windows (see PR). Task 05 only on explicit request.
+
+## 2026-12-17 — S4 real-data validation (`docs/REAL_DATA_VALIDATION.md`)
+User provided a validation package (25 PDF fixtures from public sources, partial hand-checked references, task file). Kept outside the repository for the run; results with values stay local.
+
+### Implemented
+- `tools/real_data_validation.py`: developer harness; runs the real pipeline per manifest fixture, compares with the reference CSVs (row outcomes incl. critical classes FALSE_OK / value / flank / sign / unit), writes local `results.json` and a value-free `summary.md`; refuses output inside the repository; `--no-ocr` checks the fallback.
+- Fix 1: pages whose text layer leaves a large embedded image unread (scanned report in a thesis page) are now OCR-read; text layer kept, OCR words added only inside the image; page counts as OCR (CANDIDATE values, `OCR_IMAGE_PAGE:pN`).
+- Fix 2: such pages without an OCR engine report `OCR_UNAVAILABLE` / `DRAWING_OCR_UNAVAILABLE` instead of `UNKNOWN_LAYOUT`.
+- Fix 3: only the visible CropBox is read, in its own coordinates (was MediaBox; offset against OCR/evidence, invisible text read).
+- `tests/test_real_validation.py`: 29 synthetic regression tests (no real data).
+
+### Commands and results
+- `python tools/real_data_validation.py --data <pkg> --out <outside>`: 25 fixtures, all FAILED (fail closed); 0/92 reference rows matched, 0 critical errors, 0/8 NOK rows caught, 0/37 drawing fields extracted; OCR used on 18 fixtures.
+- Same with `--no-ocr`: OCR-dependent fixtures now `OCR_UNAVAILABLE` / `DRAWING_OCR_UNAVAILABLE`.
+- Test suites: see the PR / final report of this step.
+
+### Gate
+Real-data validation of Task 04: **BLOCKED** (no real vendor template, no real drawing reader, no drawing geometry model; open findings F1–F8 in `docs/REAL_DATA_VALIDATION.md`). Synthetic S4 gate unchanged. Task 05 not started.
+
+## 2026-12-17 — Task 04 split; 04A real Klingelnberg reader (`tasks/04a_klingelnberg_reader.md`)
+User decision: Task 04 not complete; split into 04A–04D; only 04A worked on.
+
+### Implemented
+- `domain/parameters.py`: parameter catalogue (cylindrical DIN 3962 profile/helix/pitch/runout/MdK, bevel DIN 3965 `B_*`, vendor rows with `meaning_verified=False`); no tolerances.
+- `Observation`: optional `nominal`, `measured_grade`, `required_grade`, `standard_ref`, `flank_raw`, `read_state` (backward compatible; omitted when None).
+- `ocr/cells.py`: page raster (embedded image or 300 dpi), ruling detection and erase, cell cleaning and splitting, glyph skeletons, 4 preprocessing variants, batch Tesseract per variant, structure-checked unanimous consensus.
+- `ocr/tesseract.py`: `recognize_batch` / `split_batch_tsv`, fixed-whitelist guard.
+- `parsers/klingelnberg.py`: layout recognition (`KLN-DIN3962-CYL`, `KLN-DIN3965-BEVEL-T2T`), readers for profile/helix (with optional Cα row), pitch/runout/MdK and bevel Tooth-to-Tooth tables; candidate status, never verified coverage. Name-only Klingelnberg detection removed; pipeline passes the original bytes and OCR engine (`SourceContext`).
+- `tools/real_data_validation.py`: per-layout parameter maps, page/tooth/flank matching, VALUE_WITHHELD, per-fixture and per-group metrics (`--group`), false-OK final/nominal.
+- Tests: `tests/test_04a_klingelnberg.py` (38, incl. one real-Tesseract test on a synthetic ruled page), `tests/test_real_validation.py` +3; name-recognition expectations changed in `test_s3_vendors_dictionary.py`, `test_synthetic_adapter.py`, `test_import_pipeline.py` (spec change, DECISIONS).
+
+### Commands and results
+```
+.venv/bin/python -m pytest -q                                   -> 633 passed, 1 skipped (3.12.3; skip = PyInstaller)
+.venv313/bin/python -W error::DeprecationWarning -m pytest -q    -> 634 passed (3.13)
+.venv/bin/python -m gearinspect --self-test --report st.json     -> ok=true, 11/11
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m gearinspect --smoke-test -> smoke test OK
+.venv313/bin/python packaging/build.py                           -> BUILD OK (Linux trial)
+python tools/real_data_validation.py ... --group ...             -> see docs/REAL_DATA_VALIDATION.md (04A)
+```
+Real data: 0/92 → 28/92 rows with correct value (Klingelnberg 28/44), 0 wrong value/flank/sign/unit, 0 false OK (final and nominal), 13/13 Klingelnberg fixtures recognised, 0 false recognitions.
+
+### Limitations and risks
+See `docs/REAL_DATA_VALIDATION.md` (04A open findings): tooth numbers often unconfirmed, direction-letter values unsigned, bold-italic NOK values withheld, test group used for debugging, no independent KTH group with references.
+
+### Gate
+04A: reader implemented, fail-closed on real data — **not production-validated** (independent validation, 04D, not met). 04B/04C/04D and Task 05 not started; waiting for the user's review.

@@ -1,11 +1,11 @@
-"""Vendor adapters that are BLOCKED until authorized, legible sample PDFs exist.
+"""Vendor adapters that are BLOCKED until their layout is implemented and validated.
 
-No Klingelnberg or Gleason layout is known to this project (docs/DECISIONS.md
-open blockers), so none is implemented or guessed. A document that mentions a
-vendor name is routed to that vendor's adapter only to give an explicit,
-honest outcome: VENDOR_TEMPLATE_NOT_VALIDATED. No values are extracted. A
-document that mentions both vendors matches two adapters and is reported as
-AMBIGUOUS_LAYOUT by the registry.
+Gleason: no layout is implemented yet (Task 04B), so none is guessed. A document
+that mentions the vendor name is routed to this adapter only to give an explicit,
+honest outcome: VENDOR_TEMPLATE_NOT_VALIDATED. No values are extracted.
+
+Klingelnberg is no longer name-matched (Task 04A): its sheets are recognised by
+layout in :mod:`.klingelnberg`, and a mere mention of the name is UNKNOWN_LAYOUT.
 """
 
 from __future__ import annotations
@@ -33,11 +33,6 @@ class BlockedVendorAdapter(VendorAdapter):
         )
 
 
-class KlingelnbergAdapter(BlockedVendorAdapter):
-    adapter_id = "klingelnberg"
-    vendor_name = "Klingelnberg"
-
-
 class GleasonAdapter(BlockedVendorAdapter):
     """Gleason (GINA/GAMA report candidates, versions unknown) - BLOCKED."""
 
@@ -45,6 +40,8 @@ class GleasonAdapter(BlockedVendorAdapter):
     vendor_name = "Gleason"
 
 
-# Adapters with a validated template. Only the SYNTHETIC format so far.
+# Vendor templates validated for production use: none. The Klingelnberg templates of
+# Task 04A are CANDIDATE readers (independent validation not met), never listed here.
 SUPPORTED_VENDOR_TEMPLATES: tuple[str, ...] = ()
-BLOCKED_VENDORS: tuple[str, ...] = (KlingelnbergAdapter.vendor_name, GleasonAdapter.vendor_name)
+CANDIDATE_VENDOR_TEMPLATES: tuple[str, ...] = ("KLN-DIN3962-CYL", "KLN-DIN3965-BEVEL-T2T")
+BLOCKED_VENDORS: tuple[str, ...] = (GleasonAdapter.vendor_name,)

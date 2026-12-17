@@ -346,3 +346,21 @@ Performance: drawing + report analysis ≈ 40 ms per pair on the synthetic examp
 - Windows user tests: pending.
 
 Next: user tests on Windows (see PR). Task 05 only on explicit request.
+
+## 2026-12-17 — S4 real-data validation (`docs/REAL_DATA_VALIDATION.md`)
+User provided a validation package (25 PDF fixtures from public sources, partial hand-checked references, task file). Kept outside the repository for the run; results with values stay local.
+
+### Implemented
+- `tools/real_data_validation.py`: developer harness; runs the real pipeline per manifest fixture, compares with the reference CSVs (row outcomes incl. critical classes FALSE_OK / value / flank / sign / unit), writes local `results.json` and a value-free `summary.md`; refuses output inside the repository; `--no-ocr` checks the fallback.
+- Fix 1: pages whose text layer leaves a large embedded image unread (scanned report in a thesis page) are now OCR-read; text layer kept, OCR words added only inside the image; page counts as OCR (CANDIDATE values, `OCR_IMAGE_PAGE:pN`).
+- Fix 2: such pages without an OCR engine report `OCR_UNAVAILABLE` / `DRAWING_OCR_UNAVAILABLE` instead of `UNKNOWN_LAYOUT`.
+- Fix 3: only the visible CropBox is read, in its own coordinates (was MediaBox; offset against OCR/evidence, invisible text read).
+- `tests/test_real_validation.py`: 29 synthetic regression tests (no real data).
+
+### Commands and results
+- `python tools/real_data_validation.py --data <pkg> --out <outside>`: 25 fixtures, all FAILED (fail closed); 0/92 reference rows matched, 0 critical errors, 0/8 NOK rows caught, 0/37 drawing fields extracted; OCR used on 18 fixtures.
+- Same with `--no-ocr`: OCR-dependent fixtures now `OCR_UNAVAILABLE` / `DRAWING_OCR_UNAVAILABLE`.
+- Test suites: see the PR / final report of this step.
+
+### Gate
+Real-data validation of Task 04: **BLOCKED** (no real vendor template, no real drawing reader, no drawing geometry model; open findings F1–F8 in `docs/REAL_DATA_VALIDATION.md`). Synthetic S4 gate unchanged. Task 05 not started.

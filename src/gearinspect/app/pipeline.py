@@ -147,6 +147,11 @@ def _import_pdf(path: Path, *, repository: Repository, store: DocumentStore, ocr
     return _Imported(pdf, doc_id, reused, ocr_outcome, ocr_available)
 
 
+def _image_left_unread(pdf: PdfText) -> bool:
+    """A large image without text-layer words could not be OCR-read (no engine, or OCR failed)."""
+    return any(p.unread_image for p in pdf.pages)
+
+
 class DrawingErrorCode(StrEnum):
     """Why a drawing given with a report could not be read (the run is then not saved: fail closed)."""
 
@@ -174,6 +179,8 @@ def import_drawing(path: Path, *, repository: Repository, store: DocumentStore, 
                            else DrawingErrorCode.DRAWING_OCR_UNAVAILABLE)
     reader = detect_drawing(imported.pdf)
     if reader is None:
+        if _image_left_unread(imported.pdf):  # the drawing is in an image nobody could read
+            raise DrawingError(DrawingErrorCode.DRAWING_OCR_UNAVAILABLE)
         raise DrawingError(DrawingErrorCode.DRAWING_UNKNOWN_LAYOUT)
     try:
         extraction = reader.extract(imported.pdf, imported.document_id)
@@ -222,6 +229,8 @@ def analyze_pdf(
             code = str(detection.unsupported)
             if detection.unsupported is UnsupportedCode.NO_TEXT_LAYER and not imported.ocr_available:
                 code = str(UnsupportedCode.OCR_UNAVAILABLE)
+            elif detection.unsupported is UnsupportedCode.UNKNOWN_LAYOUT and _image_left_unread(pdf):
+                code = str(UnsupportedCode.OCR_UNAVAILABLE)  # report content is in an unread image
             elif is_synthetic_drawing(pdf):
                 code = str(DrawingErrorCode.DRAWING_GIVEN_AS_REPORT)
             return JobOutcome(JobStatus.FAILED, code, document_id=doc_id, reused_document=reused,

@@ -7,7 +7,7 @@ Recognize Klingelnberg and Gleason (GINA/GAMA candidates, actual versions TBD). 
 
 ## Fallbacks
 1. Text and layout extraction, template-specific mappings.
-2. OCR for missing/poor text (PaddleOCR candidate; approved models preinstalled). Crop at appropriate resolution; retain page mapping. OCR confidence alone never verifies critical values.
+2. OCR for missing/poor text (Tesseract in use; see DECISIONS). Pages without text, and pages whose text layer leaves a large embedded image unread, are OCR-read; only the visible CropBox is read. Crop at appropriate resolution; retain page mapping. OCR confidence alone never verifies critical values.
 3. Local vision model for candidate extraction of difficult regions, structured JSON only; schema validate and reconcile independent evidence. Do not infer missing digits.
 4. User evidence review for conflict, unknown layout or critical unreadable values. Save correction separately and rerun. Allow manual entry with source and reason; no silent assumptions.
 

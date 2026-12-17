@@ -2,7 +2,13 @@
 
 Order (docs/DOCUMENT_PARSING.md "Fallbacks"):
 1. a page with a usable text layer is read from that layer; OCR never runs on it;
-2. only pages with no text are rendered and passed to the OCR engine;
+2. only pages with no text, or whose text layer leaves a large embedded image
+   unread (``PageText.unread_regions``: e.g. a scanned report in a thesis page
+   whose text layer is only the page number), are rendered and passed to the
+   OCR engine. On such a mixed page the text-layer words are kept unchanged and
+   only OCR words inside the unread image regions are added; the page then
+   counts as OCR-read, so every value on it stays a CANDIDATE (warning
+   ``OCR_IMAGE_PAGE:pN``);
 3. every value that comes from OCR stays a CANDIDATE until a person confirms
    it, and the coverage of an OCR-read report is never considered verified.
 
@@ -60,7 +66,7 @@ def settings_key(engine_version: str, settings: OcrSettings) -> str:
 
 
 def pages_needing_ocr(pdf: PdfText) -> list[int]:
-    return [p.index for p in pdf.pages if not p.words]
+    return [p.index for p in pdf.pages if not p.words or p.unread_image]
 
 
 def page_from_ocr(page: PageText, ocr: OcrPage) -> PageText:
@@ -75,7 +81,14 @@ def page_from_ocr(page: PageText, ocr: OcrPage) -> PageText:
              confidence=w.confidence, line_key=w.line_key)
         for w in ocr.words
     )
-    return replace(page, words=words, source=OCR_METHOD)
+    if page.words and page.unread_regions:  # mixed page: keep the text layer, add the image content
+        words = page.words + tuple(w for w in words if _inside_any(w, page.unread_regions))
+    return replace(page, words=words, source=OCR_METHOD, unread_regions=())
+
+
+def _inside_any(word: Word, regions: tuple[tuple[Decimal, Decimal, Decimal, Decimal], ...]) -> bool:
+    cx, cy = (word.x0 + word.x1) / 2, (word.top + word.bottom) / 2
+    return any(x0 <= cx <= x1 and top <= cy <= bottom for x0, top, x1, bottom in regions)
 
 
 def apply_ocr(
@@ -111,6 +124,8 @@ def apply_ocr(
         if record is not None and key is not None and record.settings_key == key:
             pages[index] = page_from_ocr(page, OcrPage(parse_tsv(record.tsv), record.tsv, record.dpi))
             reused.append(index)
+            if page.words:
+                warnings.append(f"OCR_IMAGE_PAGE:p{index + 1}")
             continue
         if engine is None or engine_version is None:
             warnings.append(f"OCR_UNAVAILABLE:p{index + 1}")
@@ -122,6 +137,8 @@ def apply_ocr(
             warnings.append(f"{exc.code}:p{index + 1}")
             continue
         pages[index] = page_from_ocr(page, result)
+        if page.words:
+            warnings.append(f"OCR_IMAGE_PAGE:p{index + 1}")
         if dpi != settings.dpi:
             warnings.append(f"OCR_DPI_REDUCED:p{index + 1}:{dpi}")
         records.append(OcrPageRecord(index, engine.name, engine_version, key or "", dpi, result.tsv,

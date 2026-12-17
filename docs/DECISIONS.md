@@ -81,5 +81,11 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - UI kept minimal as requested (no visual polish): New analysis drawing picker; History "Teknik resim gereksinimleri" tab, "Gereksinimi onayla", "Resim ekle…"; new Library page.
 - Version 0.3.0, engine 0.3.0-s4. Self-test 11 checks (+ drawings, library).
 
+## 2026-12-17 — S4 real-data validation decisions (pending user review)
+- Validation data stay outside the repository; the harness reads the path from `--data` or `GEARINSPECT_REAL_DATA` and writes only outside the repository. Shareable output is aggregate and value-free. (The user separately uploaded the package to `main`; not referenced by any code or test.)
+- OCR page selection: a page is OCR-read when it has no text, or when an embedded image covering >= 20 % of the visible page has no text-layer word on it (software heuristic, not an engineering value). Mixed pages keep the text layer and add OCR words inside the image only; the whole page then counts as OCR (all its values CANDIDATE). Conservative by design: a page is never trusted more because part of it had text.
+- Only the visible CropBox of a page is read (text outside it is invisible to the user and is not used).
+- No real vendor template, drawing reader, parameter ID or drawing geometry was added from these samples: one sample per layout with partial references cannot meet the held-out validation gate. Proposed as a separate, explicitly approved task (findings F1–F8).
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

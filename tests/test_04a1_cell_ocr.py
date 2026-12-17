@@ -135,7 +135,7 @@ def _faint_cell(text: str, grey: int) -> tuple[oc.Raster, oc.Cell]:
 
 
 def test_faint_number_is_restored_with_its_point_and_minus_sign():
-    raster, cell = _faint_cell("-4.5", 215)
+    raster, cell = _faint_cell("-3.5", 215)
     before = raster.image.tobytes()
     pixels = oc.faint_print(raster, cell)
     assert pixels

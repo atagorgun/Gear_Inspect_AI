@@ -31,7 +31,8 @@ from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
 from gearinspect.persistence.repository import RunSummary
 
 from .common import heading, item, limits_text, um
-from .dialogs import ReviewDialog
+from .dialogs import ExplanationDialog, ReviewDialog, explanation_text
+from .tasks import BackgroundTask
 
 _log = logging.getLogger(__name__)
 RENDER_SCALE = 2.0
@@ -60,6 +61,8 @@ class HistoryPage(QWidget):
         self._snapshot: dict[str, Any] | None = None
         self._page_cache: dict[tuple[str, int], bytes | None] = {}
         self._message: str = ""
+        self._tasks: list[BackgroundTask] = []
+        self.last_explanation: str | None = None
 
         self.heading = heading(QLabel())
         self.refresh = QPushButton()
@@ -94,18 +97,24 @@ class HistoryPage(QWidget):
             self.export_language.addItem(code, code)
         self.export_button = QPushButton()
         self.export_button.clicked.connect(self._export_clicked)
+        self.explain_button = QPushButton()
+        self.explain_button.clicked.connect(self.explain_selected)
+        self.cross_check_button = QPushButton()
+        self.cross_check_button.clicked.connect(self.cross_check_selected)
         self.message = QLabel()
         self.message.setWordWrap(True)
 
         top = QHBoxLayout()
         top.addWidget(self.heading)
         top.addStretch(1)
+        top.addWidget(self.explain_button)
         top.addWidget(self.export_language)
         top.addWidget(self.export_button)
         top.addWidget(self.refresh)
         actions = QHBoxLayout()
         actions.addWidget(self.confirm_button)
         actions.addWidget(self.correct_button)
+        actions.addWidget(self.cross_check_button)
         actions.addStretch(1)
         evidence = QWidget()
         ev_layout = QVBoxLayout(evidence)
@@ -235,6 +244,10 @@ class HistoryPage(QWidget):
         o = self._observation()
         has_run = self._snapshot is not None
         self.export_button.setEnabled(has_run)
+        self.explain_button.setEnabled(has_run and not self._busy())
+        ai = self._service.ai_settings() if o is not None else None  # small local file
+        self.cross_check_button.setEnabled(o is not None and o["value"] is not None and not self._busy()
+                                           and ai is not None and ai.enabled and bool(ai.vision_model.strip()))
         self.correct_button.setEnabled(o is not None)
         self.confirm_button.setEnabled(o is not None and o["value"] is not None)
         self.evidence_image.clear()
@@ -297,10 +310,86 @@ class HistoryPage(QWidget):
         if o is None or self._selected_id is None:
             return
         dialog = ReviewDialog(self._tr, mode, f"{o['parameter_id']}: {o['raw_value'] or '—'} {o['raw_unit'] or ''}",
-                              self)
+                              self, ocr_context=self.ocr_context(o))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         self.apply_review(mode, dialog.values())
+
+    def ocr_context(self, o: dict[str, Any]) -> str | None:
+        """For OCR-read rows: the value, unit and limits the confirmation covers."""
+        if not any(str(e.get("extraction_method", "")).startswith("OCR") for e in o["evidence"]):
+            return None
+        result = next((r for r in (self._snapshot or {}).get("results", [])
+                       if r.get("observation_id") == o["id"]), None)
+        limits = limits_text(result["evaluated_bound"]) if result is not None else "—"
+        return f"{o['raw_value'] or '—'} {o['raw_unit'] or '?'} · {limits}"
+
+    # -- advisory AI -------------------------------------------------------------
+    def _busy(self) -> bool:
+        return any(t.running for t in self._tasks)
+
+    def _run(self, fn: Any, done: Any) -> BackgroundTask:
+        task = BackgroundTask(fn, self)
+        task.done.connect(done)
+        task.done.connect(lambda *_a: self._task_finished(task))
+        self._tasks.append(task)
+        task.start()
+        self._render_evidence()
+        return task
+
+    def _task_finished(self, task: BackgroundTask) -> None:
+        if task in self._tasks:
+            self._tasks.remove(task)
+        self._render_evidence()
+
+    def wait_for_tasks(self, ms: int = 10000) -> None:
+        for task in list(self._tasks):
+            task.cancel()
+            task.wait(ms)
+
+    def explain_selected(self) -> BackgroundTask | None:
+        """Explanation of the selected run in the background (advisory, never stored)."""
+        if self._selected_id is None:
+            return None
+        run_id, language = self._selected_id, self._tr.language
+        self._show_message(self._tr.t("explain.running"))
+        holder: list[BackgroundTask] = []
+        task = self._run(lambda: self._service.explain(run_id, language, cancel=lambda: holder[0].cancelled),
+                         self._explain_done)
+        holder.append(task)
+        return task
+
+    def _explain_done(self, result: Any, error: Any) -> None:
+        if error is not None:
+            self._show_message(self._tr.t("explain.failed", detail=type(error).__name__))
+            return
+        self.last_explanation = explanation_text(self._tr, result)
+        self._show_message("")
+        if self.isVisible():
+            ExplanationDialog(self._tr, self.last_explanation, self).exec()
+
+    def cross_check_selected(self) -> BackgroundTask | None:
+        """Second reading of the selected value with the local vision model (display only)."""
+        o = self._observation()
+        if o is None or self._selected_id is None:
+            return None
+        run_id, obs_id = self._selected_id, UUID(o["id"])
+        self._show_message(self._tr.t("crosscheck.running"))
+        holder: list[BackgroundTask] = []
+        task = self._run(lambda: self._service.cross_check_value(run_id, obs_id,
+                                                                 cancel=lambda: holder[0].cancelled),
+                         self._cross_check_done)
+        holder.append(task)
+        return task
+
+    def _cross_check_done(self, result: Any, error: Any) -> None:
+        t = self._tr.t
+        if error is not None:
+            self._show_message(t("crosscheck.failed", detail=getattr(error, "code", type(error).__name__)))
+            return
+        reading, status = result
+        value = f"{reading.raw_value} {reading.raw_unit or ''}".strip() if reading is not None else "—"
+        self._show_message(t("crosscheck.result", status=t("crosscheck.status." + status.value), value=value))
 
     def apply_review(self, mode: str, values: dict[str, str]) -> str | None:
         """Create a new run from a correction/confirmation. Returns the new run id."""
@@ -355,6 +444,8 @@ class HistoryPage(QWidget):
         self.confirm_button.setText(t("review.confirm_button"))
         self.correct_button.setText(t("review.correct_button"))
         self.export_button.setText(t("export.button"))
+        self.explain_button.setText(t("explain.button"))
+        self.cross_check_button.setText(t("crosscheck.button"))
         for i, code in enumerate(SUPPORTED_LANGUAGES):
             self.export_language.setItemText(i, t("export.language", language=t("lang." + code)))
         self.message.setText(self._message)

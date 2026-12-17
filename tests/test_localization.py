@@ -73,6 +73,9 @@ def test_s2_dynamic_key_families_are_complete():
     keys |= {f"xlsx.recommend.{v.value}" for v in (Verdict.NOK, Verdict.REVIEW_REQUIRED,
                                                    Verdict.INSUFFICIENT_DATA, Verdict.UNSUPPORTED)}
     keys |= {"xlsx.recommend.MISSING"}
+    from gearinspect.parsers.reconcile import ReconcileStatus
+
+    keys |= {f"crosscheck.status.{s.value}" for s in ReconcileStatus}
     for language in ("tr", "en"):
         missing = keys - set(load_catalog(language))
         assert not missing, (language, sorted(missing))

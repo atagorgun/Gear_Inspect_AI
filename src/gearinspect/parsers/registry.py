@@ -7,13 +7,13 @@ from dataclasses import dataclass
 from gearinspect.synthetic import report_format as fmt
 
 from .base import ProbeResult, UnsupportedCode, VendorAdapter
-from .klingelnberg import KlingelnbergAdapter
+from .blocked_vendor import GleasonAdapter, KlingelnbergAdapter
 from .pdf_text import PdfText
 from .synthetic_adapter import SyntheticAdapter
 
 
 def default_adapters() -> tuple[VendorAdapter, ...]:
-    return (SyntheticAdapter(), KlingelnbergAdapter())
+    return (SyntheticAdapter(), KlingelnbergAdapter(), GleasonAdapter())
 
 
 @dataclass(frozen=True, slots=True)

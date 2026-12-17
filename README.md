@@ -1,6 +1,6 @@
 # GearInspect AI | Dişli ölçüm asistanı
 
-This repository contains the design specifications, implementation tasks and the code of **S1 (foundation) and S2 (PDF import, evidence, report-limit verdict, Excel export)** in `src/gearinspect`. In S2 only the invented SYNTHETIC test format GI-SYNTH-1 can be read; real Klingelnberg/Gleason PDFs are rejected as unsupported until authorized samples validate a reader. Version: design baseline 0.1, code 0.2.0 (`gearinspect.__version__`). Working name is provisional. Documentation is in English for the coding agent; the application is Turkish/English. No actual measurement reports, model weights or standards are bundled; `examples/` holds only SYNTHETIC PDFs. The Windows program (`GearInspect.exe`) is built by GitHub Actions and is never committed.
+This repository contains the design specifications, implementation tasks and the code of **S1 (foundation), S2 (PDF import, evidence, report-limit verdict, Excel export) and S3 (offline OCR fallback, scoped TR/EN/DE vocabulary, optional local AI on localhost)** in `src/gearinspect`. Only the invented SYNTHETIC test format GI-SYNTH-1 can be read; real Klingelnberg/Gleason PDFs are detected and rejected as unsupported (`VENDOR_TEMPLATE_NOT_VALIDATED`) until authorized samples validate a reader. Version: design baseline 0.1, code 0.2.0 (`gearinspect.__version__`). Working name is provisional. Documentation is in English for the coding agent; the application is Turkish/English. No actual measurement reports, model weights or standards are bundled; `examples/` holds only SYNTHETIC PDFs. The Windows program (`GearInspect.exe`) is built by GitHub Actions and is never committed.
 
 ## Start here (Türkçe)
 1. ZIP dosyasını boş bir klasöre çıkar. `GearInspectAI` klasörünü aç.
@@ -23,7 +23,7 @@ Her `main` güncellemesinde ve her pull request'te GitHub Actions Windows paketi
 - İmzasız program olduğu için Windows SmartScreen "Windows bilgisayarınızı korudu" diyebilir: **Ek bilgi → Yine de çalıştır**.
 - Sürüm; pencere başlığında, alt durum çubuğunda ve **Ayarlar** sayfasında görünür (ör. `0.2.0 (build 12, 4fda762, 2026-12-16)`).
 - Örnek PDF'ler `examples\` klasöründedir: OK, NOK, INSUFFICIENT_DATA, REVIEW_REQUIRED × TR/EN/DE. Hepsi SENTETİKTİR, gerçek veri değildir. "Ölçüm PDF'i seç" penceresi ilk açılışta bu klasörü gösterir. Beklenen sonuçlar `examples\README.md` dosyasındadır.
-- İsteğe bağlı otomatik kontrol (PowerShell, program klasöründe): `.\GearInspect.exe --self-test --report selftest.json`. 7 denetim yapılır ve sonuç `selftest.json` dosyasına yazılır. Bu denetim kayıtlı verilerinize dokunmaz.
+- İsteğe bağlı otomatik kontrol (PowerShell, program klasöründe): `.\GearInspect.exe --self-test --report selftest.json`. 9 denetim yapılır (Tesseract yoksa OCR denetimi bunu not eder, hata saymaz) ve sonuç `selftest.json` dosyasına yazılır. Bu denetim kayıtlı verilerinize dokunmaz.
 
 **Veriler ve güncelleme**
 - Kayıtlar program klasöründe değil, `%LOCALAPPDATA%\GearInspectAI\GearInspectAI_Data` klasöründedir: veritabanı, saklanan PDF'ler, `logs\gearinspect.log` ve `backups\`.
@@ -38,6 +38,9 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe packaging\build.py --zip
 ```
 Çıktı `dist\GearInspect\` klasörüne yazılır. `build\` ve `dist\` git'e eklenmez.
+
+## Kaynak koddan çift tıklayarak başlatma (Türkçe)
+GitHub Desktop ile güncellenen kaynak klasörde `.venv` bir kez kurulduktan sonra (aşağıdaki bölüm), proje kök dizinindeki **`GearInspect.vbs`** dosyasına çift tıklayın. Program `.venv\Scripts\pythonw.exe -m gearinspect` ile **konsol penceresi açmadan** başlar. `.venv` yoksa veya paketler eksikse kurulum komutlarını gösteren bir uyarı çıkar. Masaüstü kısayolu için: dosyaya sağ tık → Gönder → Masaüstü (kısayol oluştur). Not: Microsoft VBScript'i ileride kaldırmayı planlıyor; o durumda `.venv\Scripts\pythonw.exe -m gearinspect` komutu doğrudan kullanılabilir.
 
 ## Running on Windows (Türkçe)
 Bu bölüm yalnızca kaynak koddan geliştirme içindir; normal kullanım için yukarıdaki EXE yeterlidir. Gereken: Windows 10/11 x64 ve **Python 3.12 veya 3.13 (x64)** (python.org; kurulumda "py launcher" seçili kalsın). Python 3.14 henüz test edilmedi ve kabul edilmez. Proje klasöründe PowerShell açın (aşağıda 3.13 örneği; 3.12 için `py -3.12` yazın):
@@ -63,8 +66,24 @@ Senaryolar: `ok`, `nok`, `disagreement` (cihaz ile program farklı), `missing` (
 - **Yeni analiz**: "Ölçüm PDF'i seç" veya PDF'i sürükleyip bırakın, "Analizi başlat". İşlem arka planda çalışır; aşama gösterilir, "İptal" ile durdurulabilir (iptalde analiz kaydedilmez).
 - **Geçmiş**: Bir analiz ve satır seçin. Sağda kaynak kanıtı (sayfa, bölge, ham metin) ve PDF sayfasında kırmızı çerçeveli bölge görünür. "Değeri onayla…" / "Değeri düzelt…" yeni bir analiz sürümü oluşturur; önceki analiz değişmez. Ad beyana dayalıdır.
 - **Excel'e aktar…**: Rapor dilini (TR/EN) seçip XLSX kaydedin. Dosya kaydedildikten sonra karar kodları analizle karşılaştırılarak doğrulanır.
-- Desteklenmeyen dosyalar açık bir neden ile reddedilir: bilinmeyen biçim, Klingelnberg (henüz doğrulanmış şablon yok), taranmış PDF (metin katmanı yok), şifreli/bozuk PDF.
+- Desteklenmeyen dosyalar açık bir neden ile reddedilir: bilinmeyen biçim, Klingelnberg ve Gleason (henüz doğrulanmış şablon yok), OCR ile de okunamayan veya OCR kurulu değilken taranmış PDF (`OCR kullanılamıyor`), şifreli/bozuk PDF.
 - Sentetik PDF'ler Türkçe harfleri (ğ, ş, ı, İ) doğru çizen gömülü bir yazı tipi (Liberation Sans, SIL OFL 1.1) kullanır.
+
+### S3: Taranmış PDF (OCR) ve isteğe bağlı yerel yapay zekâ
+**OCR (Tesseract 5, çevrimdışı)**
+- Metin katmanı olan sayfalar her zaman doğrudan okunur; OCR yalnızca **metni olmayan sayfalarda** çalışır.
+- Tesseract kurulu değilse program normal çalışır; taranmış PDF "OCR kullanılamıyor" nedeniyle reddedilir. Durum **Ayarlar → Taranmış PDF okuma** bölümünde görünür.
+- Windows kurulumu (geliştirme bilgisayarı): UB Mannheim Tesseract 5 yükleyicisi ile `C:\Program Files\Tesseract-OCR` klasörüne kurun ve kurulumda **Turkish, German** dil verilerini seçin (English varsayılan). Program bu klasörü, `PATH`'i veya `GEARINSPECT_TESSERACT` ortam değişkeninde verilen `tesseract.exe` yolunu kendisi bulur.
+- Paketlenmiş programda kullanıcının ayrıca kurulum yapması gerekmez: `packaging\build.py --tesseract-dir "C:\Program Files\Tesseract-OCR"` klasörü `GearInspect\ocr\tesseract\` içine kopyalar (eng/deu/tur dil dosyaları ve lisans dosyası yoksa paketleme durur).
+- OCR ile okunan **her değer aday (CANDIDATE)** kabul edilir; insan onayı olmadan hiçbir zaman OK kararına temel olmaz. Rapor kapsamı da doğrulanmamış sayılır. Orijinal OCR çıktısı (TSV), güven skoru ve PDF üzerindeki konum saklanır; aynı belge yeniden analiz edildiğinde OCR tekrar çalışmaz.
+- Örnek taranmış PDF'ler: `examples/scanned/` (SENTETİK; beklenen sonuç REVIEW_REQUIRED).
+
+**Yerel yapay zekâ (varsayılan KAPALI)**
+- Yalnızca bu bilgisayardaki Ollama (`http://127.0.0.1:11434`) kullanılabilir; uzak adresler ve bulut modelleri reddedilir. Program hiçbir model indirmez.
+- Kurulum (isteğe bağlı): Ollama'yı kurun, modeli kendiniz indirin (ör. `ollama pull <model>`), sonra **Ayarlar → Yerel yapay zekâ**: kutuyu işaretleyin, model adını yazın, **Kaydet**, **Bağlantıyı test et**.
+- **Geçmiş → Açıklama**: seçili analiz için açıklama. Yapay zekâ kapalıysa veya cevabı denetimi geçemezse sabit şablonlu açıklama gösterilir. Açıklama kaydedilmez; değer, limit veya karar değiştirmez.
+- **Yerel modelle kontrol et** (görüntü modeli ayarlıysa): seçili değerin bölgesini yeniden okur ve AYNI/FARKLI sonucunu yalnızca bilgi olarak gösterir; hiçbir şey kaydetmez.
+- Model karşılaştırması (kendi bilgisayarınızda, sentetik örneklerle): `python -m gearinspect.ai.evaluate --model <model> [--vision-model <model>] --report sonuc.json`.
 
 Development may use Claude Code with public/synthetic data; deployed GearInspect AI must run without internet. Claude Code is NOT the inference provider of the delivered software. No assumption that the coding service is free. Runtime components should be free of mandatory fees; standards may require licenses.
 

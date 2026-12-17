@@ -48,12 +48,18 @@ def test_no_network_libraries_in_sources():
     forbidden = ("import requests", "import urllib", "import http", "from urllib", "from http",
                  "import socket", "httpx", "aiohttp")
     guard = src / "app" / "offline_guard.py"  # the only socket user: it BLOCKS connections
+    local_ai = src / "ai" / "ollama.py"  # the only HTTP user: loopback-only client (S3)
+    allowed = {guard: {"import socket"}, local_ai: {"import http", "from urllib"}}
     for path in src.rglob("*.py"):
         content = path.read_text(encoding="utf-8")
         for token in forbidden:
-            if path == guard and token == "import socket":
+            if token in allowed.get(path, ()):
                 continue
             assert token not in content, (path, token)
+    ai_client = local_ai.read_text(encoding="utf-8")
+    assert "import http.client" in ai_client and "from urllib.parse import urlsplit" in ai_client
+    assert "urllib.request" not in ai_client and "socket" not in ai_client
+    assert "parse_endpoint(endpoint)" in ai_client  # every provider checks its endpoint first
     assert "socket.socket(" not in guard.read_text(encoding="utf-8")  # never opens a socket itself
 
 

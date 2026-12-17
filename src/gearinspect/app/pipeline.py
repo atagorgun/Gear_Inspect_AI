@@ -20,7 +20,15 @@ from uuid import UUID
 from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import SourceKind
 from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, DecisionPolicy, Document
-from gearinspect.parsers.base import UnsupportedDocument
+from gearinspect.ocr.tesseract import OcrCancelled, OcrProvider, OcrSettings
+from gearinspect.parsers.base import UnsupportedCode, UnsupportedDocument
+from gearinspect.parsers.ocr_fallback import (
+    OcrOutcome,
+    apply_ocr,
+    apply_ocr_trust_policy,
+    pages_needing_ocr,
+    settings_key,
+)
 from gearinspect.parsers.pdf_text import PdfError, extract_text
 from gearinspect.parsers.registry import detect
 from gearinspect.persistence.repository import Repository
@@ -31,6 +39,7 @@ from .importer import DocumentImportError, DocumentStore, read_source, sha256_he
 class Stage(StrEnum):
     VALIDATING = "VALIDATING"
     READING_PDF = "READING_PDF"
+    RUNNING_OCR = "RUNNING_OCR"
     DETECTING_FORMAT = "DETECTING_FORMAT"
     STORING = "STORING"
     EXTRACTING = "EXTRACTING"
@@ -78,6 +87,7 @@ def analyze_pdf(
     policy: DecisionPolicy = NOMINAL_ONLY_POLICY,
     cancel: CancelToken | None = None,
     progress: Callable[[Stage], None] = lambda _stage: None,
+    ocr: OcrProvider | None = None,
 ) -> JobOutcome:
     cancel = cancel or CancelToken()
     doc_id: UUID | None = None
@@ -95,12 +105,27 @@ def analyze_pdf(
 
         step(Stage.READING_PDF)
         pdf = extract_text(data)
+        existing = repository.find_document_by_sha256(sha)
+
+        ocr_outcome: OcrOutcome | None = None
+        ocr_available = False
+        if pages_needing_ocr(pdf):  # OCR only for pages without a text layer
+            step(Stage.RUNNING_OCR)
+            status = ocr.status() if ocr is not None else None
+            ocr_available = bool(status and status.available)
+            settings = ocr.settings if ocr is not None else OcrSettings()
+            version = status.version if status is not None and status.available else None
+            stored = (repository.ocr_pages(existing["id"], settings_key(version, settings))
+                      if existing is not None and version else {})
+            ocr_outcome = apply_ocr(data, pdf, ocr.engine() if ocr is not None else None, version, settings,
+                                    stored=stored, cancel=lambda: cancel.cancelled)
+            ocr_available = ocr_available or bool(ocr_outcome.reused_pages)
+            pdf = ocr_outcome.pdf
 
         step(Stage.DETECTING_FORMAT)
         detection = detect(pdf)
 
         step(Stage.STORING)
-        existing = repository.find_document_by_sha256(sha)
         if existing is not None:
             doc_id, reused = UUID(existing["id"]), True
             store.store(data, sha)  # verifies the preserved original still matches its hash
@@ -124,13 +149,20 @@ def analyze_pdf(
                     store.discard_new(relative)
                 raise
             doc_id = doc.id
+        if ocr_outcome is not None:
+            repository.save_ocr_pages(doc_id, ocr_outcome.records)  # original OCR output, unchanged
 
         if detection.adapter is None:
-            return JobOutcome(JobStatus.FAILED, str(detection.unsupported), document_id=doc_id,
-                              reused_document=reused)
+            code = str(detection.unsupported)
+            if detection.unsupported is UnsupportedCode.NO_TEXT_LAYER and not ocr_available:
+                code = str(UnsupportedCode.OCR_UNAVAILABLE)
+            return JobOutcome(JobStatus.FAILED, code, document_id=doc_id, reused_document=reused,
+                              warnings=ocr_outcome.warnings if ocr_outcome else ())
 
         step(Stage.EXTRACTING)
         extraction = detection.adapter.extract(pdf, doc_id)
+        if ocr_outcome is not None and ocr_outcome.used_ocr:
+            extraction = apply_ocr_trust_policy(extraction, ocr_outcome.warnings)
 
         step(Stage.EVALUATING)
         run = analyze_report_limits(
@@ -147,7 +179,7 @@ def analyze_pdf(
         repository.save_run(run)
         return JobOutcome(JobStatus.DONE, run=run, document_id=doc_id, reused_document=reused,
                           warnings=extraction.warnings)
-    except _Cancelled:
+    except (_Cancelled, OcrCancelled):
         return JobOutcome(JobStatus.CANCELED, "CANCELED", document_id=doc_id, reused_document=reused)
     except DocumentImportError as exc:
         return JobOutcome(JobStatus.FAILED, str(exc.code), document_id=doc_id)

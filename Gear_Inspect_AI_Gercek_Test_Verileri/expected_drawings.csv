@@ -1,0 +1,4 @@
+fixture,z,module_mm,pressure_angle_deg,helix_angle_deg,profile_shift,pitch_diameter_mm,outside_diameter_mm,root_diameter_mm,bore_mm,span_mm,span_teeth,over_wires_mm,wire_diameter_mm,chordal_thickness_mm,general_dim_tolerance_mm,material
+03_drawings/DamenCNC_862.pdf,22,2,20,,,44,48,39,12,,,,,,0.1,Steel C45
+03_drawings/Materials_m3.pdf,20,3,20,0,0,60,66,52.5,12,22.98,3,66.53,5,4.16,,
+03_drawings/Materials_m2.pdf,20,2,20,0,0,40,44,35,10,15.32,3,44.92,3.5,2.77,,

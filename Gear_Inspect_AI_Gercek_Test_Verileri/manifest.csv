@@ -1,0 +1,26 @@
+﻿fixture,original_file,original_pdf_pages,type,transformation,notes
+01_primary/KTH_P40_pair8_gear_before.pdf,FULLTEXT01.pdf,"91,92",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair8_gear_after.pdf,FULLTEXT01.pdf,"93,94",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair8_pinion_before.pdf,FULLTEXT01.pdf,"95,96",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair8_pinion_after.pdf,FULLTEXT01.pdf,"97,98",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair9_gear_before.pdf,FULLTEXT01.pdf,"99,100",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair9_gear_after.pdf,FULLTEXT01.pdf,"101,102",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair9_pinion_before.pdf,FULLTEXT01.pdf,"103,104",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair9_pinion_after.pdf,FULLTEXT01.pdf,"105,106",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair11_gear_before.pdf,FULLTEXT01.pdf,"107,108",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair11_gear_after.pdf,FULLTEXT01.pdf,"109,110",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair11_pinion_before.pdf,FULLTEXT01.pdf,"111,112",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/KTH_P40_pair11_pinion_after.pdf,FULLTEXT01.pdf,"113,114",OCR report,original_pages,"Almanca; iki sayfa, profil/helis + hatve/salgı; akademik kaynak içi görüntü"
+01_primary/Klingelnberg_bevel_original.pdf,Klingelnberg-bevel-gear-Accuracy-Report.pdf,"1,2",OCR report,original_pages,İki farklı dişli; DIN 3965; sayfa bazında değerlendir
+02_gleason/Gleason_p06_original.pdf,Gleason-Gear-Noise-0724.pdf,6,mixed text report,original_pages,İki profil raporu ve iki waviness raporu aynı sayfada; ayrı değerlendir
+03_drawings/DamenCNC_862.pdf,"862-3_Module_2_Pinion,_with_22_teeth_2D_Dimensions.pdf",1,text drawing,original_pages,Orijinal teknik resim; genel tolerans ±0.1 mm; diş kalite sınıfı verilmemiş
+03_drawings/Materials_p05_original.pdf,materials-19-02297.pdf,5,OCR drawing,original_pages,"İki çizim; şekil altyazıları modülleri ters göstermiş, çizim tablosuna bak"
+03_drawings/Materials_m3.pdf,materials-19-02297.pdf,5,OCR drawing,cropbox,"Üst çizim, tablo m3; altyazı hariç kırpılmış"
+03_drawings/Materials_m2.pdf,materials-19-02297.pdf,5,OCR drawing,cropbox,"Alt çizim, tablo m2; altyazı hariç kırpılmış"
+04_secondary/Materials_measurements.pdf,materials-19-02297.pdf,"9,10,11,12,13,14,15,16",reference,original_pages,Akademik ölçüm tabloları; cihaz raporu değil
+04_secondary/Tandler_p35_36.pdf,TANDLER_Verzahnung_gears.pdf,"35,36",mixed report,original_pages,Katalog bağlamı; profil/helis ve ek ölçüm örneği
+04_secondary/Safarov_P65_p03.pdf,Safarov_2020_J._Phys.__Conf._Ser._1546_012028.pdf,3,OCR report,original_pages,Kırmızı açıklama kutuları; düşük okunurluk/manuel kontrol
+04_secondary/AppliedSciences_p26.pdf,applsci-16-03574-v2.pdf,26,mixed report,original_pages,"Şekil 30/31: dört rapor, küçük/işaretli; tablo 3 referans"
+04_secondary/Torino_standard.pdf,tesi.pdf,"30,31",OCR report,original_pages,Tezde gömülü görseller; cihaz markası ilgili görselde doğrulanmalı; düşük çözünürlük
+04_secondary/Torino_heat_treatment.pdf,tesi.pdf,"38,39",OCR report,original_pages,Tezde gömülü görseller; cihaz markası ilgili görselde doğrulanmalı; düşük çözünürlük
+04_secondary/Torino_grinding.pdf,tesi.pdf,"42,43",OCR report,original_pages,Tezde gömülü görseller; cihaz markası ilgili görselde doğrulanmalı; düşük çözünürlük

@@ -1,0 +1,93 @@
+﻿file,page_in_fixture,case,parameter,flank,tooth,value,lower,upper,unit,expected_row_status,notes
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,fp max,L,,6.5,0,15,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,fp max,R,,6.3,0,15,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,fu max,L,,5.3,0,19,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,fu max,R,,4.7,0,19,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,Fp,L,,27.6,0,52,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,Fp,R,,21.1,0,52,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,calculated runout (not acc. DIN),L,,25.9,0,40,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,calculated runout (not acc. DIN),R,,18.9,0,40,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,Fr,,,34.5,0,40,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,Rp,L,,11.8,,,um,NO_LIMIT,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,Rp,R,,11.2,,,um,NO_LIMIT,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,Fp z/8,L,,11.2,,,um,NO_LIMIT,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,Fp z/8,R,,8.5,,,um,NO_LIMIT,
+01_primary/Klingelnberg_bevel_original.pdf,1,z17,Rs,,,28.9,,,um,NO_LIMIT,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,fp max,L,,3.1,0,16,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,fp max,R,,5.7,0,16,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,fu max,L,,4.8,0,20,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,fu max,R,,7.5,0,20,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,Fp,L,,11.6,0,59,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,Fp,R,,19.9,0,59,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,calculated runout (not acc. DIN),L,,8.9,0,45,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,calculated runout (not acc. DIN),R,,15.9,0,45,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,Fr,,,10.7,0,45,um,OK,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,Rp,L,,6,,,um,NO_LIMIT,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,Rp,R,,11,,,um,NO_LIMIT,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,Fp z/8,L,,4.5,,,um,NO_LIMIT,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,Fp z/8,R,,5.4,,,um,NO_LIMIT,
+01_primary/Klingelnberg_bevel_original.pdf,2,z34,Rs,,,11.8,,,um,NO_LIMIT,
+01_primary/KTH_P40_pair8_gear_before.pdf,1,pair8_gear_before,fHalpha,L,19,-6.3,-5.5,5.5,um,NOK,
+01_primary/KTH_P40_pair8_gear_before.pdf,1,pair8_gear_before,fHalpha,R,19,-7.4,-5.5,5.5,um,NOK,
+01_primary/KTH_P40_pair8_gear_before.pdf,1,pair8_gear_before,Falpha,L,19,7,0,9,um,OK,
+01_primary/KTH_P40_pair8_gear_before.pdf,1,pair8_gear_before,Falpha,R,19,8,0,9,um,OK,
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,fp max,L,,3.9,0,6,um,OK,Messwert; not Messwert korr.
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,fp max,R,,4,0,6,um,OK,Messwert; not Messwert korr.
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,fu max,L,,1.6,0,8,um,OK,Messwert; not Messwert korr.
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,fu max,R,,1.5,0,8,um,OK,Messwert; not Messwert korr.
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,Fp,L,,27.6,0,20,um,NOK,Messwert; not Messwert korr.
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,Fp,R,,28.3,0,20,um,NOK,Messwert; not Messwert korr.
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,Fp z/8,L,,10.9,0,14,um,OK,Messwert; not Messwert korr.
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,Fp z/8,R,,11.1,0,14,um,OK,Messwert; not Messwert korr.
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,Fr,,,26.4,0,16,um,NOK,uncorrected
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,MdK,,,120.798,121.121,121.301,mm,NOK,Kugel diameter 8 mm; repeated measurements
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,MdK,,,120.799,121.121,121.301,mm,NOK,Kugel diameter 8 mm; repeated measurements
+01_primary/KTH_P40_pair8_gear_before.pdf,2,pair8_gear_before,MdK,,,120.797,121.121,121.301,mm,NOK,Kugel diameter 8 mm; repeated measurements
+02_gleason/Gleason_p06_original.pdf,1,good,fHalpha,L,1,-0.3,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,fHalpha,L,2,-0.1,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,fHalpha,L,3,0.2,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,fHalpha,L,4,0.1,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,Falpha,L,1,2,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,Falpha,L,2,1.8,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,Falpha,L,3,2,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,Falpha,L,4,1.6,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,ffalpha,L,1,2.1,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,ffalpha,L,2,1.9,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,ffalpha,L,3,1.9,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,ffalpha,L,4,1.6,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,fHalpha,R,1,2.9,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,fHalpha,R,2,3,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,fHalpha,R,3,3.3,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,fHalpha,R,4,3.7,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,Falpha,R,1,3.4,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,Falpha,R,2,3.6,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,Falpha,R,3,3.6,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,Falpha,R,4,3.9,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,ffalpha,R,1,1.5,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,ffalpha,R,2,1.6,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,ffalpha,R,3,1.5,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,good,ffalpha,R,4,1.7,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,fHalpha,L,1,-4.5,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,fHalpha,L,2,-4.3,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,fHalpha,L,3,-4.2,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,fHalpha,L,4,-4.1,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,Falpha,L,1,6.7,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,Falpha,L,2,6.3,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,Falpha,L,3,6.5,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,Falpha,L,4,6.5,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,ffalpha,L,1,4.5,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,ffalpha,L,2,4.4,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,ffalpha,L,3,4.3,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,ffalpha,L,4,4.1,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,fHalpha,R,1,0.8,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,fHalpha,R,2,1.1,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,fHalpha,R,3,1,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,fHalpha,R,4,1.3,-7,7,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,Falpha,R,1,2.5,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,Falpha,R,2,2.9,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,Falpha,R,3,2.8,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,Falpha,R,4,2.7,0,14,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,ffalpha,R,1,2.5,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,ffalpha,R,2,2.8,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,ffalpha,R,3,2.6,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile
+02_gleason/Gleason_p06_original.pdf,1,noisy,ffalpha,R,4,2.6,0,6,um,OK,Figure 3 only; noisy is not NOK for standard profile

@@ -39,3 +39,63 @@ def limits_text(bound: dict[str, Any] | None) -> str:
     lo = um(bound["lower"]["value"]) if bound.get("lower") else "—"
     hi = um(bound["upper"]["value"]) if bound.get("upper") else "—"
     return f"[{lo} … {hi}] µm"
+
+
+def requirement_text(req: dict[str, Any]) -> str:
+    """The requirement exactly as read from the drawing (raw limits, unit; or the rule reference)."""
+    if req.get("origin") == "DRAWING_RULE":
+        rule = req.get("rule") or {}
+        return rule.get("raw_text") or "—"
+    lo, hi = req.get("raw_lower") or "—", req.get("raw_upper") or "—"
+    return f"{lo} … {hi} {req.get('raw_unit') or ''}".strip()
+
+
+def drawing_summary_text(tr: Any, snap: dict[str, Any]) -> str:
+    """Drawing verdict, identity match, differences, missing requirements and grade, as plain text."""
+    t = tr.t
+    d = snap["drawing"]
+    info = d["drawing"]
+    report = snap.get("report_info") or {}
+    sv = d["scoped_verdict"]
+    lines = [
+        t("drawing.summary", verdict=t("verdict." + sv["verdict"]),
+          overall=t("verdict." + overall_verdict(snap)), report=t("verdict." + snap["scoped_verdict"]["verdict"])),
+        t("drawing.identity", part=info.get("part_number_raw") or "—",
+          report_part=report.get("part_number_raw") or "—", part_match=t("match." + d["part_match"]),
+          revision=info.get("revision_raw") or "—", report_revision=report.get("drawing_revision_raw") or "—",
+          revision_match=t("match." + d["revision_match"])),
+    ]
+    if sv["reason_codes"]:
+        lines.append(t("drawing.reasons", reasons="; ".join(t("reason." + c) for c in sv["reason_codes"])))
+    if d["differences"]:
+        diffs = ", ".join(f"{x['parameter_id']}: {limits_text(x['report_bound'])} ≠ {limits_text(x['drawing_bound'])}"
+                          for x in d["differences"])
+        lines.append(t("drawing.differences", items=diffs))
+    if d["missing_requirements"]:
+        names = sorted({k.split("|")[0] for k in d["missing_requirements"]})
+        lines.append(t("drawing.missing", items=", ".join(names)))
+    g = d.get("grades")
+    if g:
+        grade_line = t("drawing.grade", status=t("grade." + g["status"]), grade=g["limiting_grade"] or "—",
+                       target=g["target_grade"] or "—",
+                       rule=f"{g['standard'] or '—'} {g['edition'] or ''}".strip())
+        if g["synthetic"]:
+            grade_line += " " + t("drawing.grade_synthetic")
+        if g["missing_parameters"]:
+            grade_line += " " + t("drawing.grade_missing", items=", ".join(g["missing_parameters"]))
+        lines.append(grade_line)
+    if snap["scoped_verdict"]["verdict"] == "OK" and sv["verdict"] != "OK":
+        lines.append(t("drawing.device_ok_note"))
+    lines.append(t("drawing.scope_note"))
+    return "\n".join(lines)
+
+
+def overall_verdict(snap: dict[str, Any]) -> str:
+    """Same rule as AnalysisRun.overall_verdict, on a stored snapshot."""
+    verdicts = [snap["scoped_verdict"]["verdict"]]
+    if snap.get("drawing"):
+        verdicts.append(snap["drawing"]["scoped_verdict"]["verdict"])
+    for v in ("NOK", "REVIEW_REQUIRED", "INSUFFICIENT_DATA"):
+        if v in verdicts:
+            return v
+    return "OK" if all(v == "OK" for v in verdicts) else "INSUFFICIENT_DATA"

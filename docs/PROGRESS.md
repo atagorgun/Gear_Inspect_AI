@@ -1,8 +1,8 @@
 # Development progress
 
-Status: S1 and S2 **COMPLETE** (user-validated on Windows). Windows packaging (EXE + CI) user-validated. S3 (`tasks/03_local_ai_and_vendors.md`) implemented to its offline/synthetic gate; awaiting user tests. Real vendor PDFs (Klingelnberg, Gleason) are NOT supported: no authorized samples yet. No standards or AI weights are bundled; OCR (Tesseract) is optional and external.
+Status: S1, S2 and S3 **COMPLETE** (user-validated on Windows; S3: 12/12 checks on 2026-12-17). Windows packaging (EXE + CI) user-validated. S4 (`tasks/04_drawings_standards_grades.md`) implemented to its synthetic gate; awaiting user tests. Real vendor PDFs (Klingelnberg, Gleason), real drawings and real standard rules are NOT supported: no authorized samples or licensed, validated sources yet. No standards or AI weights are bundled; OCR (Tesseract) is optional and external.
 
-Active task: S3 delivered for review (PR). `tasks/04_*` starts only when the user requests it.
+Active task: S4 delivered for review (PR). `tasks/05_*` starts only when the user requests it.
 
 After every task, append:
 - Date and stage; implemented files and features.
@@ -290,3 +290,59 @@ Measured with real Tesseract 5.3.4 on the 3 synthetic scanned examples: all DONE
 - Plot cropping/interpretation: **BLOCKED**.
 
 Next: user tests (Windows launcher, Tesseract status, scanned examples, optional Ollama). Task 04 only on explicit request.
+
+---
+
+## 2026-12-17 — S3 closed
+User report: all 12 Windows checks of S3 passed; Tesseract 5 with eng/deu/tur installed. The user has no administrator rights, so the system PATH could not be changed; OCR worked after setting a process PATH locally in `GearInspect.vbs`. S3 marked **COMPLETE**. Follow-up implemented below: Tesseract location chooser in Settings (no admin rights or PATH change needed).
+
+## 2026-12-17 — S4 drawings, rule registry, achieved grade, reference library (`tasks/04_drawings_standards_grades.md`)
+Branch `claude/hopeful-bohr-6xaig7` from main 33bfbcb. Version 0.3.0, engine 0.3.0-s4. No new dependency (FTS5 from Python's bundled SQLite).
+
+### Implemented
+- **Tesseract location (S3 follow-up)**: `ocr/user_settings.py` stores the chosen `tesseract.exe` in `<data>/settings/ocr.json` (atomic write); `OcrProvider` tries it first, then the unchanged automatic discovery; `OcrStatus.configured_unusable` gives the reason when the choice is unusable. Settings page: "tesseract.exe konumunu seç…" / "Otomatik tespite dön". Test: no machine-specific Tesseract path in the sources.
+- **Domain** (`domain/models.py`, `domain/drawing_eval.py`, `domain/enums.py`, `domain/evaluation.py`): `Requirement`, `DrawingInfo`, `RuleRef`, `LimitDifference`, `GradeResult`, `GradeSummary`, `DrawingEvaluation`, `RequirementReview`; `AnalysisRun.drawing` and `overall_verdict`; `ReportInfo.drawing_revision_raw`; binding, part/revision match, authority conflict, method/value-kind mismatch, missing requirements, drawing aggregation (see DECISION_ENGINE.md S4 notes). New optional fields are omitted from snapshots when empty, so stored S1–S3 runs load unchanged.
+- **Rules** (`rules/`): registry with exact standard + edition resolution, empty validated list, isolated synthetic rule set `GI-SYNTH-RULES-1` (S1–S5, invented), achieved grade per characteristic and scoped limiting grade, geometry check (splines unsupported).
+- **Drawing reader** (`synthetic/drawing_format.py`, `synthetic/drawing_generator.py`, `parsers/drawing_synthetic.py`): SYNTHETIC `GI-SYNTH-DRW-1` (TR/EN/DE), title block + requirement table with page/bbox/raw-text evidence for every requirement and title field; unit/cell/OCR problems → CANDIDATE. 10 scenarios.
+- **Pipeline/services** (`app/pipeline.py`, `app/drawings.py`, `app/services.py`, `app/corrections.py`): optional drawing with a new analysis (stage `READING_DRAWING`; unreadable drawing → FAILED, nothing saved), `attach_drawing` (new run), `confirm_requirement` (CANDIDATE only, append-only review, new run), corrections re-evaluate the drawing.
+- **Persistence**: migration `0004_drawings_library` (see DATABASE.md); separate drawing result rows; run list shows the drawing verdict.
+- **Library** (`app/library.py`): authorized import with metadata, page texts (OCR marked), FTS5 search with quoted terms and page citations, LIKE fallback; duplicates refused; imported documents are never rules.
+- **UI (minimal, no visual work)**: New analysis drawing picker and result line; History drawing column, "Teknik resim gereksinimleri" tab with summary (verdicts, identity match, differences, missing, grade), requirement evidence on the drawing page, "Gereksinimi onayla", "Resim ekle…"; Library page. All texts TR/EN.
+- **Excel**: drawing data in sheets 01/03/04/07/08 only for runs with a drawing; report-only workbooks unchanged (compared cell by cell with 0.2.0: only the engine version differs).
+- **Explanation**: deterministic text names the drawing and overall verdict; the AI input gets the drawing verdicts (validation accepts them).
+- **Examples**: `examples/drawings/` 7 SYNTHETIC drawing + report pairs with documented expected verdicts; the 12 report and 3 scanned examples are byte-identical.
+- **Self-test**: 11 checks (+ drawings, library). Packaging layout check requires migration 0004 and the drawing examples.
+
+### Environment
+Linux container. Python 3.12.3 (`.venv`), 3.13.18 (`.venv313`, with PyInstaller), SQLite 3.53.1 with FTS5 in both. Tesseract 5.3.4 (apt). Both venvs re-installed editable for version 0.3.0.
+
+### Commands and results
+```
+.venv313/bin/python -m pytest -q -W error::DeprecationWarning   -> 563 passed (Python 3.13.18)
+.venv/bin/python -m pytest -q -W error::DeprecationWarning      -> 562 passed, 1 skipped (Python 3.12.3; skip = PyInstaller not installed)
+.venv/bin/python -m gearinspect --self-test --report st.json    -> ok=true, 11/11 (drawings 7/7 expected verdicts; library FTS5)
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m gearinspect --smoke-test -> smoke test OK
+.venv313/bin/python packaging/build.py                          -> BUILD OK (Linux trial; frozen self-test 11/11, smoke test OK)
+```
+New tests: `test_drawing_engine.py` (44), `test_drawings_pipeline.py` (48), `test_library.py` (17), `test_ui_s4.py` (7); `test_ocr.py` +4 and `test_ui_s3.py` +1 (Tesseract chooser). Changed expectations (behaviour intentionally changed by S4): the drawing button is now enabled (`test_ui_s2`, `test_ui_smoke`), navigation has a Library page (`test_ui_smoke`), head revision 0004 (`test_persistence`), self-test check list (`test_packaging_support`), the stage-cancel test excludes `READING_DRAWING` (covered with a drawing in `test_drawings_pipeline`), dynamic key families extended (`test_localization`). No test was weakened.
+
+Test plan coverage (synthetic): T07, T08, T09 (mismatch, unknown, exact text), T10, T13, T16, T19, T20, T21, T22, T34, T35, T36; grade boundaries via the rule's reference examples (equality passes, just above → next grade, beyond loosest → no grade); missing/ambiguous authority (missing edition, synthetic rule for real data, spline geometry, conflicting requirements); revision/part/method mismatch; exact drawing evidence (document, page, bbox inside the table, raw row text); confirmation scope (same drawing + row only); migration 0003 → 0004 keeps runs; library append-only, FTS and fallback; snapshot round trip of every scenario × TR/EN/DE.
+
+Performance: drawing + report analysis ≈ 40 ms per pair on the synthetic examples (self-test: 7 pairs in 0.27 s); report-only analysis unchanged.
+
+### Limitations and risks
+- Real drawings: no authorized sample, no real title-block/table layout → only the synthetic format is read (BLOCKED). Drawing OCR is wired (CANDIDATE only) but untested on real scans. DWG not supported (out of scope).
+- Real standard rules (ISO 1328, DIN 3962, DIN 5480, ISO 4156 …): **BLOCKED** — no licensed, edition-specific, engineer-validated source and no independent reference examples. A real standard on a drawing is shown as UNSUPPORTED.
+- Synthetic rule numbers are invented; they must never be read as standard values (UI/Excel label them).
+- Library metadata (edition, authority, access status) is self-declared; no clause-level parsing; no embeddings (BLOCKED: no approved local model).
+- Requirement binding by parameter ID and flank only; tooth ranges, evaluation ranges, filters and measurement references on drawings are not modelled (no real drawing convention to follow).
+- Real vendor reports still unsupported (from S3).
+
+### Exit gate
+- Drawing requirements with evidence, separate scope, mismatches shown, unverified requirements never support OK: **PASS** (synthetic).
+- Rule registry with edition/clause/applicability/units/tests and isolated synthetic rules: **PASS** (structure); real standard support **BLOCKED until sources are validated** (gate requirement).
+- Achieved grade and scoped coverage: **PASS** on synthetic rules only.
+- Legal document import with FTS5, metadata, evidence: **PASS**; optional embeddings: **BLOCKED** (not approved).
+- Windows user tests: pending.
+
+Next: user tests on Windows (see PR). Task 05 only on explicit request.

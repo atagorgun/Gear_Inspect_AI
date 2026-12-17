@@ -7,6 +7,8 @@ verdict logic. Actions not implemented in S1 are visibly disabled.
 from __future__ import annotations
 
 import json
+import sys
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
@@ -14,6 +16,7 @@ from PySide6.QtGui import QCloseEvent, QShowEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QFileDialog,
     QGroupBox,
     QLineEdit,
     QFormLayout,
@@ -38,10 +41,11 @@ from gearinspect.persistence.repository import RunSummary
 
 from .common import heading
 from .history import HistoryPage
+from .library import LibraryPage
 from .new_analysis import NewAnalysisPage
 from .tasks import BackgroundTask
 
-PAGE_KEYS = ("nav.home", "nav.new_analysis", "nav.history", "nav.settings")
+PAGE_KEYS = ("nav.home", "nav.new_analysis", "nav.history", "nav.library", "nav.settings")
 
 
 class HomePage(QWidget):
@@ -147,8 +151,21 @@ class SettingsPage(QWidget):
         self.ocr_status = QLabel()
         self.ocr_status.setWordWrap(True)
         self.ocr_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.ocr_program = QLabel()
+        self.ocr_program.setWordWrap(True)
+        self.ocr_program.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.ocr_choose = QPushButton()
+        self.ocr_choose.clicked.connect(self._choose_ocr_program)
+        self.ocr_auto = QPushButton()
+        self.ocr_auto.clicked.connect(lambda: self.set_ocr_program(None))
+        ocr_buttons = QHBoxLayout()
+        ocr_buttons.addWidget(self.ocr_choose)
+        ocr_buttons.addWidget(self.ocr_auto)
+        ocr_buttons.addStretch(1)
         ocr_layout = QVBoxLayout(self.ocr_group)
         ocr_layout.addWidget(self.ocr_status)
+        ocr_layout.addWidget(self.ocr_program)
+        ocr_layout.addLayout(ocr_buttons)
         # Local AI (off by default; loopback endpoints only; nothing is downloaded).
         self.ai_group = QGroupBox()
         self.ai_enabled = QCheckBox()
@@ -202,16 +219,49 @@ class SettingsPage(QWidget):
         self._set_ocr("settings.ocr.checking")
         return self._run(self._service.ocr_status, self._ocr_done)
 
+    def _choose_ocr_program(self) -> None:
+        name = "tesseract.exe" if sys.platform == "win32" else "tesseract"
+        start = str(self._service.ocr_program() or "") if self._service else ""
+        path, _ = QFileDialog.getOpenFileName(self, self._tr.t("settings.ocr.choose_title"), start,
+                                              f"Tesseract ({name});;* (*)")
+        if path:
+            self.set_ocr_program(Path(path))
+
+    def set_ocr_program(self, program: Path | None) -> BackgroundTask | None:
+        """Remember the chosen program (None: automatic discovery) and check it in the background."""
+        if self._service is None:
+            return None
+        try:
+            self._service.set_ocr_program(program)
+        except (OSError, RuntimeError) as exc:
+            self._set_ocr("settings.ocr.choose_failed", reason=type(exc).__name__)
+            return None
+        self._render_ocr_program()
+        return self.check_ocr()
+
+    def _render_ocr_program(self) -> None:
+        program = self._service.ocr_program() if self._service else None
+        t = self._tr.t
+        self.ocr_program.setText(t("settings.ocr.program_user", path=str(program)) if program
+                                 else t("settings.ocr.program_auto"))
+        self.ocr_auto.setEnabled(program is not None)
+
     def _ocr_done(self, status: Any, error: Any) -> None:
         if error is not None or status is None:
             self._set_ocr("settings.ocr.unavailable", reason=type(error).__name__ if error else "OCR_NOT_CONFIGURED")
         elif status.available:
             self._set_ocr("settings.ocr.available", version=status.version or "?",
                           languages=", ".join(status.languages), program=str(status.program))
+            if status.configured_unusable:
+                self._set_ocr("settings.ocr.available_fallback", version=status.version or "?",
+                              languages=", ".join(status.languages), program=str(status.program),
+                              reason=status.configured_unusable)
         else:
             reason = status.reason or "?"
             if status.missing_languages:
                 reason += " (" + ", ".join(status.missing_languages) + ")"
+            if status.configured_unusable:
+                reason += "; " + status.configured_unusable
             self._set_ocr("settings.ocr.unavailable", reason=reason)
 
     def _set_ocr(self, key: str, **kw: str) -> None:
@@ -294,6 +344,9 @@ class SettingsPage(QWidget):
         self.versions.setText(t("settings.versions", app=runtime.version_text(), engine=ENGINE_VERSION,
                                 schema=self._schema))
         self.ocr_group.setTitle(t("settings.ocr.title"))
+        self.ocr_choose.setText(t("settings.ocr.choose"))
+        self.ocr_auto.setText(t("settings.ocr.auto"))
+        self._render_ocr_program()
         self.ocr_status.setText(t(self._ocr_text[0], **self._ocr_text[1]))
         self.ai_group.setTitle(t("settings.ai.title"))
         self.ai_enabled.setText(t("settings.ai.enabled"))
@@ -320,6 +373,7 @@ class MainWindow(QMainWindow):
         self.new_analysis = NewAnalysisPage(tr, service)
         self.history = HistoryPage(tr, service)
         self.settings = SettingsPage(tr, data_dir, schema_version, service)
+        self.library = LibraryPage(tr, service)
         self.stack = QStackedWidget()
         for page in self.pages:
             self.stack.addWidget(page)
@@ -348,7 +402,7 @@ class MainWindow(QMainWindow):
 
     @property
     def pages(self) -> tuple[QWidget, ...]:
-        return (self.home, self.new_analysis, self.history, self.settings)
+        return (self.home, self.new_analysis, self.history, self.library, self.settings)
 
     def set_language(self, language: str) -> None:
         if language != self._tr.language:

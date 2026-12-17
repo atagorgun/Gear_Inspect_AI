@@ -85,5 +85,8 @@ Windows package layout (one-folder): PySide6/shiboken6 and Qt stay as separate, 
 ## Not used (deliberately deferred)
 Pydantic (frozen dataclasses suffice), OCR Python bindings (pytesseract etc.), PyMuPDF (AGPL, not acceptable), NumPy/SciPy/pandas, PyQtGraph, any AI runtime/SDK (no Ollama Python client): each is added only by the task that needs it, with license review.
 
+## S4 (2026-12-17)
+No new dependency. Full-text search uses the FTS5 module of the SQLite library that ships with Python's `sqlite3` (tested: SQLite 3.53.1 on Python 3.12.3 and 3.13.18); when a build lacks FTS5 the library search falls back to a substring match. Embeddings/vector search are not implemented (would need an approved local model).
+
 ## Project license
 Not decided. No license file has been added for GearInspect AI itself; this is a user decision (see docs/DECISIONS.md).

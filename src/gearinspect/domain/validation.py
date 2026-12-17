@@ -49,6 +49,11 @@ def _insufficient(reason: ReasonCode) -> Issue:
 
 def computation_issues(obs: Observation) -> list[Issue]:
     """Issues that prevent a deterministic comparison of ``obs`` with its report bound."""
+    return computation_issues_for(obs, obs.report_bound)
+
+
+def computation_issues_for(obs: Observation, bound: Bound | None) -> list[Issue]:
+    """Issues that prevent a deterministic comparison of ``obs`` with ``bound``."""
     if obs.value_kind in (ValueKind.GRADE, ValueKind.BOOLEAN):
         # Grade/boolean evaluation needs verified rules (S4); explicit unsupported.
         return [Issue(ReasonCode.UNSUPPORTED_RULE, Verdict.UNSUPPORTED)]
@@ -82,7 +87,7 @@ def computation_issues(obs: Observation) -> list[Issue]:
         if obs.value is not None and not obs.uncertainty.same_dimension(obs.value):
             issues.append(_review(ReasonCode.UNIT_CONFLICT))
 
-    issues.extend(bound_issues(obs.report_bound, obs))
+    issues.extend(bound_issues(bound, obs))
     return issues
 
 

@@ -154,3 +154,43 @@ class ReasonCode(StrEnum):
     UNVERIFIED_VALUE = "UNVERIFIED_VALUE"
     VALUE_CONFLICT = "VALUE_CONFLICT"
     EMPTY_RESULT_SET = "EMPTY_RESULT_SET"
+    # Drawing requirement codes added in S4 (documented in docs/DECISION_ENGINE.md)
+    REVISION_UNKNOWN = "REVISION_UNKNOWN"
+    PART_MISMATCH = "PART_MISMATCH"
+    PART_UNKNOWN = "PART_UNKNOWN"
+    UNVERIFIED_REQUIREMENT = "UNVERIFIED_REQUIREMENT"
+    MISSING_MEASUREMENT = "MISSING_MEASUREMENT"
+    VALUE_KIND_MISMATCH = "VALUE_KIND_MISMATCH"
+    LIMIT_DIFFERENCE = "LIMIT_DIFFERENCE"
+    GEOMETRY_UNSUPPORTED = "GEOMETRY_UNSUPPORTED"
+
+
+class GearType(StrEnum):
+    """Stated explicitly by the drawing; never guessed (e.g. from the sign of a tooth count)."""
+
+    SPUR_EXTERNAL = "SPUR_EXTERNAL"
+    HELICAL_EXTERNAL = "HELICAL_EXTERNAL"
+    SPUR_INTERNAL = "SPUR_INTERNAL"
+    HELICAL_INTERNAL = "HELICAL_INTERNAL"
+    INVOLUTE_SPLINE = "INVOLUTE_SPLINE"
+    UNKNOWN = "UNKNOWN"
+
+
+class MatchState(StrEnum):
+    """Result of comparing an identifier (part number, drawing revision) between report and drawing."""
+
+    MATCH = "MATCH"
+    MISMATCH = "MISMATCH"
+    UNKNOWN = "UNKNOWN"  # missing on at least one side: never assumed (no automatic latest revision)
+
+
+class RequirementOrigin(StrEnum):
+    DRAWING_TABLE = "DRAWING_TABLE"  # explicit limits printed on the drawing
+    DRAWING_RULE = "DRAWING_RULE"  # limits to be taken from a referenced rule (standard/edition/grade)
+
+
+class GradeStatus(StrEnum):
+    GRADE = "GRADE"
+    NO_SUPPORTED_GRADE = "NO_SUPPORTED_GRADE"
+    UNSUPPORTED = "UNSUPPORTED"
+    INSUFFICIENT = "INSUFFICIENT"

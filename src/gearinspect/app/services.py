@@ -12,7 +12,7 @@ from sqlalchemy import Engine
 
 from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import DeviceVerdict
-from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun
+from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, RequirementReview
 from gearinspect.ai import explanation, vision
 from gearinspect.ai.explanation import Explanation
 from gearinspect.ai.ollama import OllamaProvider, parse_endpoint
@@ -20,15 +20,17 @@ from gearinspect.ai.provider import AIError, AIStatus
 from gearinspect.ai.settings import AISettings
 from gearinspect.localization import Translator
 from gearinspect.parsers.reconcile import Reading, ReconcileStatus, reconcile
+from gearinspect.ocr import user_settings
 from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
 from gearinspect.persistence.repository import Repository, RunSummary
 
-from . import corrections, synthetic_demo
+from . import corrections, library, synthetic_demo
 from .config import DataPaths
 from .importer import DocumentStore
-from .pipeline import CancelToken, JobOutcome, Stage, analyze_pdf
+from .drawings import confirm_requirement
+from .pipeline import CancelToken, JobOutcome, Stage, analyze_pdf, attach_drawing
 
 
 @dataclass
@@ -52,10 +54,25 @@ class AnalysisService:
         self._paths = paths
         self._store = DocumentStore(paths.root) if paths else None
         self._ocr = ocr  # None: OCR disabled (scanned pages -> OCR_UNAVAILABLE)
+        if isinstance(ocr, OcrProvider) and paths is not None and ocr.configured_program is None:
+            ocr.set_configured_program(user_settings.load_program(paths.root))
 
     @property
     def ocr(self) -> OcrProvider | None:
         return self._ocr
+
+    def ocr_program(self) -> Path | None:
+        """The tesseract program chosen in Settings (None: automatic discovery)."""
+        return getattr(self._ocr, "configured_program", None)
+
+    def set_ocr_program(self, program: Path | None) -> None:
+        """Remember a user-chosen tesseract(.exe) (None: back to automatic discovery)."""
+        if self._paths is None or not isinstance(self._ocr, OcrProvider):
+            raise RuntimeError("OCR or data folder not configured")
+        if program is not None and not Path(program).is_file():
+            raise FileNotFoundError(str(program))
+        user_settings.save_program(self._paths.root, Path(program) if program else None)
+        self._ocr.set_configured_program(Path(program) if program else None)
 
     def ocr_status(self) -> OcrStatus | None:
         """Lazy: starts the OCR program only to read its version/languages, once."""
@@ -70,11 +87,42 @@ class AnalysisService:
         return self._paths.root / "exports" if self._paths else None
 
     def analyze_pdf(self, path: Path, *, cancel: CancelToken | None = None,
-                    progress: Callable[[Stage], None] = lambda _s: None) -> JobOutcome:
+                    progress: Callable[[Stage], None] = lambda _s: None,
+                    drawing: Path | None = None) -> JobOutcome:
         if self._store is None:
             raise RuntimeError("document store not configured")
         return analyze_pdf(path, repository=self._repo, store=self._store, cancel=cancel, progress=progress,
-                           ocr=self._ocr)
+                           ocr=self._ocr, drawing=drawing)
+
+    def attach_drawing(self, run_id: str | UUID, drawing: Path, *, cancel: CancelToken | None = None,
+                       progress: Callable[[Stage], None] = lambda _s: None) -> JobOutcome:
+        """Evaluate a drawing against an existing run; creates a new run, the old one is unchanged."""
+        if self._store is None:
+            raise RuntimeError("document store not configured")
+        return attach_drawing(run_id, drawing, repository=self._repo, store=self._store, cancel=cancel,
+                              progress=progress, ocr=self._ocr)
+
+    def confirm_requirement(self, run_id: str | UUID, requirement_id: UUID, *, author: str,
+                            reason: str) -> tuple[AnalysisRun, RequirementReview]:
+        return confirm_requirement(self._repo, run_id, requirement_id, author=author, reason=reason)
+
+    def requirement_reviews(self, run_ids: list[str]) -> list[RequirementReview]:
+        return self._repo.requirement_reviews_for_runs(run_ids)
+
+    # -- reference library (S4; references only, never rules) -------------------------------
+    def import_library_document(self, path: Path, meta: library.LibraryImport) -> str:
+        if self._store is None:
+            raise RuntimeError("document store not configured")
+        return library.import_document(path, meta, repository=self._repo, store=self._store, ocr=self._ocr)
+
+    def library_documents(self) -> list[dict[str, Any]]:
+        return self._repo.library_documents()
+
+    def search_library(self, query: str, limit: int = 50) -> list[library.LibraryHit]:
+        return library.search(query, repository=self._repo, limit=limit)
+
+    def library_uses_fts(self) -> bool:
+        return self._repo.has_fts()
 
     def get_run(self, run_id: str) -> AnalysisRun | None:
         return self._repo.get_run(run_id)
@@ -165,9 +213,16 @@ class AnalysisService:
         doc = self._repo.get_document(run.document_id) if run.document_id else None
         ref = DocumentRef(doc["sha256"] if doc else None, doc["original_name"] if doc else None,
                           doc["source_kind"] if doc else None)
-        history = self._repo.corrections_for_runs(self._repo.run_lineage(run.id))
+        lineage = self._repo.run_lineage(run.id)
+        history = self._repo.corrections_for_runs(lineage)
+        drawing_ref = None
+        if run.drawing is not None:
+            ddoc = self._repo.get_document(run.drawing.drawing.document_id)
+            drawing_ref = DocumentRef(ddoc["sha256"] if ddoc else None, ddoc["original_name"] if ddoc else None,
+                                      ddoc["source_kind"] if ddoc else None)
+        reviews = self._repo.requirement_reviews_for_runs(lineage) if run.drawing is not None else None
         return export_run(run, path, Translator(language), document=ref, corrections=history,
-                          overwrite=overwrite)
+                          overwrite=overwrite, drawing_document=drawing_ref, requirement_reviews=reviews)
 
     def default_export_path(self, run_id: str, language: str) -> Path:
         from gearinspect.reporting.excel import default_export_name, unique_path

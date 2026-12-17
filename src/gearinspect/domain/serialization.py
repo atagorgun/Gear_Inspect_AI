@@ -20,6 +20,9 @@ from uuid import UUID
 from .quantities import Quantity, decimal_to_str
 
 
+OMIT_NONE = {"omit_none": True}  # dataclass field metadata, see to_jsonable
+
+
 def to_jsonable(obj: Any) -> Any:
     if obj is None or isinstance(obj, (bool, int, str)):
         return obj
@@ -38,7 +41,10 @@ def to_jsonable(obj: Any) -> Any:
     if isinstance(obj, (list, tuple)):
         return [to_jsonable(x) for x in obj]
     if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
-        return {f.name: to_jsonable(getattr(obj, f.name)) for f in dataclasses.fields(obj)}
+        # Fields added in later versions are marked OMIT_NONE: left out while unset, so
+        # snapshots of older runs stay byte-identical after a decode/encode round trip.
+        return {f.name: to_jsonable(getattr(obj, f.name)) for f in dataclasses.fields(obj)
+                if not (f.metadata.get("omit_none") and getattr(obj, f.name) is None)}
     raise TypeError(f"cannot serialize {type(obj).__name__}")
 
 

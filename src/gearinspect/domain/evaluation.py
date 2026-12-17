@@ -7,6 +7,7 @@ with the observation (report limits). Bounds are inclusive.
 from __future__ import annotations
 
 from decimal import Decimal
+from uuid import UUID
 
 from .enums import (
     BoundSide,
@@ -18,7 +19,7 @@ from .enums import (
 )
 from .models import Bound, DecisionPolicy, EvaluationResult, Observation
 from .quantities import EXACT, Quantity
-from .validation import computation_issues, trust_issues, worst_verdict
+from .validation import Issue, computation_issues_for, trust_issues, worst_verdict
 
 _DEVICE_TO_VERDICT = {DeviceVerdict.OK: Verdict.OK, DeviceVerdict.NOK: Verdict.NOK}
 
@@ -77,9 +78,36 @@ def _ordered(reasons: list[ReasonCode]) -> tuple[ReasonCode, ...]:
 
 def evaluate_report_limits(obs: Observation, policy: DecisionPolicy) -> EvaluationResult:
     """Evaluate one observation against its own report limits under ``policy``."""
+    return evaluate_against(obs, obs.report_bound, policy, scope=RequirementScope.REPORT_LIMITS)
+
+
+def evaluate_against(
+    obs: Observation,
+    bound: Bound | None,
+    policy: DecisionPolicy,
+    *,
+    scope: RequirementScope,
+    requirement_issues: list[Issue] | None = None,
+    requirement_blocking: list[Issue] | None = None,
+    compare_device: bool = True,
+    requirement_id: UUID | None = None,
+    info_reasons: tuple[ReasonCode, ...] = (),
+) -> EvaluationResult:
+    """Evaluate one observation against ``bound`` (report limit or drawing requirement).
+
+    ``requirement_blocking`` are issues of the requirement that make a comparison
+    impossible (e.g. unsupported rule); ``requirement_issues`` forbid relying on a
+    computed comparison (unverified requirement, revision unknown ...). The device
+    result is compared only for the report-limit scope it belongs to.
+    """
     reasons: list[ReasonCode] = []
-    blocking = computation_issues(obs)
-    trust = trust_issues(obs)
+    blocking = computation_issues_for(obs, bound)
+    if requirement_blocking:
+        # The requirement itself cannot be computed (e.g. unsupported rule): its absent bound is
+        # explained by that issue, not by a missing printed limit.
+        blocking = [i for i in blocking if i.reason is not ReasonCode.MISSING_REQUIREMENT]
+        blocking += list(requirement_blocking)
+    trust = trust_issues(obs) + list(requirement_issues or [])
 
     nominal: Verdict | None = None
     policy_verdict: Verdict | None = None
@@ -90,8 +118,8 @@ def evaluate_report_limits(obs: Observation, policy: DecisionPolicy) -> Evaluati
         computed = worst_verdict(blocking)
         reasons.extend(i.reason for i in blocking)
     else:
-        assert obs.value is not None and obs.report_bound is not None
-        nominal, margin, side = nominal_compare(obs.value, obs.report_bound)
+        assert obs.value is not None and bound is not None
+        nominal, margin, side = nominal_compare(obs.value, bound)
         reasons.append(ReasonCode.WITHIN_LIMIT if nominal is Verdict.OK else ReasonCode.LIMIT_EXCEEDED)
         if policy.kind is PolicyKind.NOMINAL_ONLY:
             computed = nominal
@@ -101,13 +129,13 @@ def evaluate_report_limits(obs: Observation, policy: DecisionPolicy) -> Evaluati
             reasons.append(ReasonCode.UNKNOWN_UNCERTAINTY)
             computed = policy_verdict
         else:
-            policy_verdict = guard_band_compare(obs.value, obs.uncertainty, obs.report_bound)
+            policy_verdict = guard_band_compare(obs.value, obs.uncertainty, bound)
             if policy_verdict is Verdict.REVIEW_REQUIRED:
                 reasons.append(ReasonCode.UNCERTAINTY_OVERLAP)
             computed = policy_verdict
 
     final = computed
-    device = _DEVICE_TO_VERDICT.get(obs.device_result)
+    device = _DEVICE_TO_VERDICT.get(obs.device_result) if compare_device else None
     if device is not None and computed in (Verdict.OK, Verdict.NOK) and device is not computed:
         # Unexplained disagreement with the device: investigate, never pick a side.
         reasons.append(ReasonCode.DEVICE_DISAGREEMENT)
@@ -117,13 +145,14 @@ def evaluate_report_limits(obs: Observation, policy: DecisionPolicy) -> Evaluati
         final = Verdict.REVIEW_REQUIRED
     elif trust:
         reasons.extend(i.reason for i in trust)
+    reasons.extend(info_reasons)
 
     return EvaluationResult(
         observation_id=obs.id,
         parameter_id=obs.parameter_id,
-        requirement_scope=RequirementScope.REPORT_LIMITS,
+        requirement_scope=scope,
         normalized_value=obs.value,
-        evaluated_bound=obs.report_bound,
+        evaluated_bound=bound,
         nominal_verdict=nominal,
         policy_verdict=policy_verdict,
         verdict=final,
@@ -134,4 +163,5 @@ def evaluate_report_limits(obs: Observation, policy: DecisionPolicy) -> Evaluati
         reason_codes=_ordered(reasons),
         policy_id=policy.id,
         policy_version=policy.version,
+        requirement_id=requirement_id,
     )

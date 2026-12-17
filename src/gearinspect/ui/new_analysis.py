@@ -1,4 +1,4 @@
-"""New analysis: pick or drop one measurement PDF, run it in the background."""
+"""New analysis: pick or drop one measurement PDF (optionally a drawing PDF), run it in the background."""
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ class NewAnalysisPage(QWidget):
         self._tr = tr
         self._service = service
         self._file: Path | None = None
+        self._drawing: Path | None = None
         self._job: AnalysisJob | None = None
         self._stage: str | None = None
         self._outcome: JobOutcome | None = None
@@ -48,7 +49,15 @@ class NewAnalysisPage(QWidget):
         self.select_pdf.clicked.connect(self._choose_file)
         self.file_label = QLabel()
         self.add_drawing = QPushButton()
-        self.add_drawing.setEnabled(False)  # drawing PDFs are task S4
+        self.add_drawing.clicked.connect(self._choose_drawing)
+        self.clear_drawing = QPushButton()
+        self.clear_drawing.clicked.connect(lambda: self.set_drawing(None))
+        self.drawing_label = QLabel()
+        self.drawing_label.setWordWrap(True)
+        drawing_row = QHBoxLayout()
+        drawing_row.addWidget(self.add_drawing)
+        drawing_row.addWidget(self.clear_drawing)
+        drawing_row.addStretch(1)
         self.start = QPushButton()
         self.start.clicked.connect(self._start_clicked)
         self.cancel = QPushButton()
@@ -62,8 +71,10 @@ class NewAnalysisPage(QWidget):
         buttons.addWidget(self.start)
         buttons.addWidget(self.cancel)
         layout = QVBoxLayout(self)
-        for w in (self.heading, self.notice, self.drop_area, self.select_pdf, self.file_label, self.add_drawing):
+        for w in (self.heading, self.notice, self.drop_area, self.select_pdf, self.file_label):
             layout.addWidget(w)
+        layout.addLayout(drawing_row)
+        layout.addWidget(self.drawing_label)
         layout.addLayout(buttons)
         for w in (self.stage_label, self.result_label, self.open_history):
             layout.addWidget(w)
@@ -79,6 +90,19 @@ class NewAnalysisPage(QWidget):
 
     def set_file(self, path: Path) -> None:
         self._file = path
+        self._outcome = None
+        self._message_key = None
+        self.retranslate()
+
+    def _choose_drawing(self) -> None:
+        start = (self._drawing or self._file).parent if (self._drawing or self._file) else runtime.examples_dir()
+        name, _ = QFileDialog.getOpenFileName(self, self._tr.t("new.add_drawing"), str(start or ""), "PDF (*.pdf)")
+        if name:
+            self.set_drawing(Path(name))
+
+    def set_drawing(self, path: Path | None) -> None:
+        """Optional drawing PDF evaluated with the report (kept as a separate requirement scope)."""
+        self._drawing = path
         self._outcome = None
         self._message_key = None
         self.retranslate()
@@ -111,7 +135,7 @@ class NewAnalysisPage(QWidget):
         self._file = path
         self._outcome = None
         self._stage = None
-        self._job = AnalysisJob(self._service, path)
+        self._job = AnalysisJob(self._service, path, drawing=self._drawing)
         self._job.progressed.connect(self._on_progress)
         self._job.finished.connect(self._on_finished)
         self._job.start()
@@ -142,6 +166,8 @@ class NewAnalysisPage(QWidget):
     # -- rendering ---------------------------------------------------------------
     def _update_state(self) -> None:
         self.select_pdf.setEnabled(not self.running)
+        self.add_drawing.setEnabled(not self.running)
+        self.clear_drawing.setEnabled(self._drawing is not None and not self.running)
         self.start.setEnabled(self._file is not None and not self.running)
         self.cancel.setEnabled(self.running)
         self.open_history.setVisible(self._outcome is not None and self._outcome.status is JobStatus.DONE)
@@ -154,7 +180,10 @@ class NewAnalysisPage(QWidget):
         self.select_pdf.setText(t("new.select_pdf"))
         self.file_label.setText(t("new.selected", name=self._file.name) if self._file else t("new.no_file"))
         self.add_drawing.setText(t("new.add_drawing"))
-        self.add_drawing.setToolTip(t("new.tooltip_s4"))
+        self.add_drawing.setToolTip(t("new.drawing_tooltip"))
+        self.clear_drawing.setText(t("new.clear_drawing"))
+        self.drawing_label.setText(t("new.drawing_selected", name=self._drawing.name) if self._drawing
+                                   else t("new.no_drawing"))
         self.start.setText(t("new.start"))
         self.cancel.setText(t("new.cancel"))
         self.open_history.setText(t("new.open_history"))
@@ -172,6 +201,10 @@ class NewAnalysisPage(QWidget):
         if o.status is JobStatus.DONE and o.run is not None:
             text = t("new.done", verdict=t("verdict." + o.run.scoped_verdict.verdict.value),
                      rows=len(o.run.results))
+            if o.run.drawing is not None:
+                text += "\n" + t("new.done_drawing",
+                                  drawing=t("verdict." + o.run.drawing.scoped_verdict.verdict.value),
+                                  overall=t("verdict." + o.run.overall_verdict.value))
             if o.run.is_synthetic:
                 text = f"[{t('history.synthetic')}] " + text
             if o.reused_document:

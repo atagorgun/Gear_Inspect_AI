@@ -4,7 +4,8 @@ Exercises the real functions of the installed program, using a temporary
 data folder (the user's data folder is never touched unless --data-dir is
 given): bundled resources, database migration, every SYNTHETIC example PDF
 (expected verdict from its file name), page rendering, a value correction,
-Excel export in TR and EN, and the Qt window with a background analysis job.
+Excel export in TR and EN, the SYNTHETIC drawing examples, the reference library
+and the Qt window with a background analysis job.
 All of it runs with the network guard on; any blocked attempt fails the test.
 Writes a JSON report and returns 0 only if every check passed.
 """
@@ -212,6 +213,51 @@ def _checks(report: Report, data_dir: Path) -> None:
             raise AssertionError(f"unexpected explanation source {text.source}")
         return f"deterministic explanation, {len(text.issues)} issues (local AI is off by default)"
 
+    def drawings() -> str:
+        """Every SYNTHETIC drawing example with its report: report, drawing and overall verdicts."""
+        from gearinspect.synthetic.drawing_generator import (
+            DRAWING_EXAMPLES,
+            EXPECTED_VERDICTS,
+            drawing_example_files,
+            drawing_example_stem,
+        )
+
+        folder = _examples(data_dir.parent)[0].parent / "drawings"
+        if not folder.is_dir():
+            if runtime.is_frozen():
+                raise FileNotFoundError("examples/drawings missing next to GearInspect.exe")
+            folder = data_dir.parent / "drawing_examples"
+            folder.mkdir(parents=True, exist_ok=True)
+            for name, data in drawing_example_files().items():
+                (folder / name).write_bytes(data)
+        lines = []
+        for name, lang in DRAWING_EXAMPLES:
+            stem = drawing_example_stem(name, lang)
+            out = state["service"].analyze_pdf(folder / f"{stem}_REPORT.pdf", drawing=folder / f"{stem}_DRAWING.pdf")
+            if out.run is None or out.run.drawing is None:
+                raise AssertionError(f"{stem}: {out.status} {out.code}")
+            got = (out.run.scoped_verdict.verdict.value, out.run.drawing.scoped_verdict.verdict.value)
+            if got != EXPECTED_VERDICTS[name]:
+                raise AssertionError(f"{stem}: expected {EXPECTED_VERDICTS[name]}, got {got}")
+            state.setdefault("drawing_runs", []).append(out.run)
+            lines.append(f"{stem}={got[0]}/{got[1]}->{out.run.overall_verdict.value}")
+        return "; ".join(lines)
+
+    def library() -> str:
+        """Reference library: import with authorization, search with page citation (FTS5 or fallback)."""
+        from .library import AccessStatus, LibraryAuthority, LibraryCategory, LibraryImport
+
+        service = state["service"]
+        pdf = _examples(data_dir.parent)[0]
+        service.import_library_document(pdf, LibraryImport(
+            title="self-test", category=LibraryCategory.OTHER, authority=LibraryAuthority.INFORMATIVE,
+            access_status=AccessStatus.INTERNAL, imported_by="self-test", authorized=True))
+        hits = service.search_library("SYNTHETIC")
+        if not hits:
+            raise AssertionError("library search found nothing")
+        mode = "FTS5" if service.library_uses_fts() else "LIKE fallback"
+        return f"{len(hits)} hit(s), page {hits[0].page_index + 1}, {mode}"
+
     def gui() -> str:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6.QtWidgets import QApplication
@@ -240,7 +286,8 @@ def _checks(report: Report, data_dir: Path) -> None:
 
     for name, fn in (("resources", resources), ("database", database), ("examples", examples),
                      ("page_rendering", rendering), ("correction", correction), ("excel_export", excel),
-                     ("ocr", ocr), ("explanation", explanation), ("gui", gui)):
+                     ("ocr", ocr), ("explanation", explanation), ("drawings", drawings), ("library", library),
+                     ("gui", gui)):
         if not _run(report, name, fn) and name in ("database",):
             break
     if "ctx" in state:

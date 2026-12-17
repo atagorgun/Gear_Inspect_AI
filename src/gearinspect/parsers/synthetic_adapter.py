@@ -101,7 +101,7 @@ class SyntheticAdapter(VendorAdapter):
         info = ReportInfo(
             adapter_id=self.adapter_id, adapter_version=self.version, layout=fmt.FORMAT_ID,
             language=language, vendor=None, part_number_raw=meta["part"], synthetic_format=True,
-            coverage_notes=tuple(warnings),
+            coverage_notes=tuple(warnings), drawing_revision_raw=meta["drawing_revision"],
         )
         return Extraction(tuple(observations), coverage, meta["overall"], info, tuple(warnings))
 
@@ -131,7 +131,8 @@ class SyntheticAdapter(VendorAdapter):
         return language, headers
 
     def _metadata(self, page: PageText, lang: dict, warnings: list[str]) -> dict:  # type: ignore[type-arg]
-        meta: dict = {"part": None, "overall": DeviceVerdict.UNKNOWN, "mandatory": None}  # type: ignore[type-arg]
+        meta: dict = {"part": None, "overall": DeviceVerdict.UNKNOWN, "mandatory": None,  # type: ignore[type-arg]
+                      "drawing_revision": None}
         for line in page.lines():
             label, sep, value = line.text.partition(": ")
             if not sep:
@@ -139,6 +140,8 @@ class SyntheticAdapter(VendorAdapter):
             label = normalize_text(label)
             if label == normalize_text(lang["part"]):
                 meta["part"] = value
+            elif label == normalize_text(lang["drawing_revision"]):
+                meta["drawing_revision"] = value.strip() or None
             elif label == normalize_text(lang["overall"]):
                 code = VOCABULARY.lookup(fmt.FORMAT_ID, lang["code"], "result", value)
                 if code is None:

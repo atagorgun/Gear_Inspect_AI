@@ -30,7 +30,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -97,9 +97,10 @@ class OcrStatus:
     version: str | None = None
     languages: tuple[str, ...] = ()
     missing_languages: tuple[str, ...] = ()
-    source: str | None = None  # env, bundled, program_files, path
+    source: str | None = None  # user, env, bundled, program_files, path
     reason: str | None = None
     tessdata: Path | None = None
+    configured_unusable: str | None = None  # the user-selected program could not be used (reason code)
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,8 +110,12 @@ class _Candidate:
     tessdata: Path | None = None
 
 
-def _candidates(install_dir: Path | None) -> list[_Candidate]:
+def _candidates(install_dir: Path | None, configured: Path | None = None) -> list[_Candidate]:
     found: list[_Candidate] = []
+    if configured is not None:
+        # Chosen in Settings: tried first; automatic discovery stays as the fallback.
+        tessdata = configured.parent / "tessdata"
+        found.append(_Candidate(configured, "user", tessdata if tessdata.is_dir() else None))
     env = os.environ.get(ENV_VAR)
     if env:
         found.append(_Candidate(Path(env), "env"))
@@ -244,6 +249,7 @@ class OcrProvider:
 
     install_dir: Path | None = None
     settings: OcrSettings = field(default_factory=OcrSettings)
+    configured_program: Path | None = None  # user-selected tesseract(.exe); None = automatic
     _status: OcrStatus | None = None
     _engine: TesseractEngine | None = None
 
@@ -255,18 +261,36 @@ class OcrProvider:
     def engine(self) -> TesseractEngine | None:
         return self._engine if self.status().available else None
 
+    def set_configured_program(self, program: Path | None) -> None:
+        """Try ``program`` first from now on (None: automatic discovery only)."""
+        self.configured_program = Path(program) if program is not None else None
+        self._status, self._engine = None, None
+
     def _discover(self) -> tuple[OcrStatus, TesseractEngine | None]:
+        problem: list[str] = []
+        status, engine = self._discover_candidates(problem)
+        if self.configured_program is not None and status.source != "user":
+            status = replace(status, configured_unusable=problem[0] if problem else "OCR_ENGINE_NOT_FOUND")
+        return status, engine
+
+    def _discover_candidates(self, problem: list[str]) -> tuple[OcrStatus, TesseractEngine | None]:
         last: OcrStatus = OcrStatus(False, reason="OCR_ENGINE_NOT_FOUND")
-        for cand in _candidates(self.install_dir):
+        for cand in _candidates(self.install_dir, self.configured_program):
             if not cand.program.is_file():
+                if cand.source == "user":
+                    problem.append("OCR_CONFIGURED_PROGRAM_NOT_FOUND")
                 continue
             engine = TesseractEngine(cand.program, tessdata=cand.tessdata, source=cand.source)
             try:
                 version, langs = engine.version(), engine.languages()
             except OcrError as exc:
                 last = OcrStatus(False, program=cand.program, source=cand.source, reason=exc.code)
+                if cand.source == "user":
+                    problem.append(exc.code)
                 continue
             missing = tuple(lang for lang in self.settings.languages if lang not in langs)
+            if missing and cand.source == "user":
+                problem.append("OCR_LANGUAGE_MISSING")
             status = OcrStatus(not missing, cand.program, version, langs, missing, cand.source,
                                None if not missing else "OCR_LANGUAGE_MISSING", engine.tessdata)
             if not missing:

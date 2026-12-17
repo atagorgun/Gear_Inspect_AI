@@ -58,7 +58,7 @@ def test_missing_key_is_visible_not_silent():
 def test_s2_dynamic_key_families_are_complete():
     """Keys built from enum values at runtime (stage/error/sheet/...) exist in both catalogs."""
     from gearinspect.app.importer import ImportErrorCode
-    from gearinspect.app.pipeline import Stage
+    from gearinspect.app.pipeline import DrawingErrorCode, Stage
     from gearinspect.domain.enums import CorrectionKind, Verdict
     from gearinspect.localization import load_catalog
     from gearinspect.parsers.base import UnsupportedCode
@@ -66,7 +66,8 @@ def test_s2_dynamic_key_families_are_complete():
     from gearinspect.reporting.excel import SHEET_IDS
 
     keys = {f"stage.{s.value}" for s in Stage} | {"stage.CANCEL_REQUESTED"}
-    keys |= {f"error.{c.value}" for enum in (ImportErrorCode, PdfErrorCode, UnsupportedCode) for c in enum}
+    keys |= {f"error.{c.value}" for enum in (ImportErrorCode, PdfErrorCode, UnsupportedCode,
+                                                           DrawingErrorCode) for c in enum}
     keys |= {"error.CANCELED", "error.INTERNAL_ERROR"}
     keys |= {f"xlsx.sheet.{sid}" for sid in SHEET_IDS}
     keys |= {f"xlsx.correction.{k.value}" for k in CorrectionKind}
@@ -76,6 +77,18 @@ def test_s2_dynamic_key_families_are_complete():
     from gearinspect.parsers.reconcile import ReconcileStatus
 
     keys |= {f"crosscheck.status.{s.value}" for s in ReconcileStatus}
+    from gearinspect.domain.enums import GradeStatus, MatchState, ReasonCode, VerificationState
+
+    keys |= {f"state.{s.value}" for s in VerificationState}
+    keys |= {f"match.{s.value}" for s in MatchState}
+    keys |= {f"grade.{s.value}" for s in GradeStatus}
+    keys |= {f"reason.{c.value}" for c in ReasonCode}
+    from gearinspect.app.library import AccessStatus, LibraryAuthority, LibraryCategory, LibraryErrorCode
+
+    keys |= {f"library.category.{c.value}" for c in LibraryCategory}
+    keys |= {f"library.authority.{c.value}" for c in LibraryAuthority}
+    keys |= {f"library.access.{c.value}" for c in AccessStatus}
+    keys |= {f"library.error.{c.value}" for c in LibraryErrorCode}
     for language in ("tr", "en"):
         missing = keys - set(load_catalog(language))
         assert not missing, (language, sorted(missing))

@@ -34,19 +34,18 @@ def _nav(w):
 
 
 def test_navigation_and_default_turkish(window):
-    assert _nav(window) == ["Ana sayfa", "Yeni analiz", "Geçmiş", "Ayarlar"]
-    for i in range(4):
+    assert _nav(window) == ["Ana sayfa", "Yeni analiz", "Geçmiş", "Kütüphane", "Ayarlar"]
+    for i in range(5):
         window.nav.setCurrentRow(i)
         assert window.stack.currentIndex() == i
 
 
 def test_unsupported_actions_are_disabled(window):
     page = window.new_analysis
-    # S2: PDF selection works; the drawing stays unavailable until S4 and
-    # the start button waits for a chosen file.
+    # PDF selection works; the drawing is optional (S4) and the start button waits for a chosen file.
     assert page.select_pdf.isEnabled()
-    assert not page.add_drawing.isEnabled()
-    assert page.add_drawing.toolTip()
+    assert page.add_drawing.isEnabled() and page.add_drawing.toolTip()
+    assert not page.clear_drawing.isEnabled()
     assert not page.start.isEnabled()
 
 
@@ -57,7 +56,7 @@ def test_language_switch_keeps_state(window):
     before_rows = window.history.results_table.rowCount()
     assert before_rows == 4
     window.settings.language_combo.setCurrentIndex(1)  # English
-    assert _nav(window) == ["Home", "New analysis", "History", "Settings"]
+    assert _nav(window) == ["Home", "New analysis", "History", "Library", "Settings"]
     assert window.stack.currentIndex() == 2
     assert window.history.results_table.rowCount() == before_rows
     assert "SYNTHETIC" in window.history.summary.text()

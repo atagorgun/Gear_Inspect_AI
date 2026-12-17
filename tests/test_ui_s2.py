@@ -48,7 +48,7 @@ def test_file_selection_enables_start(window, write_report):
     assert not page.start.isEnabled() and page.file_label.text() == "Dosya seçilmedi."
     page.set_file(write_report("ok"))
     assert page.start.isEnabled() and "report_" in page.file_label.text()
-    assert not page.add_drawing.isEnabled()
+    assert page.add_drawing.isEnabled() and not page.clear_drawing.isEnabled()  # S4: optional drawing
 
 
 def test_job_runs_in_background_and_shows_result(window, write_report):

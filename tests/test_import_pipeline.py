@@ -105,7 +105,7 @@ def test_missing_and_oversized_files(s2_context, tmp_path):
     [
         ([TextItem(40, 40, "Unknown gear report"), TextItem(40, 60, "fa 8 10")], "UNKNOWN_LAYOUT", True),
         ([TextItem(40, 40, "KLINGELNBERG measuring report")], "VENDOR_TEMPLATE_NOT_VALIDATED", True),
-        ([], "NO_TEXT_LAYER", True),
+        ([], "OCR_UNAVAILABLE", True),  # no OCR engine configured in this service (S3)
     ],
 )
 def test_unsupported_documents_keep_original_but_produce_no_run(s2_context, tmp_path, items, code, stored):
@@ -120,7 +120,7 @@ def test_unsupported_documents_keep_original_but_produce_no_run(s2_context, tmp_
     assert doc["source_kind"] == SourceKind.AUTHORIZED.value  # user import, not synthetic
 
 
-@pytest.mark.parametrize("stage", [s for s in Stage if s is not Stage.SAVING])
+@pytest.mark.parametrize("stage", [s for s in Stage if s not in (Stage.SAVING, Stage.RUNNING_OCR)])  # OCR: test_ocr.py
 def test_cancel_at_each_stage_leaves_no_run_T31(s2_context, write_report, stage):
     ctx, service = s2_context
     token = CancelToken()

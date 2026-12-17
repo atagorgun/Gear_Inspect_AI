@@ -14,6 +14,7 @@ from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import DeviceVerdict
 from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun
 from gearinspect.localization import Translator
+from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
 from gearinspect.persistence.repository import Repository, RunSummary
@@ -39,10 +40,20 @@ def create_context(paths: DataPaths) -> AppContext:
 
 
 class AnalysisService:
-    def __init__(self, repository: Repository, paths: DataPaths | None = None) -> None:
+    def __init__(self, repository: Repository, paths: DataPaths | None = None, *,
+                 ocr: OcrProvider | None = None) -> None:
         self._repo = repository
         self._paths = paths
         self._store = DocumentStore(paths.root) if paths else None
+        self._ocr = ocr  # None: OCR disabled (scanned pages -> OCR_UNAVAILABLE)
+
+    @property
+    def ocr(self) -> OcrProvider | None:
+        return self._ocr
+
+    def ocr_status(self) -> OcrStatus | None:
+        """Lazy: starts the OCR program only to read its version/languages, once."""
+        return self._ocr.status() if self._ocr is not None else None
 
     @property
     def repository(self) -> Repository:
@@ -56,7 +67,8 @@ class AnalysisService:
                     progress: Callable[[Stage], None] = lambda _s: None) -> JobOutcome:
         if self._store is None:
             raise RuntimeError("document store not configured")
-        return analyze_pdf(path, repository=self._repo, store=self._store, cancel=cancel, progress=progress)
+        return analyze_pdf(path, repository=self._repo, store=self._store, cancel=cancel, progress=progress,
+                           ocr=self._ocr)
 
     def get_run(self, run_id: str) -> AnalysisRun | None:
         return self._repo.get_run(run_id)

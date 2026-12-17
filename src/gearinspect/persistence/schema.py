@@ -93,4 +93,22 @@ corrections = Table(
     Index("ix_corrections_new_run_id", "new_run_id"),
 )
 
-APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results", "corrections")
+ocr_pages = Table(
+    "ocr_pages",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("document_id", String(36), ForeignKey("documents.id"), nullable=False),
+    Column("page_index", Integer, nullable=False),
+    Column("engine", String(40), nullable=False),
+    Column("engine_version", String(40), nullable=False),
+    Column("settings_key", String(200), nullable=False),
+    Column("dpi", Integer, nullable=False),
+    Column("word_count", Integer, nullable=False),
+    Column("mean_confidence", String(20), nullable=True),
+    Column("image_sha256", String(64), nullable=True),
+    Column("created_at", String(40), nullable=False),
+    Column("tsv", Text, nullable=False),
+    Index("ux_ocr_pages_document_page_settings", "document_id", "page_index", "settings_key", unique=True),
+)
+
+APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results", "corrections", "ocr_pages")

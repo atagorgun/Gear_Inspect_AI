@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import report_format as fmt
-from .pdf_writer import TextItem, build_pdf
+from .pdf_writer import TextItem, build_image_pdf, build_pdf
 
 ROW_HEIGHT = 16
 TABLE_TOP = 150
@@ -150,6 +150,31 @@ EXAMPLES = (("OK", "ok"), ("NOK", "nok"), ("INSUFFICIENT_DATA", "missing"), ("RE
 EXAMPLE_LANGUAGES = ("tr", "en", "de")
 
 
+# Simulated scans (image only, no text layer) for the OCR path. Their program
+# verdict is never OK: OCR values are candidates until a person confirms them.
+SCANNED_EXAMPLES = (("ok", "de"), ("nok", "tr"), ("ok", "en"))
+SCAN_DPI = 200
+
+
+def render_scanned(report: SyntheticReport, *, dpi: int = SCAN_DPI) -> bytes:
+    """Image-only PDF of the report (rendered by PDFium, grayscale)."""
+    import pypdfium2 as pdfium  # lazy: only needed for scanned fixtures
+
+    pdf = pdfium.PdfDocument(render(report))
+    try:
+        images = []
+        for page in pdf:
+            image = page.render(scale=dpi / 72, grayscale=True).to_pil().convert("L")
+            images.append((image.width, image.height, image.tobytes()))
+    finally:
+        pdf.close()
+    return build_image_pdf(images, title=f"SYNTHETIC SCANNED {fmt.FORMAT_ID}")
+
+
+def scanned_example_name(name: str, language: str) -> str:
+    return f"SYNTHETIC_SCANNED_{name.upper()}_{language.upper()}.pdf"
+
+
 def example_name(expected: str, language: str) -> str:
     return f"SYNTHETIC_{expected}_{language.upper()}.pdf"
 
@@ -160,10 +185,18 @@ def example_files() -> dict[str, bytes]:
             for expected, name in EXAMPLES for lang in EXAMPLE_LANGUAGES}
 
 
+def scanned_example_files() -> dict[str, bytes]:
+    """File name -> image-only PDF bytes (depends on the PDFium version, not byte-stable)."""
+    return {scanned_example_name(name, lang): render_scanned(scenario(name, lang))
+            for name, lang in SCANNED_EXAMPLES}
+
+
 def write_examples(directory: Path, *, overwrite: bool = False) -> list[Path]:
     directory.mkdir(parents=True, exist_ok=True)
+    (directory / "scanned").mkdir(exist_ok=True)
     written = []
-    for file_name, data in example_files().items():
+    files = {**example_files(), **{f"scanned/{k}": v for k, v in scanned_example_files().items()}}
+    for file_name, data in files.items():
         target = directory / file_name
         with open(target, "wb" if overwrite else "xb") as fh:
             fh.write(data)

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, func, select
 
@@ -17,7 +19,7 @@ from gearinspect.domain.models import AnalysisRun, Correction, Document
 from gearinspect.domain.quantities import decimal_to_str
 from gearinspect.domain.serialization import from_jsonable, to_json, to_jsonable
 
-from .schema import analysis_results, analysis_runs, corrections, documents
+from .schema import analysis_results, analysis_runs, corrections, documents, ocr_pages
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +53,43 @@ class Repository:
         with self._engine.connect() as conn:
             row = conn.execute(select(documents).where(documents.c.id == str(document_id))).mappings().first()
         return dict(row) if row else None
+
+    # -- OCR output ------------------------------------------------------
+    def save_ocr_pages(self, document_id: UUID | str, records: Any) -> None:
+        """Store original OCR output (append-only). Pages already stored are skipped."""
+        records = list(records)
+        if not records:
+            return
+        existing = {(r.page_index, r.settings_key) for r in self.ocr_pages(document_id).values()}
+        rows = [
+            {"id": str(uuid4()), "document_id": str(document_id), "page_index": r.page_index,
+             "engine": r.engine, "engine_version": r.engine_version, "settings_key": r.settings_key,
+             "dpi": r.dpi, "word_count": r.word_count,
+             "mean_confidence": decimal_to_str(r.mean_confidence) if r.mean_confidence is not None else None,
+             "image_sha256": r.image_sha256, "created_at": datetime.now(timezone.utc).isoformat(), "tsv": r.tsv}
+            for r in records if (r.page_index, r.settings_key) not in existing
+        ]
+        if rows:
+            with self._engine.begin() as conn:
+                conn.execute(ocr_pages.insert(), rows)
+
+    def ocr_pages(self, document_id: UUID | str, settings_key: str | None = None) -> dict[int, Any]:
+        """Stored OCR records by page index (first stored record per page and settings)."""
+        from gearinspect.parsers.ocr_fallback import OcrPageRecord  # parsers <- persistence only here
+
+        query = select(ocr_pages).where(ocr_pages.c.document_id == str(document_id)).order_by(ocr_pages.c.created_at)
+        if settings_key is not None:
+            query = query.where(ocr_pages.c.settings_key == settings_key)
+        with self._engine.connect() as conn:
+            rows = conn.execute(query).mappings().all()
+        result: dict[int, Any] = {}
+        for row in rows:
+            result.setdefault(row["page_index"], OcrPageRecord(
+                row["page_index"], row["engine"], row["engine_version"], row["settings_key"], row["dpi"],
+                row["tsv"], row["word_count"],
+                Decimal(row["mean_confidence"]) if row["mean_confidence"] is not None else None,
+                row["image_sha256"]))
+        return result
 
     # -- analysis runs ---------------------------------------------------
     def save_run(self, run: AnalysisRun) -> None:

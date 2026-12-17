@@ -1,6 +1,6 @@
 # Development progress
 
-Status: S1 **COMPLETE** (user-validated on Windows, Python 3.13.17). S2 synthetic pipeline implemented and tested in a Linux cloud container on Python 3.12 and 3.13; Windows run pending user check. Real vendor PDFs (Klingelnberg, Gleason) are NOT supported: no authorized samples yet. No standards, AI weights or OCR.
+Status: S1 and S2 **COMPLETE** (user-validated on Windows). Windows packaging (EXE + CI) user-validated. S3 in progress. Real vendor PDFs (Klingelnberg, Gleason) are NOT supported: no authorized samples yet. No standards, AI weights or OCR.
 
 Active task: none. `tasks/02_pdf_and_verdict.md` done up to its synthetic gate (Klingelnberg gate BLOCKED). `tasks/03_*` starts only when the user requests it.
 
@@ -143,6 +143,8 @@ Test-plan coverage: T06, T11, T12 (simulated duplicate conflict), T14 (EN/DE/TR 
 
 Next: user reviews S2 on Windows. Task 03 only on explicit request.
 
+**Update 2026-12-17 — S2 COMPLETE.** The user tested S2 and the Windows package on Windows and reported all checks passed: application start, PDF analysis, source evidence, value correction, Excel export and history (user report; not observed by the agent). Windows GUI sub-gate: **PASS (user-confirmed)**. The Klingelnberg reader gate stays **BLOCKED** (no authorized samples).
+
 ---
 
 ## 2026-12-16 — Windows packaging (user request before S3; not a roadmap task)
@@ -220,6 +222,6 @@ GitHub Actions, PR #4:
 
 ### Gate
 - Windows package build and automated tests in CI: **PASS** (run 2 of PR #4).
-- User check of the downloaded package on their Windows PC: **PENDING**.
+- User check of the downloaded package on their Windows PC: **PASS (user-confirmed 2026-12-17)**.
 
 Next: user tests the artifact. Task 03 only on explicit request.

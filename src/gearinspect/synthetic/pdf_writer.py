@@ -10,6 +10,7 @@ Output bytes depend only on the input (no timestamps), so hashes are stable.
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass
 from functools import cache
 from importlib.resources import files
@@ -157,4 +158,47 @@ def build_pdf(pages: list[list[TextItem]], *, title: str = "SYNTHETIC",
     if encrypt:
         trailer += f" /Encrypt {encrypt} 0 R /ID [<{'ab' * 16}> <{'ab' * 16}>]"
     out += f"trailer\n{trailer} >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+def build_image_pdf(images: list[tuple[int, int, bytes]], *, title: str = "SYNTHETIC SCANNED") -> bytes:
+    """PDF whose pages are only 8-bit grayscale images (no text layer), to
+    simulate scanned reports. ``images`` holds (width_px, height_px, pixels)."""
+    if not images:
+        raise ValueError("at least one page is required")
+    objects: list[bytes] = []
+
+    def add(body: bytes) -> int:
+        objects.append(body)
+        return len(objects)
+
+    catalog = add(b"")
+    pages_id = add(b"")
+    kids = []
+    for width, height, pixels in images:
+        if len(pixels) != width * height:
+            raise ValueError("pixel data does not match the image size")
+        data = zlib.compress(pixels, 9)
+        image = add((f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height}"
+                     f" /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode"
+                     f" /Length {len(data)} >>\nstream\n").encode() + data + b"\nendstream")
+        stream = f"q {PAGE_WIDTH} 0 0 {PAGE_HEIGHT} 0 0 cm /Im1 Do Q".encode()
+        content = add(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream")
+        kids.append(add(f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {PAGE_WIDTH} {PAGE_HEIGHT}]"
+                        f" /Resources << /XObject << /Im1 {image} 0 R >> >> /Contents {content} 0 R >>".encode()))
+    objects[catalog - 1] = f"<< /Type /Catalog /Pages {pages_id} 0 R >>".encode()
+    objects[pages_id - 1] = ("<< /Type /Pages /Kids [" + " ".join(f"{k} 0 R" for k in kids)
+                             + f"] /Count {len(kids)} >>").encode()
+    info = add(b"<< /Title (" + _encode(title) + b") /Producer (GearInspect AI synthetic fixture writer) >>")
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for i, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += (f"trailer\n<< /Size {len(objects) + 1} /Root {catalog} 0 R /Info {info} 0 R >>\n"
+            f"startxref\n{xref}\n%%EOF\n").encode()
     return bytes(out)

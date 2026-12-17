@@ -15,6 +15,7 @@ from pathlib import Path
 
 from gearinspect import __version__
 from gearinspect.localization import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, Translator
+from gearinspect.ocr.tesseract import OcrProvider
 
 from . import offline_guard, runtime
 from .config import DataPaths, resolve_data_root
@@ -134,7 +135,7 @@ def _main(argv: list[str] | None) -> int:
     app.setApplicationVersion(__version__)
     window = MainWindow(
         tr,
-        AnalysisService(context.repository, paths),
+        AnalysisService(context.repository, paths, ocr=OcrProvider(install_dir=runtime.install_dir())),
         data_dir=str(paths.root),
         schema_version=current_revision(context.engine) or "?",
     )

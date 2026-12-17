@@ -6,3 +6,4 @@
 
 # Windows README files in the package: CRLF for old Notepad versions
 packaging/*.txt text eol=crlf
+*.vbs text eol=crlf

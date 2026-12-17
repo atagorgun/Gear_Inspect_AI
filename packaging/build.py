@@ -68,6 +68,7 @@ def verify_layout() -> None:
         "translations": internal / "gearinspect" / "localization" / "tr.json",
         "migration env": internal / "gearinspect" / "persistence" / "migrations" / "env.py",
         "migration 0002": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0002_corrections.py",
+        "migration 0003": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0003_ocr_pages.py",
         "font": internal / "gearinspect" / "synthetic" / "fonts" / "LiberationSans-Regular.ttf",
         "build info": internal / "gearinspect" / "_build_info.json",
     }

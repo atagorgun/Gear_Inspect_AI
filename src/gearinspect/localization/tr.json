@@ -124,7 +124,7 @@
   "error.EMPTY_PDF": "PDF'te sayfa yok.",
   "error.UNKNOWN_LAYOUT": "Rapor biçimi tanınmadı; desteklenmeyen biçimlerden değer okunmaz.",
   "error.AMBIGUOUS_LAYOUT": "Rapor birden fazla biçime uyuyor; güvenli okuma yapılamaz.",
-  "error.NO_TEXT_LAYER": "PDF'te metin katmanı yok (taranmış belge). OCR Görev S3 ile gelecek.",
+  "error.NO_TEXT_LAYER": "PDF'te OCR ile de okunabilir metin bulunamadı.",
   "error.VENDOR_TEMPLATE_NOT_VALIDATED": "Klingelnberg adı bulundu, ancak doğrulanmış bir Klingelnberg şablonu yok. Yetkili örnek PDF'ler sağlanana kadar okuma engelli (BLOCKED).",
   "error.CANCELED": "İptal edildi.",
   "error.INTERNAL_ERROR": "Beklenmeyen bir hata oluştu; günlük kaydını kontrol edin.",
@@ -232,5 +232,7 @@
   "settings.licenses": "Üçüncü taraf lisansları",
   "settings.not_packaged": "(yalnızca Windows paketinde)",
   "startup.db_too_new": "Veritabanı bu programdan daha yeni bir GearInspect sürümüyle oluşturulmuş (şema {revision}). Kayıtları korumak için veritabanı açılmadı ve değiştirilmedi. Lütfen en güncel sürümü kullanın.\n\n{path}",
-  "startup.failed": "Program başlatılamadı: {detail}\n\nAyrıntılar günlük dosyasında: {log}"
+  "startup.failed": "Program başlatılamadı: {detail}\n\nAyrıntılar günlük dosyasında: {log}",
+  "stage.RUNNING_OCR": "Taranmış sayfalar OCR ile okunuyor (sonuçlar kontrol gerektirir)",
+  "error.OCR_UNAVAILABLE": "PDF'te metin katmanı yok (taranmış belge) ve kullanılabilir OCR motoru bulunamadı. İngilizce, Almanca ve Türkçe dil verileriyle Tesseract OCR kurun (Ayarlar sayfasına bakın)."
 }

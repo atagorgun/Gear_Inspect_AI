@@ -388,3 +388,72 @@ def test_real_ocr_on_scanned_examples_is_never_ok(s2_context, example):
         assert out.code in ("UNKNOWN_LAYOUT", "NO_TEXT_LAYER")
     stored = ctx.repository.ocr_pages(out.document_id)
     assert stored and stored[0].tsv.startswith("level\t")
+
+
+# -- user-selected program (Settings) ---------------------------------------------------------
+def _fake_tesseract(folder, langs=("eng", "deu", "tur")):
+    """A small script that answers --version / --list-langs like Tesseract (POSIX only)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    prog = folder / "tesseract"
+    listing = "\\n".join(langs)
+    prog.write_text(f"#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'tesseract 9.9-user'; exit 0; fi\n"
+                    f"printf 'List of available languages (3):\\n{listing}\\n'\n")
+    prog.chmod(0o755)
+    return prog
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="fake program is a shell script")
+def test_user_selected_program_is_tried_first_and_remembered(s2_context, tmp_path, monkeypatch):
+    from gearinspect.app.services import AnalysisService
+    from gearinspect.ocr import user_settings
+    from gearinspect.ocr.tesseract import OcrProvider
+
+    monkeypatch.delenv("GEARINSPECT_TESSERACT", raising=False)
+    ctx, _ = s2_context
+    prog = _fake_tesseract(tmp_path / "My Tools" / "Tesseract-OCR")
+    service = AnalysisService(ctx.repository, ctx.paths, ocr=OcrProvider())
+    assert service.ocr_program() is None
+    service.set_ocr_program(prog)
+    status = service.ocr_status()
+    assert status.available and status.source == "user" and status.version == "9.9-user"
+    assert user_settings.load_program(ctx.paths.root) == prog
+    # A new start (new service/provider) remembers the choice.
+    again = AnalysisService(ctx.repository, ctx.paths, ocr=OcrProvider())
+    assert again.ocr_program() == prog and again.ocr_status().source == "user"
+    # Back to automatic discovery.
+    again.set_ocr_program(None)
+    assert again.ocr_program() is None and user_settings.load_program(ctx.paths.root) is None
+    assert again.ocr_status().source != "user"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="fake program is a shell script")
+def test_unusable_user_program_falls_back_to_automatic_discovery(tmp_path, monkeypatch):
+    from gearinspect.ocr.tesseract import OcrProvider
+
+    auto = _fake_tesseract(tmp_path / "auto")
+    monkeypatch.setenv("GEARINSPECT_TESSERACT", str(auto))
+    bad = _fake_tesseract(tmp_path / "bad", langs=("eng",))
+    provider = OcrProvider(configured_program=bad)
+    status = provider.status()
+    assert status.available and status.source == "env" and status.configured_unusable == "OCR_LANGUAGE_MISSING"
+    provider.set_configured_program(tmp_path / "missing" / "tesseract")
+    status = provider.status()
+    assert status.available and status.configured_unusable == "OCR_CONFIGURED_PROGRAM_NOT_FOUND"
+
+
+def test_choosing_a_missing_file_is_refused(s2_context, tmp_path):
+    from gearinspect.app.services import AnalysisService
+    from gearinspect.ocr.tesseract import OcrProvider
+
+    ctx, _ = s2_context
+    service = AnalysisService(ctx.repository, ctx.paths, ocr=OcrProvider())
+    with pytest.raises(FileNotFoundError):
+        service.set_ocr_program(tmp_path / "nope.exe")
+    assert service.ocr_program() is None
+
+
+def test_no_machine_specific_tesseract_path_in_sources():
+    src = Path(__file__).resolve().parents[1] / "src" / "gearinspect"
+    for path in src.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert "C:\\\\Users" not in text and "C:/Users" not in text, path

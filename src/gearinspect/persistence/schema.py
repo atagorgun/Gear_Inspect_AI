@@ -53,6 +53,8 @@ analysis_runs = Table(
     Column("human_disposition", String(20), nullable=False),
     Column("is_synthetic", Boolean, nullable=False),
     Column("snapshot_json", Text, nullable=False),
+    Column("drawing_document_id", String(36), nullable=True),  # S4
+    Column("drawing_verdict", String(40), nullable=True),  # S4: drawing scope, kept apart
     Index("ix_analysis_runs_created_at", "created_at"),
     Index("ix_analysis_runs_program_verdict", "program_verdict"),
 )
@@ -72,6 +74,8 @@ analysis_results = Table(
     Column("margin", Text, nullable=True),
     Column("reason_codes", Text, nullable=False),
     Column("snapshot_json", Text, nullable=False),
+    Column("requirement_scope", String(40), nullable=False, server_default="REPORT_LIMITS"),  # S4
+    Column("requirement_id", String(36), nullable=True),  # S4: drawing rows
     Index("ix_analysis_results_run_id", "run_id"),
     Index("ix_analysis_results_parameter_verdict", "parameter_id", "verdict"),
 )
@@ -111,4 +115,49 @@ ocr_pages = Table(
     Index("ux_ocr_pages_document_page_settings", "document_id", "page_index", "settings_key", unique=True),
 )
 
-APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results", "corrections", "ocr_pages")
+requirement_reviews = Table(
+    "requirement_reviews",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("drawing_document_id", String(36), ForeignKey("documents.id"), nullable=False),
+    Column("requirement_key", Text, nullable=False),
+    Column("action", String(40), nullable=False),
+    Column("source_run_id", String(36), ForeignKey("analysis_runs.id"), nullable=False),
+    Column("new_run_id", String(36), ForeignKey("analysis_runs.id"), nullable=False),
+    Column("author", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("snapshot_json", Text, nullable=False),
+    Index("ix_requirement_reviews_drawing", "drawing_document_id"),
+)
+
+library_documents = Table(
+    "library_documents",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("document_id", String(36), ForeignKey("documents.id"), nullable=False),
+    Column("title", Text, nullable=False),
+    Column("edition", Text, nullable=True),
+    Column("category", String(40), nullable=False),
+    Column("authority", String(40), nullable=False),
+    Column("access_status", String(40), nullable=False),
+    Column("language", String(20), nullable=True),
+    Column("page_count", Integer, nullable=False),
+    Column("imported_at", String(40), nullable=False),
+    Column("imported_by", Text, nullable=False),
+    Column("note", Text, nullable=True),
+)
+
+library_pages = Table(
+    "library_pages",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("library_id", String(36), ForeignKey("library_documents.id"), nullable=False),
+    Column("page_index", Integer, nullable=False),
+    Column("source", String(40), nullable=False),
+    Column("text", Text, nullable=False),
+    Index("ux_library_pages_doc_page", "library_id", "page_index", unique=True),
+)
+
+APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results", "corrections", "ocr_pages",
+                      "requirement_reviews", "library_documents", "library_pages")

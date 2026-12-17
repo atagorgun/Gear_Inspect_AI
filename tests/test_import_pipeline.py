@@ -120,7 +120,8 @@ def test_unsupported_documents_keep_original_but_produce_no_run(s2_context, tmp_
     assert doc["source_kind"] == SourceKind.AUTHORIZED.value  # user import, not synthetic
 
 
-@pytest.mark.parametrize("stage", [s for s in Stage if s not in (Stage.SAVING, Stage.RUNNING_OCR)])  # OCR: test_ocr.py
+@pytest.mark.parametrize("stage", [s for s in Stage if s not in (Stage.SAVING, Stage.RUNNING_OCR,
+                                                        Stage.READING_DRAWING)])  # OCR: test_ocr.py; drawing: test_drawings.py
 def test_cancel_at_each_stage_leaves_no_run_T31(s2_context, write_report, stage):
     ctx, service = s2_context
     token = CancelToken()

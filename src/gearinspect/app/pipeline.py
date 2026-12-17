@@ -29,10 +29,18 @@ from gearinspect.parsers.ocr_fallback import (
     pages_needing_ocr,
     settings_key,
 )
-from gearinspect.parsers.pdf_text import PdfError, extract_text
+from gearinspect.parsers.drawing_synthetic import (
+    DrawingExtraction,
+    apply_drawing_ocr_policy,
+    detect_drawing,
+    is_synthetic_drawing,
+)
+from gearinspect.parsers.pdf_text import PdfError, PdfText, extract_text
 from gearinspect.parsers.registry import detect
 from gearinspect.persistence.repository import Repository
+from gearinspect.synthetic import drawing_format as drawing_fmt
 
+from .drawings import with_drawing
 from .importer import DocumentImportError, DocumentStore, read_source, sha256_hex
 
 
@@ -43,6 +51,7 @@ class Stage(StrEnum):
     DETECTING_FORMAT = "DETECTING_FORMAT"
     STORING = "STORING"
     EXTRACTING = "EXTRACTING"
+    READING_DRAWING = "READING_DRAWING"
     EVALUATING = "EVALUATING"
     SAVING = "SAVING"
 
@@ -79,6 +88,102 @@ class _Cancelled(Exception):
     pass
 
 
+@dataclass
+class _Imported:
+    pdf: PdfText
+    document_id: UUID
+    reused: bool
+    ocr_outcome: OcrOutcome | None
+    ocr_available: bool
+
+
+def _import_pdf(path: Path, *, repository: Repository, store: DocumentStore, ocr: OcrProvider | None,
+                cancel: CancelToken, step: Callable[[Stage], None], synthetic_marker: Callable[[PdfText], bool],
+                probe: Callable[[PdfText], tuple[str | None, str | None]], detect_stage: Stage) -> _Imported:
+    """Validate, read (+ OCR for pages without text), store the original once, keep OCR output."""
+    data = read_source(Path(path))
+    sha = sha256_hex(data)
+    step(Stage.READING_PDF)
+    pdf = extract_text(data)
+    existing = repository.find_document_by_sha256(sha)
+
+    ocr_outcome: OcrOutcome | None = None
+    ocr_available = False
+    if pages_needing_ocr(pdf):  # OCR only for pages without a text layer
+        step(Stage.RUNNING_OCR)
+        status = ocr.status() if ocr is not None else None
+        ocr_available = bool(status and status.available)
+        settings = ocr.settings if ocr is not None else OcrSettings()
+        version = status.version if status is not None and status.available else None
+        stored = (repository.ocr_pages(existing["id"], settings_key(version, settings))
+                  if existing is not None and version else {})
+        ocr_outcome = apply_ocr(data, pdf, ocr.engine() if ocr is not None else None, version, settings,
+                                stored=stored, cancel=lambda: cancel.cancelled)
+        ocr_available = ocr_available or bool(ocr_outcome.reused_pages)
+        pdf = ocr_outcome.pdf
+
+    step(detect_stage)
+    step(Stage.STORING)
+    if existing is not None:
+        doc_id, reused = UUID(existing["id"]), True
+        store.store(data, sha)  # verifies the preserved original still matches its hash
+    else:
+        relative, created = store.store(data, sha)
+        vendor, layout = probe(pdf)
+        doc = Document(
+            sha256=sha, original_name=Path(path).name, media_type="application/pdf", size_bytes=len(data),
+            source_kind=SourceKind.SYNTHETIC if synthetic_marker(pdf) else SourceKind.AUTHORIZED,
+            import_time=datetime.now(timezone.utc), stored_path=relative, vendor=vendor, layout=layout,
+        )
+        try:
+            repository.add_document(doc)
+        except Exception:
+            if created:
+                store.discard_new(relative)
+            raise
+        doc_id, reused = doc.id, False
+    if ocr_outcome is not None:
+        repository.save_ocr_pages(doc_id, ocr_outcome.records)  # original OCR output, unchanged
+    return _Imported(pdf, doc_id, reused, ocr_outcome, ocr_available)
+
+
+class DrawingErrorCode(StrEnum):
+    """Why a drawing given with a report could not be read (the run is then not saved: fail closed)."""
+
+    DRAWING_UNKNOWN_LAYOUT = "DRAWING_UNKNOWN_LAYOUT"
+    DRAWING_NO_TEXT_LAYER = "DRAWING_NO_TEXT_LAYER"
+    DRAWING_OCR_UNAVAILABLE = "DRAWING_OCR_UNAVAILABLE"
+    DRAWING_GIVEN_AS_REPORT = "DRAWING_GIVEN_AS_REPORT"
+
+
+class DrawingError(Exception):
+    def __init__(self, code: DrawingErrorCode) -> None:
+        super().__init__(str(code))
+        self.code = code
+
+
+def import_drawing(path: Path, *, repository: Repository, store: DocumentStore, ocr: OcrProvider | None,
+                   cancel: CancelToken, step: Callable[[Stage], None]) -> DrawingExtraction:
+    """Store a drawing PDF and read its requirements (raises DrawingError with a stable code)."""
+    imported = _import_pdf(path, repository=repository, store=store, ocr=ocr, cancel=cancel, step=step,
+                           synthetic_marker=is_synthetic_drawing,
+                           probe=lambda pdf: (None, drawing_fmt.FORMAT_ID if detect_drawing(pdf) else None),
+                           detect_stage=Stage.READING_DRAWING)
+    if not imported.pdf.has_text:
+        raise DrawingError(DrawingErrorCode.DRAWING_NO_TEXT_LAYER if imported.ocr_available
+                           else DrawingErrorCode.DRAWING_OCR_UNAVAILABLE)
+    reader = detect_drawing(imported.pdf)
+    if reader is None:
+        raise DrawingError(DrawingErrorCode.DRAWING_UNKNOWN_LAYOUT)
+    try:
+        extraction = reader.extract(imported.pdf, imported.document_id)
+    except UnsupportedDocument as exc:
+        raise DrawingError(DrawingErrorCode.DRAWING_UNKNOWN_LAYOUT) from exc
+    if imported.ocr_outcome is not None and imported.ocr_outcome.used_ocr:
+        extraction = apply_drawing_ocr_policy(extraction)
+    return extraction
+
+
 def analyze_pdf(
     path: Path,
     *,
@@ -88,7 +193,9 @@ def analyze_pdf(
     cancel: CancelToken | None = None,
     progress: Callable[[Stage], None] = lambda _stage: None,
     ocr: OcrProvider | None = None,
+    drawing: Path | None = None,
 ) -> JobOutcome:
+    """Analyse a report; with ``drawing`` also evaluate the drawing requirements in the same run."""
     cancel = cancel or CancelToken()
     doc_id: UUID | None = None
     reused = False
@@ -100,62 +207,23 @@ def analyze_pdf(
 
     try:
         step(Stage.VALIDATING)
-        data = read_source(Path(path))
-        sha = sha256_hex(data)
 
-        step(Stage.READING_PDF)
-        pdf = extract_text(data)
-        existing = repository.find_document_by_sha256(sha)
+        def report_probe(pdf: PdfText) -> tuple[str | None, str | None]:
+            d = detect(pdf)
+            return (d.probe.vendor, d.probe.layout) if d.probe else (None, None)
 
-        ocr_outcome: OcrOutcome | None = None
-        ocr_available = False
-        if pages_needing_ocr(pdf):  # OCR only for pages without a text layer
-            step(Stage.RUNNING_OCR)
-            status = ocr.status() if ocr is not None else None
-            ocr_available = bool(status and status.available)
-            settings = ocr.settings if ocr is not None else OcrSettings()
-            version = status.version if status is not None and status.available else None
-            stored = (repository.ocr_pages(existing["id"], settings_key(version, settings))
-                      if existing is not None and version else {})
-            ocr_outcome = apply_ocr(data, pdf, ocr.engine() if ocr is not None else None, version, settings,
-                                    stored=stored, cancel=lambda: cancel.cancelled)
-            ocr_available = ocr_available or bool(ocr_outcome.reused_pages)
-            pdf = ocr_outcome.pdf
-
-        step(Stage.DETECTING_FORMAT)
+        imported = _import_pdf(path, repository=repository, store=store, ocr=ocr, cancel=cancel, step=step,
+                               synthetic_marker=lambda pdf: detect(pdf).synthetic_marker, probe=report_probe,
+                               detect_stage=Stage.DETECTING_FORMAT)
+        doc_id, reused, pdf, ocr_outcome = (imported.document_id, imported.reused, imported.pdf,
+                                            imported.ocr_outcome)
         detection = detect(pdf)
-
-        step(Stage.STORING)
-        if existing is not None:
-            doc_id, reused = UUID(existing["id"]), True
-            store.store(data, sha)  # verifies the preserved original still matches its hash
-        else:
-            relative, created = store.store(data, sha)
-            doc = Document(
-                sha256=sha,
-                original_name=Path(path).name,
-                media_type="application/pdf",
-                size_bytes=len(data),
-                source_kind=SourceKind.SYNTHETIC if detection.synthetic_marker else SourceKind.AUTHORIZED,
-                import_time=datetime.now(timezone.utc),
-                stored_path=relative,
-                vendor=detection.probe.vendor if detection.probe else None,
-                layout=detection.probe.layout if detection.probe else None,
-            )
-            try:
-                repository.add_document(doc)
-            except Exception:
-                if created:
-                    store.discard_new(relative)
-                raise
-            doc_id = doc.id
-        if ocr_outcome is not None:
-            repository.save_ocr_pages(doc_id, ocr_outcome.records)  # original OCR output, unchanged
-
         if detection.adapter is None:
             code = str(detection.unsupported)
-            if detection.unsupported is UnsupportedCode.NO_TEXT_LAYER and not ocr_available:
+            if detection.unsupported is UnsupportedCode.NO_TEXT_LAYER and not imported.ocr_available:
                 code = str(UnsupportedCode.OCR_UNAVAILABLE)
+            elif is_synthetic_drawing(pdf):
+                code = str(DrawingErrorCode.DRAWING_GIVEN_AS_REPORT)
             return JobOutcome(JobStatus.FAILED, code, document_id=doc_id, reused_document=reused,
                               warnings=ocr_outcome.warnings if ocr_outcome else ())
 
@@ -163,6 +231,11 @@ def analyze_pdf(
         extraction = detection.adapter.extract(pdf, doc_id)
         if ocr_outcome is not None and ocr_outcome.used_ocr:
             extraction = apply_ocr_trust_policy(extraction, ocr_outcome.warnings)
+
+        drawing_extraction: DrawingExtraction | None = None
+        if drawing is not None:
+            drawing_extraction = import_drawing(drawing, repository=repository, store=store, ocr=ocr,
+                                                cancel=cancel, step=step)
 
         step(Stage.EVALUATING)
         run = analyze_report_limits(
@@ -174,11 +247,17 @@ def analyze_pdf(
             document_id=doc_id,
             report_info=extraction.report_info,
         )
+        if drawing_extraction is not None:
+            run = with_drawing(run, drawing_extraction.info, drawing_extraction.requirements,
+                               confirmed_keys=repository.confirmed_requirement_keys(
+                                   drawing_extraction.info.document_id))
 
         step(Stage.SAVING)  # last cancellation point; saving is one transaction
         repository.save_run(run)
         return JobOutcome(JobStatus.DONE, run=run, document_id=doc_id, reused_document=reused,
-                          warnings=extraction.warnings)
+                          warnings=extraction.warnings + (drawing_extraction.warnings if drawing_extraction else ()))
+    except DrawingError as exc:
+        return JobOutcome(JobStatus.FAILED, str(exc.code), document_id=doc_id, reused_document=reused)
     except (_Cancelled, OcrCancelled):
         return JobOutcome(JobStatus.CANCELED, "CANCELED", document_id=doc_id, reused_document=reused)
     except DocumentImportError as exc:
@@ -187,3 +266,44 @@ def analyze_pdf(
         return JobOutcome(JobStatus.FAILED, str(exc.code), document_id=doc_id)
     except UnsupportedDocument as exc:
         return JobOutcome(JobStatus.FAILED, str(exc.code), document_id=doc_id, reused_document=reused)
+
+
+def attach_drawing(
+    run_id: UUID | str,
+    drawing: Path,
+    *,
+    repository: Repository,
+    store: DocumentStore,
+    cancel: CancelToken | None = None,
+    progress: Callable[[Stage], None] = lambda _stage: None,
+    ocr: OcrProvider | None = None,
+) -> JobOutcome:
+    """Evaluate a drawing against an existing run -> a NEW run (the source run is unchanged)."""
+    from .drawings import rerun  # local: drawings imports the repository layer only
+
+    cancel = cancel or CancelToken()
+
+    def step(stage: Stage) -> None:
+        if cancel.cancelled:
+            raise _Cancelled
+        progress(stage)
+
+    run = repository.get_run(run_id)
+    if run is None:
+        return JobOutcome(JobStatus.FAILED, "INTERNAL_ERROR")
+    try:
+        step(Stage.VALIDATING)
+        extraction = import_drawing(drawing, repository=repository, store=store, ocr=ocr, cancel=cancel,
+                                    step=step)
+        step(Stage.EVALUATING)
+        new_run = rerun(repository, run, drawing=(extraction.info, extraction.requirements))
+        step(Stage.SAVING)
+        repository.save_run(new_run)
+        return JobOutcome(JobStatus.DONE, run=new_run, document_id=run.document_id,
+                          warnings=extraction.warnings)
+    except DrawingError as exc:
+        return JobOutcome(JobStatus.FAILED, str(exc.code))
+    except (_Cancelled, OcrCancelled):
+        return JobOutcome(JobStatus.CANCELED, "CANCELED")
+    except (DocumentImportError, PdfError) as exc:
+        return JobOutcome(JobStatus.FAILED, str(exc.code))

@@ -8,6 +8,12 @@
 * Numbers are written as numbers; exact Decimal text is kept in raw columns.
 * Saved through a temporary file and an atomic rename; never overwrites
   unless the caller asks for it.
+* S4 drawing scope: only for runs with a drawing, the existing sheets gain the
+  drawing fields (01 drawing/overall verdict, identity match and grade; 03 drawing
+  rows with their own result id and verdict code plus requirement source columns;
+  04 drawing nonconformities and missing requirements; 07 drawing document and
+  rule; 08 requirement confirmations). Report-only runs are exported exactly as
+  before.
 """
 
 from __future__ import annotations
@@ -25,8 +31,8 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
-from gearinspect.domain.enums import Verdict
-from gearinspect.domain.models import AnalysisRun, Bound, Correction, Observation
+from gearinspect.domain.enums import RequirementOrigin, Verdict
+from gearinspect.domain.models import AnalysisRun, Bound, Correction, Observation, Requirement, RequirementReview
 from gearinspect.domain.quantities import Dimension, Quantity, decimal_to_str
 from gearinspect.localization import Translator
 
@@ -104,8 +110,15 @@ def _bound_cells(b: Bound | None) -> list[Any]:
     return [lo, hi, unit_lo or unit_hi]
 
 
+def _requirement_raw(req: Requirement) -> str:
+    if req.origin is RequirementOrigin.DRAWING_RULE:
+        return req.rule.raw_text if req.rule else ""
+    return f"{req.raw_lower or '—'} … {req.raw_upper or '—'} {req.raw_unit or ''}".strip()
+
+
 def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
-                   corrections: list[Correction]) -> Workbook:
+                   corrections: list[Correction], drawing_document: DocumentRef | None = None,
+                   requirement_reviews: list[RequirementReview] | None = None) -> Workbook:
     v = lambda verdict: f"{t.t('verdict.' + verdict.value)} [{verdict.value}]" if verdict else ""  # noqa: E731
     obs_by_id: dict[Any, Observation] = {o.id: o for o in run.observations}
     sv = run.scoped_verdict
@@ -125,11 +138,13 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
     _kv(sheets[0], [
         (t.t("xlsx.data_kind"), t.t("history.synthetic") if run.is_synthetic else t.t("history.real")),
         (t.t("xlsx.part_raw"), info.part_number_raw if info and info.part_number_raw else na),
-        (t.t("xlsx.revision"), na),
+        (t.t("xlsx.revision"), (run.drawing.drawing.revision_raw or na) if run.drawing
+                               else (info.drawing_revision_raw if info and info.drawing_revision_raw else na)),
         (t.t("xlsx.document"), document.original_name or na),
         (t.t("xlsx.format"), (info.layout or na) if info else na),
         (t.t("xlsx.device_verdict"), f"{t.t('device.' + run.device_verdict.value)} [{run.device_verdict.value}]"),
         (t.t("xlsx.program_verdict"), v(sv.verdict)),
+        *(_drawing_summary_pairs(run, t, v) if run.drawing else []),
         (t.t("xlsx.scope"), t.t("scope." + sv.scope.value)),
         (t.t("xlsx.policy"), f"{run.policy.id} v{run.policy.version}"
                              + (f" — {t.t('history.nominal_only')}" if sv.nominal_only else "")),
@@ -177,6 +192,33 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
             f"{ev.bbox.x0},{ev.bbox.y0},{ev.bbox.x1},{ev.bbox.y1}" if ev and ev.bbox else "",
             ev.original_text if ev else "",
         ])
+    d = run.drawing
+    if d is not None:
+        # Drawing rows have their own result id + verdict code; report limits are never replaced.
+        headers += [t.t(k) for k in ("xlsx.col.requirement_scope", "xlsx.col.requirement_raw",
+                                     "xlsx.col.requirement_page", "xlsx.col.requirement_state")]
+        for row in rows:
+            row += [t.t("scope.REPORT_LIMITS"), "", None, ""]
+        for r in d.results:
+            o = obs_by_id[r.observation_id]
+            req = d.requirement(r.requirement_id) if r.requirement_id else None
+            value, unit = _display(r.normalized_value)
+            lo, hi, bunit = _bound_cells(r.evaluated_bound)
+            margin, _ = _display(r.margin)
+            rev = req.evidence[0] if req and req.evidence else None
+            rows.append([
+                str(r.id), o.parameter_id, o.raw_label, o.value_kind.value,
+                o.tooth, t.t("flank." + o.flank.value), o.scope.value, o.raw_value or "", o.raw_unit or "",
+                value, lo, hi, unit or bunit,
+                decimal_to_str(r.normalized_value.value) if r.normalized_value else "",
+                "—", v(r.nominal_verdict),
+                v(r.policy_verdict) if r.policy_verdict else ("—" if r.nominal_only else ""),
+                v(r.verdict), r.verdict.value, margin,
+                "; ".join(t.t("reason." + c.value) for c in r.reason_codes),
+                o.verification_state.value, None, "", "",
+                t.t("scope.DRAWING_REQUIREMENTS"), _requirement_raw(req) if req else "",
+                rev.page_number if rev else None, req.verification_state.value if req else "",
+            ])
     _table(sheets[2], headers, rows)
 
     # 04 Nonconformities: confirmed NOK first, then unresolved rows
@@ -197,6 +239,24 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
     for p in sv.missing_parameters:
         rows.append([t.t("xlsx.unresolved"), p, None, "", "", v(Verdict.INSUFFICIENT_DATA),
                      t.t("reason.INCOMPLETE_COVERAGE"), t.t("xlsx.recommend.MISSING")])
+    if d is not None:
+        drawing_label = t.t("scope.DRAWING_REQUIREMENTS")
+        for category, wanted in (("xlsx.confirmed_nok", {Verdict.NOK}),
+                                 ("xlsx.unresolved", {Verdict.REVIEW_REQUIRED, Verdict.INSUFFICIENT_DATA,
+                                                      Verdict.UNSUPPORTED})):
+            for r in d.results:
+                if r.verdict in wanted:
+                    o = obs_by_id[r.observation_id]
+                    rows.append([f"{t.t(category)} – {drawing_label}", o.parameter_id, o.tooth,
+                                 t.t("flank." + o.flank.value),
+                                 f"{o.raw_value or '—'} {o.raw_unit or ''}".strip(), v(r.verdict),
+                                 "; ".join(t.t("reason." + c.value) for c in r.reason_codes),
+                                 t.t("xlsx.recommend." + r.verdict.value)])
+        for req in d.requirements:
+            if req.key in d.missing_requirements:
+                rows.append([f"{t.t('xlsx.unresolved')} – {drawing_label}", req.parameter_id, None,
+                             t.t("flank." + req.flank.value), "", v(Verdict.INSUFFICIENT_DATA),
+                             t.t("reason.MISSING_MEASUREMENT"), t.t("xlsx.recommend.MISSING")])
     _table(sheets[3], headers, rows)
 
     # 05 AI assessment (deterministic only in S2)
@@ -215,7 +275,8 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
         (t.t("xlsx.reader_notes"), "; ".join(info.coverage_notes) if info and info.coverage_notes else t.t("history.none")),
         (t.t("xlsx.policy"), f"{run.policy.id} v{run.policy.version}: {run.policy.description}"),
         (t.t("xlsx.engine"), run.engine_version),
-        (t.t("xlsx.standard"), t.t("xlsx.no_standard")),
+        (t.t("xlsx.standard"), _standard_text(run, t)),
+        *(_drawing_reference_pairs(run, t, drawing_document, na) if run.drawing else []),
     ])
 
     # 08 Human review
@@ -225,12 +286,66 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
              f"{c.old_observation.raw_value or '—'} {c.old_observation.raw_unit or ''}".strip(),
              f"{c.new_observation.raw_value or '—'} {c.new_observation.raw_unit or ''}".strip(),
              c.author, c.reason, str(c.new_run_id)] for c in corrections]
+    for review in requirement_reviews or []:
+        req = review.requirement
+        rows.append([review.created_at.isoformat(), t.t("xlsx.requirement_confirmation"), req.parameter_id,
+                     _requirement_raw(req), t.t("state.HUMAN_VERIFIED"), review.author, review.reason,
+                     str(review.new_run_id)])
     _table(sheets[7], headers, rows)
     last = len(rows) + 3
     _put(sheets[7], last, 1, t.t("xlsx.human_disposition"), bold=True)
     _put(sheets[7], last, 2, t.t("disposition." + run.human_disposition.value))
     _put(sheets[7], last + 1, 1, t.t("xlsx.self_reported"))
     return wb
+
+
+def _drawing_summary_pairs(run: AnalysisRun, t: Translator, v: Any) -> list[tuple[str, Any]]:
+    d = run.drawing
+    assert d is not None
+    info, report = d.drawing, run.report_info
+    pairs: list[tuple[str, Any]] = [
+        (t.t("xlsx.drawing_verdict"), v(d.scoped_verdict.verdict)),
+        (t.t("xlsx.overall_verdict"), v(run.overall_verdict)),
+        (t.t("xlsx.drawing_part"), f"{info.part_number_raw or '—'} / {report.part_number_raw if report else '—'}"
+                                   f" ({t.t('match.' + d.part_match.value)})"),
+        (t.t("xlsx.drawing_revision"),
+         f"{info.revision_raw or '—'} / {report.drawing_revision_raw if report and report.drawing_revision_raw else '—'}"
+         f" ({t.t('match.' + d.revision_match.value)})"),
+        (t.t("xlsx.drawing_blockers"),
+         "; ".join(t.t("reason." + c.value) for c in d.scoped_verdict.reason_codes) or t.t("history.none")),
+        (t.t("xlsx.drawing_differences"), len(d.differences)),
+        (t.t("xlsx.drawing_missing"),
+         ", ".join(sorted({k.split("|")[0] for k in d.missing_requirements})) or t.t("history.none")),
+    ]
+    g = d.grades
+    if g is not None:
+        pairs.append((t.t("xlsx.grade"), f"{t.t('grade.' + g.status.value)} [{g.status.value}] · "
+                                         f"{g.limiting_grade or '—'} / {g.target_grade or '—'}"
+                                         + (f" · {t.t('drawing.grade_synthetic')}" if g.synthetic else "")))
+    return pairs
+
+
+def _standard_text(run: AnalysisRun, t: Translator) -> str:
+    g = run.drawing.grades if run.drawing else None
+    if g is None:
+        return t.t("xlsx.no_standard")
+    if not g.rule_id:  # not resolved: named on the drawing, nothing computed from it
+        return t.t("xlsx.standard_unsupported", standard=f"{g.standard} {g.edition}".strip() or "—")
+    text = f"{g.standard} {g.edition} — {g.rule_id} v{g.rule_version}"
+    return text + (f" {t.t('drawing.grade_synthetic')}" if g.synthetic else "")
+
+
+def _drawing_reference_pairs(run: AnalysisRun, t: Translator, doc: DocumentRef | None,
+                             na: str) -> list[tuple[str, Any]]:
+    d = run.drawing
+    assert d is not None
+    info = d.drawing
+    return [
+        (t.t("xlsx.drawing_document"), (doc.original_name if doc else None) or na),
+        (t.t("xlsx.drawing_sha"), (doc.sha256 if doc else None) or na),
+        (t.t("xlsx.drawing_reader"), f"{info.adapter_id} {info.adapter_version}"),
+        (t.t("xlsx.drawing_basis"), info.rule.raw_text if info.rule else t.t("history.none")),
+    ]
 
 
 def _summary_text(run: AnalysisRun, t: Translator) -> str:
@@ -242,11 +357,14 @@ def _summary_text(run: AnalysisRun, t: Translator) -> str:
 
 
 def export_run(run: AnalysisRun, path: Path, t: Translator, *, document: DocumentRef,
-               corrections: list[Correction], overwrite: bool = False) -> Path:
+               corrections: list[Correction], overwrite: bool = False,
+               drawing_document: DocumentRef | None = None,
+               requirement_reviews: list[RequirementReview] | None = None) -> Path:
     path = Path(path)
     if path.exists() and not overwrite:
         raise FileExistsError(path)
-    wb = build_workbook(run, t, document=document, corrections=corrections)
+    wb = build_workbook(run, t, document=document, corrections=corrections, drawing_document=drawing_document,
+                        requirement_reviews=requirement_reviews)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.stem}.{os.getpid()}.tmp.xlsx")
     try:
@@ -272,6 +390,8 @@ def verify_workbook(path: Path, run: AnalysisRun) -> None:
         raise ValueError("machine columns missing")
     id_col, code_col = header.index(RESULT_ID_HEADER) + 1, header.index(VERDICT_CODE_HEADER) + 1
     expected = {str(r.id): r.verdict.value for r in run.results}
+    if run.drawing is not None:
+        expected.update({str(r.id): r.verdict.value for r in run.drawing.results})
     found = {ws.cell(row=r, column=id_col).value: ws.cell(row=r, column=code_col).value
              for r in range(2, ws.max_row + 1)}
     if found != expected:
@@ -279,6 +399,8 @@ def verify_workbook(path: Path, run: AnalysisRun) -> None:
     summary = " ".join(str(c.value) for row in wb.worksheets[0].iter_rows() for c in row if c.value)
     if f"[{run.scoped_verdict.verdict.value}]" not in summary:
         raise ValueError("program verdict missing from summary")
+    if run.drawing is not None and f"[{run.overall_verdict.value}]" not in summary:
+        raise ValueError("overall verdict missing from summary")
 
 
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]+")

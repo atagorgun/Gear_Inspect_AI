@@ -1,8 +1,8 @@
 """Human value correction / confirmation -> a NEW analysis run.
 
 The source run is never modified. The whole run is re-evaluated (all rows),
-with the corrected observation replaced; device verdict, coverage, policy and
-report info are carried over unchanged. The reviewer name is self-reported.
+with the corrected observation replaced; device verdict, coverage, policy,
+report info and the drawing (re-evaluated) are carried over. The reviewer name is self-reported.
 Limit corrections and dispositions are task S5.
 """
 
@@ -12,11 +12,12 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import CorrectionKind, VerificationState
 from gearinspect.domain.models import AnalysisRun, Correction
 from gearinspect.domain.quantities import Quantity
 from gearinspect.persistence.repository import Repository
+
+from .drawings import rerun
 
 
 class CorrectionError(ValueError):
@@ -28,16 +29,7 @@ def _rerun(repo: Repository, run: AnalysisRun, old_id: UUID, new_obs, kind: Corr
     if not author.strip() or not reason.strip():
         raise CorrectionError("author and reason are required")
     observations = tuple(new_obs if o.id == old_id else o for o in run.observations)
-    new_run = analyze_report_limits(
-        observations,
-        policy=run.policy,
-        coverage=run.coverage,
-        device_verdict=run.device_verdict,
-        is_synthetic=run.is_synthetic,
-        document_id=run.document_id,
-        parent_run_id=run.id,
-        report_info=run.report_info,
-    )
+    new_run = rerun(repo, run, observations)  # drawing scope (if any) is re-evaluated as well
     correction = Correction(
         created_at=datetime.now(timezone.utc), kind=kind, source_run_id=run.id, new_run_id=new_run.id,
         old_observation=run.observation(old_id), new_observation=new_obs,

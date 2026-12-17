@@ -15,11 +15,20 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, func, select
 
-from gearinspect.domain.models import AnalysisRun, Correction, Document
+from gearinspect.domain.models import AnalysisRun, Correction, Document, RequirementReview
 from gearinspect.domain.quantities import decimal_to_str
 from gearinspect.domain.serialization import from_jsonable, to_json, to_jsonable
 
-from .schema import analysis_results, analysis_runs, corrections, documents, ocr_pages
+from .schema import (
+    analysis_results,
+    analysis_runs,
+    corrections,
+    documents,
+    library_documents,
+    library_pages,
+    ocr_pages,
+    requirement_reviews,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +42,7 @@ class RunSummary:
     policy_id: str
     is_synthetic: bool
     result_count: int
+    drawing_verdict: str | None = None  # S4; None = report-only analysis
 
 
 class Repository:
@@ -157,6 +167,9 @@ class Repository:
             "is_synthetic": run.is_synthetic,
             "snapshot_json": to_json(run),
         }
+        if run.drawing is not None:  # S4 columns only when used (report-only rows keep the S1-S3 shape)
+            run_row["drawing_document_id"] = str(run.drawing.drawing.document_id)
+            run_row["drawing_verdict"] = run.drawing.scoped_verdict.verdict.value
         result_rows = [
             {
                 "id": str(r.id),
@@ -172,11 +185,16 @@ class Repository:
                 "reason_codes": json.dumps([c.value for c in r.reason_codes]),
                 "snapshot_json": to_json(r),
             }
-            for r in run.results
+            for r in run.results + (run.drawing.results if run.drawing else ())
         ]
+        report_rows = result_rows[:len(run.results)]  # requirement_scope: column default REPORT_LIMITS
+        drawing_rows = [{**row, "requirement_scope": r.requirement_scope.value, "requirement_id": str(r.requirement_id)}
+                        for row, r in zip(result_rows[len(run.results):], run.drawing.results if run.drawing else (),
+                                          strict=True)]
         conn.execute(analysis_runs.insert().values(**run_row))
-        if result_rows:
-            conn.execute(analysis_results.insert(), result_rows)
+        for rows in (report_rows, drawing_rows):
+            if rows:
+                conn.execute(analysis_results.insert(), rows)
 
     def get_run_snapshot(self, run_id: UUID | str) -> dict[str, Any] | None:
         with self._engine.connect() as conn:
@@ -189,6 +207,7 @@ class Repository:
         count = (
             select(func.count())
             .where(analysis_results.c.run_id == analysis_runs.c.id)
+            .where(analysis_results.c.requirement_scope == "REPORT_LIMITS")
             .scalar_subquery()
         )
         query = (
@@ -209,9 +228,96 @@ class Repository:
                 policy_id=row["policy_id"],
                 is_synthetic=bool(row["is_synthetic"]),
                 result_count=int(row["result_count"]),
+                drawing_verdict=row["drawing_verdict"],
             )
             for row in rows
         ]
+
+    # -- drawing requirement confirmations (S4) ---------------------------
+    def save_requirement_review(self, review: RequirementReview, new_run: AnalysisRun) -> None:
+        if review.new_run_id != new_run.id:
+            raise ValueError("review does not belong to the new run")
+        with self._engine.begin() as conn:
+            self._insert_run(conn, new_run)
+            conn.execute(requirement_reviews.insert().values(
+                id=str(review.id), created_at=review.created_at.isoformat(),
+                drawing_document_id=str(review.drawing_document_id), requirement_key=review.requirement_key,
+                action=review.action, source_run_id=str(review.source_run_id), new_run_id=str(review.new_run_id),
+                author=review.author, reason=review.reason, snapshot_json=to_json(review)))
+
+    def confirmed_requirement_keys(self, drawing_document_id: UUID | str) -> frozenset[str]:
+        with self._engine.connect() as conn:
+            keys = conn.execute(
+                select(requirement_reviews.c.requirement_key)
+                .where(requirement_reviews.c.drawing_document_id == str(drawing_document_id))
+                .where(requirement_reviews.c.action == "CONFIRM")
+            ).scalars().all()
+        return frozenset(keys)
+
+    def requirement_reviews_for_runs(self, run_ids: list[str]) -> list[RequirementReview]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(requirement_reviews.c.snapshot_json)
+                .where(requirement_reviews.c.new_run_id.in_(run_ids))
+                .order_by(requirement_reviews.c.created_at)
+            ).scalars().all()
+        return [from_jsonable(RequirementReview, json.loads(r)) for r in rows]
+
+    # -- library (S4) -------------------------------------------------------
+    def add_library_document(self, row: dict[str, Any], pages: list[tuple[int, str, str]],
+                             fts: bool) -> None:
+        """Metadata + page texts (append-only) and, when available, the FTS5 index rows."""
+        with self._engine.begin() as conn:
+            conn.execute(library_documents.insert().values(**row))
+            if pages:
+                conn.execute(library_pages.insert(), [
+                    {"id": str(uuid4()), "library_id": row["id"], "page_index": i, "source": source, "text": text}
+                    for i, source, text in pages])
+                if fts:
+                    conn.exec_driver_sql(
+                        "INSERT INTO library_fts(text, library_id, page_index) VALUES (?, ?, ?)",
+                        [(text, row["id"], i) for i, _s, text in pages])
+
+    def library_documents(self) -> list[dict[str, Any]]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(select(library_documents).order_by(library_documents.c.imported_at.desc())
+                                ).mappings().all()
+        return [dict(r) for r in rows]
+
+    def library_page_sources(self) -> dict[tuple[str, int], str]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(select(library_pages.c.library_id, library_pages.c.page_index,
+                                       library_pages.c.source)).all()
+        return {(r[0], int(r[1])): r[2] for r in rows}
+
+    def library_document_for(self, document_id: UUID | str) -> dict[str, Any] | None:
+        with self._engine.connect() as conn:
+            row = conn.execute(select(library_documents)
+                               .where(library_documents.c.document_id == str(document_id))).mappings().first()
+        return dict(row) if row else None
+
+    def has_fts(self) -> bool:
+        with self._engine.connect() as conn:
+            found = conn.exec_driver_sql(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'library_fts'").first()
+        return found is not None
+
+    def search_library_fts(self, match: str, limit: int) -> list[dict[str, Any]]:
+        sql = ("SELECT f.library_id AS library_id, f.page_index AS page_index, "
+               "snippet(library_fts, 0, '[', ']', ' … ', 12) AS snippet, bm25(library_fts) AS score "
+               "FROM library_fts AS f WHERE library_fts MATCH ? ORDER BY score LIMIT ?")
+        with self._engine.connect() as conn:
+            rows = conn.exec_driver_sql(sql, (match, limit)).mappings().all()
+        return [dict(r) for r in rows]
+
+    def search_library_like(self, terms: list[str], limit: int) -> list[dict[str, Any]]:
+        query = select(library_pages.c.library_id, library_pages.c.page_index, library_pages.c.text)
+        for term in terms:
+            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            query = query.where(library_pages.c.text.ilike(f"%{escaped}%", escape="\\"))
+        with self._engine.connect() as conn:
+            rows = conn.execute(query.limit(limit)).mappings().all()
+        return [dict(r) for r in rows]
 
 
 def snapshot_equals(run: AnalysisRun, stored: dict[str, Any]) -> bool:

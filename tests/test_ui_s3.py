@@ -167,3 +167,28 @@ def test_text_layer_row_has_no_ocr_note(qapp, s2_context, write_report):
         assert h.ocr_context(h._observation()) is None
     finally:
         w.close()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="fake program is a shell script")
+def test_settings_choose_tesseract_program(qapp, s2_context, tmp_path, monkeypatch):
+    from test_ocr import _fake_tesseract
+
+    from gearinspect.ocr.tesseract import OcrProvider
+
+    monkeypatch.delenv("GEARINSPECT_TESSERACT", raising=False)
+    ctx, _ = s2_context
+    service = AnalysisService(ctx.repository, ctx.paths, ocr=OcrProvider())
+    w = _window(ctx, service)
+    try:
+        page = w.settings
+        assert "otomatik" in page.ocr_program.text() and not page.ocr_auto.isEnabled()
+        prog = _fake_tesseract(tmp_path / "Araçlar" / "Tesseract-OCR")
+        _wait(page.set_ocr_program(prog))
+        assert str(prog) in page.ocr_program.text() and page.ocr_auto.isEnabled()
+        assert "9.9-user" in page.ocr_status.text()
+        assert page.set_ocr_program(tmp_path / "yok.exe") is None
+        assert "kaydedilmedi" in page.ocr_status.text() and service.ocr_program() == prog
+        _wait(page.set_ocr_program(None))
+        assert service.ocr_program() is None and "otomatik" in page.ocr_program.text()
+    finally:
+        w.close()

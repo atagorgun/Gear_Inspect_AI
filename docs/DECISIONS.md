@@ -66,5 +66,20 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - Source launcher `GearInspect.vbs` (user request): starts `.venv\Scripts\pythonw.exe -m gearinspect` without a console. Risk: Microsoft plans to deprecate VBScript; the direct command stays documented.
 - Packaging: `packaging/build.py --tesseract-dir` copies a local Tesseract folder into `ocr/tesseract/`; the build fails if eng/deu/tur data or a license file is missing. Nothing is downloaded by the build.
 
+## 2026-12-17 — S3 closed, Tesseract location setting
+- S3 user-validated on Windows (12/12 checks). The user has no administrator rights and could not change the system PATH. Added **Settings → "tesseract.exe konumunu seç…"**: the chosen file is stored in `<data>/settings/ocr.json` and tried first; automatic discovery (env var, bundled, Program Files/LocalAppData, PATH) is kept as fallback, and an unusable choice is reported with its reason. No machine-specific path is in the sources (test). No admin rights or PATH change needed.
+
+## 2026-12-17 — S4 implementation decisions (pending user review)
+- Drawing input: only the invented SYNTHETIC format `GI-SYNTH-DRW-1` (title block: part, revision, units, gear type, tolerance basis; one requirement table: parameter, kind, flank, lower, upper, unit, method, basis; end marker). No real drawing template, title-block layout or symbol convention was invented; real drawings are rejected (`DRAWING_UNKNOWN_LAYOUT`). DWG not supported.
+- Fail closed: if a drawing is given and cannot be read, the whole analysis fails and nothing is saved (no silent report-only result). A drawing selected as a report is named (`DRAWING_GIVEN_AS_REPORT`).
+- Requirement trust: table rows read from the text layer with consistent units are VERIFIED (format validation); a differing unit, an ambiguous or missing cell, a RULE row with limits, or OCR → CANDIDATE. Only CANDIDATE can be confirmed by a person; CONFLICT/UNREADABLE cannot.
+- Separate scopes, overall verdict = most severe; the report verdict is never changed by a drawing. Drawing result rows are stored as separate `analysis_results` rows (scope + requirement ID).
+- Requirement confirmations are reused for the same drawing document and the same requirement row (key includes a hash of the row text). Reason: a reading confirmation is a fact about that document, like an OCR value confirmation; it is not an acceptance, concession or disposition. A changed drawing (different hash) needs a new confirmation.
+- Rule registry: validated list empty (BLOCKED: no licensed sources). Synthetic rule set `GI-SYNTH-RULES-1` with invented numbers, isolated (synthetic report AND synthetic drawing). A real standard named on a drawing (e.g. ISO 1328-1 | 2013 | 6) is shown as UNSUPPORTED; nothing is computed from it.
+- Achieved grade returns the tightest **proven** grade (conservative when a tighter grade is undecided under an uncertainty policy) and keeps the target grade separate.
+- Library: import requires an explicit authorization checkbox; metadata (edition, authority, access) is recorded as stated by the user, not verified. User search text is always quoted for FTS5. Imported documents are references only. Embeddings: BLOCKED (no approved local embedding model).
+- UI kept minimal as requested (no visual polish): New analysis drawing picker; History "Teknik resim gereksinimleri" tab, "Gereksinimi onayla", "Resim ekle…"; new Library page.
+- Version 0.3.0, engine 0.3.0-s4. Self-test 11 checks (+ drawings, library).
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

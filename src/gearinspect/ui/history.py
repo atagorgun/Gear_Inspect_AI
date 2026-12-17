@@ -1,4 +1,4 @@
-"""History: runs, per-row results, source evidence, corrections and Excel export."""
+"""History: runs, per-row results, drawing requirements, source evidence, corrections and Excel export."""
 
 from __future__ import annotations
 
@@ -21,16 +21,19 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSplitter,
     QTableWidget,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from gearinspect.app.corrections import CorrectionError
+from gearinspect.app.drawings import RequirementReviewError
+from gearinspect.app.pipeline import JobStatus
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
 from gearinspect.persistence.repository import RunSummary
 
-from .common import heading, item, limits_text, um
+from .common import drawing_summary_text, heading, item, limits_text, requirement_text, um
 from .dialogs import ExplanationDialog, ReviewDialog, explanation_text
 from .tasks import BackgroundTask
 
@@ -40,11 +43,14 @@ CONTEXT_POINTS = 60  # page band shown above/below the evidence region
 CONTEXT_LEFT_POINTS = 230  # enough to include the row label to the left of a value
 CONTEXT_RIGHT_POINTS = 120
 
-RUN_COLUMNS = ("history.col.date", "history.col.data", "history.col.program", "history.col.device",
-               "history.col.human", "history.col.scope", "history.col.rows")
+RUN_COLUMNS = ("history.col.date", "history.col.data", "history.col.program", "history.col.drawing",
+               "history.col.device", "history.col.human", "history.col.scope", "history.col.rows")
 RESULT_COLUMNS = ("results.col.parameter", "results.col.tooth", "results.col.flank", "results.col.raw",
                   "results.col.limits", "results.col.device", "results.col.nominal",
                   "results.col.verdict", "results.col.margin", "results.col.reasons")
+DRAWING_COLUMNS = ("results.col.parameter", "results.col.flank", "drawing.col.requirement",
+                   "drawing.col.limits", "drawing.col.state", "results.col.raw", "drawing.col.report_limits",
+                   "results.col.verdict", "results.col.reasons")
 
 
 class HistoryPage(QWidget):
@@ -58,6 +64,8 @@ class HistoryPage(QWidget):
         self._runs: list[RunSummary] = []
         self._selected_id: str | None = None
         self._selected_obs: str | None = None
+        self._selected_req: str | None = None  # drawing requirement selected in the drawing tab
+        self._drawing_rows: list[tuple[str, str | None]] = []  # (requirement id, observation id)
         self._snapshot: dict[str, Any] | None = None
         self._page_cache: dict[tuple[str, int], bytes | None] = {}
         self._message: str = ""
@@ -77,6 +85,25 @@ class HistoryPage(QWidget):
         self.results_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.results_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.results_table.itemSelectionChanged.connect(self._on_select_row)
+        self.drawing_summary = QLabel()
+        self.drawing_summary.setWordWrap(True)
+        self.drawing_summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.drawing_table = QTableWidget(0, len(DRAWING_COLUMNS))
+        self.drawing_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.drawing_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.drawing_table.itemSelectionChanged.connect(self._on_select_requirement)
+        drawing_tab = QWidget()
+        dt_layout = QVBoxLayout(drawing_tab)
+        dt_layout.setContentsMargins(0, 0, 0, 0)
+        dt_layout.addWidget(self.drawing_summary)
+        dt_layout.addWidget(self.drawing_table, 1)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.results_table, "")
+        self.tabs.addTab(drawing_tab, "")
+        self.confirm_requirement_button = QPushButton()
+        self.confirm_requirement_button.clicked.connect(self._confirm_requirement_clicked)
+        self.attach_drawing_button = QPushButton()
+        self.attach_drawing_button.clicked.connect(self._attach_drawing_clicked)
 
         self.evidence_text = QLabel()
         self.evidence_text.setWordWrap(True)
@@ -107,6 +134,7 @@ class HistoryPage(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.heading)
         top.addStretch(1)
+        top.addWidget(self.attach_drawing_button)
         top.addWidget(self.explain_button)
         top.addWidget(self.export_language)
         top.addWidget(self.export_button)
@@ -115,6 +143,7 @@ class HistoryPage(QWidget):
         actions.addWidget(self.confirm_button)
         actions.addWidget(self.correct_button)
         actions.addWidget(self.cross_check_button)
+        actions.addWidget(self.confirm_requirement_button)
         actions.addStretch(1)
         evidence = QWidget()
         ev_layout = QVBoxLayout(evidence)
@@ -123,7 +152,7 @@ class HistoryPage(QWidget):
         ev_layout.addLayout(actions)
         ev_layout.addWidget(scroll, 1)
         lower = QSplitter(Qt.Orientation.Horizontal)
-        lower.addWidget(self.results_table)
+        lower.addWidget(self.tabs)
         lower.addWidget(evidence)
         lower.setSizes([650, 450])
         layout = QVBoxLayout(self)
@@ -141,6 +170,7 @@ class HistoryPage(QWidget):
     def select_run(self, run_id: str) -> None:
         self._selected_id = run_id
         self._selected_obs = None
+        self._selected_req = None
         self._render()
 
     def _on_select_run(self) -> None:
@@ -148,14 +178,31 @@ class HistoryPage(QWidget):
         if rows:
             new_id = self._runs[rows[0].row()].id
             if new_id != self._selected_id:
-                self._selected_id, self._selected_obs = new_id, None
+                self._selected_id, self._selected_obs, self._selected_req = new_id, None, None
             self._render_details()
 
     def _on_select_row(self) -> None:
         rows = self.results_table.selectionModel().selectedRows()
         if rows:
             self._selected_obs = self.results_table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole)
+            self._selected_req = None
         self._render_evidence()
+
+    def _on_select_requirement(self) -> None:
+        rows = self.drawing_table.selectionModel().selectedRows()
+        if rows and rows[0].row() < len(self._drawing_rows):
+            self._selected_req, self._selected_obs = self._drawing_rows[rows[0].row()]
+        self._render_evidence()
+
+    def select_requirement(self, requirement_id: str) -> None:
+        """Select the first drawing row of a requirement (used by tests and after a confirmation)."""
+        for i, (req_id, _obs) in enumerate(self._drawing_rows):
+            if req_id == requirement_id:
+                self.tabs.setCurrentIndex(1)
+                self.drawing_table.selectRow(i)
+                self._selected_req, self._selected_obs = self._drawing_rows[i]
+                self._render_evidence()
+                return
 
     # -- rendering -------------------------------------------------------------
     def _render(self) -> None:
@@ -169,6 +216,7 @@ class HistoryPage(QWidget):
                 r.created_at[:19].replace("T", " "),
                 t("history.synthetic") if r.is_synthetic else t("history.real"),
                 t("verdict." + r.program_verdict),
+                t("verdict." + r.drawing_verdict) if r.drawing_verdict else "—",
                 t("device." + r.device_verdict),
                 t("disposition." + r.human_disposition),
                 t("scope." + r.requirement_scope),
@@ -193,6 +241,7 @@ class HistoryPage(QWidget):
             self.summary.setText(t("history.select_run"))
             self.results_table.setRowCount(0)
             self.results_table.blockSignals(False)
+            self._render_drawing(None)
             self._render_evidence()
             return
         sv = snap["scoped_verdict"]
@@ -232,7 +281,60 @@ class HistoryPage(QWidget):
                 self.results_table.selectRow(i)
         self.results_table.resizeColumnsToContents()
         self.results_table.blockSignals(False)
+        self._render_drawing(snap)
         self._render_evidence()
+
+    def _render_drawing(self, snap: dict[str, Any] | None) -> None:
+        """Drawing scope: kept apart from report limits; every row cites the drawing requirement."""
+        t = self._tr.t
+        self.drawing_table.blockSignals(True)
+        self.drawing_table.clearSelection()
+        self.drawing_table.setHorizontalHeaderLabels([t(k) for k in DRAWING_COLUMNS])
+        self._drawing_rows = []
+        d = snap.get("drawing") if snap else None
+        if not d:
+            self.drawing_summary.setText(t("drawing.none") if snap else "")
+            self.drawing_table.setRowCount(0)
+            self.drawing_table.blockSignals(False)
+            return
+        self.drawing_summary.setText(drawing_summary_text(self._tr, snap))
+        obs_by_id = {o["id"]: o for o in snap["observations"]}
+        report_by_obs = {r["observation_id"]: r for r in snap["results"]}
+        rows: list[tuple[str, str | None, tuple[str, ...]]] = []
+        for req in d["requirements"]:
+            results = [r for r in d["results"] if r.get("requirement_id") == req["id"]]
+            for r in results:
+                o = obs_by_id.get(r["observation_id"], {})
+                rep = report_by_obs.get(r["observation_id"])
+                rows.append((req["id"], r["observation_id"], (
+                    req["parameter_id"], t("flank." + (o.get("flank") or req["flank"])),
+                    requirement_text(req), limits_text(r["evaluated_bound"]),
+                    t("state." + req["verification_state"]),
+                    f"{o.get('raw_value') or '—'} {o.get('raw_unit') or ''}".strip(),
+                    limits_text(rep["evaluated_bound"]) if rep else "—",
+                    t("verdict." + r["verdict"]), "; ".join(t("reason." + c) for c in r["reason_codes"]))))
+            if not results:
+                missing = req["key"] in d["missing_requirements"]
+                rows.append((req["id"], None, (
+                    req["parameter_id"], t("flank." + req["flank"]), requirement_text(req),
+                    limits_text(req["bound"]), t("state." + req["verification_state"]), "—", "—",
+                    t("drawing.no_measurement") if missing else "—",
+                    t("reason.MISSING_MEASUREMENT") if missing else "")))
+        self.drawing_table.setRowCount(len(rows))
+        for i, (req_id, obs_id, values) in enumerate(rows):
+            self._drawing_rows.append((req_id, obs_id))
+            for j, v in enumerate(values):
+                self.drawing_table.setItem(i, j, item(v, req_id if j == 0 else None))
+            if req_id == self._selected_req and obs_id == self._selected_obs:
+                self.drawing_table.selectRow(i)
+        self.drawing_table.resizeColumnsToContents()
+        self.drawing_table.blockSignals(False)
+
+    def _requirement(self) -> dict[str, Any] | None:
+        d = (self._snapshot or {}).get("drawing")
+        if not d or not self._selected_req:
+            return None
+        return next((r for r in d["requirements"] if r["id"] == self._selected_req), None)
 
     def _observation(self) -> dict[str, Any] | None:
         if not self._snapshot or not self._selected_obs:
@@ -248,6 +350,16 @@ class HistoryPage(QWidget):
         ai = self._service.ai_settings() if o is not None else None  # small local file
         self.cross_check_button.setEnabled(o is not None and o["value"] is not None and not self._busy()
                                            and ai is not None and ai.enabled and bool(ai.vision_model.strip()))
+        req = self._requirement()
+        self.attach_drawing_button.setEnabled(has_run and not self._busy())
+        self.confirm_requirement_button.setEnabled(
+            req is not None and bool(req["evidence"]) and req["verification_state"] == "CANDIDATE")
+        if req is not None:  # a drawing row: evidence of the requirement on the drawing
+            self.correct_button.setEnabled(False)
+            self.confirm_button.setEnabled(False)
+            self.cross_check_button.setEnabled(False)
+            self._render_requirement_evidence(req)
+            return
         self.correct_button.setEnabled(o is not None)
         self.confirm_button.setEnabled(o is not None and o["value"] is not None)
         self.evidence_image.clear()
@@ -269,8 +381,27 @@ class HistoryPage(QWidget):
         else:
             self.evidence_image.setPixmap(pixmap)
 
+    def _render_requirement_evidence(self, req: dict[str, Any]) -> None:
+        t = self._tr.t
+        self.evidence_image.clear()
+        ev = req["evidence"][0] if req["evidence"] else None
+        if ev is None:
+            self.evidence_text.setText(t("evidence.none"))
+            return
+        bbox = ev.get("bbox")
+        region = (f"{bbox['x0']}, {bbox['y0']} – {bbox['x1']}, {bbox['y1']}" if bbox else "—")
+        self.evidence_text.setText(t("evidence.requirement", page=ev["page_index"] + 1, region=region,
+                                     text=ev["original_text"], method=ev["extraction_method"],
+                                     state=t("state." + req["verification_state"])))
+        pixmap = self._evidence_pixmap(ev)
+        if pixmap is None:
+            self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))
+        else:
+            self.evidence_image.setPixmap(pixmap)
+
     def _evidence_pixmap(self, ev: dict[str, Any]) -> QPixmap | None:
-        doc_id = self._snapshot.get("document_id") if self._snapshot else None
+        # Evidence names its own document (report or drawing); older snapshots fall back to the run's.
+        doc_id = ev.get("document_id") or (self._snapshot.get("document_id") if self._snapshot else None)
         if not doc_id:
             return None
         key = (doc_id, ev["page_index"])
@@ -314,6 +445,62 @@ class HistoryPage(QWidget):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         self.apply_review(mode, dialog.values())
+
+    def _confirm_requirement_clicked(self) -> None:
+        req = self._requirement()
+        if req is None:
+            return
+        dialog = ReviewDialog(self._tr, "confirm", f"{req['parameter_id']}: {requirement_text(req)}", self,
+                              ocr_context=None)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        self.confirm_requirement(dialog.values())
+
+    def confirm_requirement(self, values: dict[str, str]) -> str | None:
+        """Confirm the selected drawing requirement as read -> new run. Returns the new run id."""
+        req = self._requirement()
+        if req is None or self._selected_id is None:
+            return None
+        try:
+            new_run, _review = self._service.confirm_requirement(self._selected_id, UUID(req["id"]), **values)
+        except RequirementReviewError as exc:
+            self._show_message(self._tr.t("review.invalid", detail=str(exc)))
+            return None
+        self._show_message(self._tr.t("drawing.confirmed", run=str(new_run.id)[:8]))
+        self._selected_id, self._selected_obs, self._selected_req = str(new_run.id), None, None
+        self.run_created.emit(str(new_run.id))
+        return str(new_run.id)
+
+    def _attach_drawing_clicked(self) -> None:
+        if self._selected_id is None:
+            return
+        name, _ = QFileDialog.getOpenFileName(self, self._tr.t("drawing.attach"), "", "PDF (*.pdf)")
+        if name:
+            self.attach_drawing(Path(name))
+
+    def attach_drawing(self, path: Path) -> BackgroundTask | None:
+        """Evaluate a drawing against the selected run in the background -> new run."""
+        if self._selected_id is None:
+            return None
+        run_id = self._selected_id
+        self._show_message(self._tr.t("drawing.attaching"))
+        holder: list[BackgroundTask] = []
+        task = self._run(lambda: self._service.attach_drawing(run_id, path),
+                         self._attach_done)
+        holder.append(task)
+        return task
+
+    def _attach_done(self, outcome: Any, error: Any) -> None:
+        t = self._tr.t
+        if error is not None or outcome is None:
+            self._show_message(t("new.failed", reason=t("error.INTERNAL_ERROR")))
+            return
+        if outcome.status is not JobStatus.DONE or outcome.run is None:
+            self._show_message(t("new.failed", reason=t("error." + (outcome.code or "INTERNAL_ERROR"))))
+            return
+        self._show_message(t("drawing.attached", run=str(outcome.run.id)[:8]))
+        self._selected_id, self._selected_obs, self._selected_req = str(outcome.run.id), None, None
+        self.run_created.emit(str(outcome.run.id))
 
     def ocr_context(self, o: dict[str, Any]) -> str | None:
         """For OCR-read rows: the value, unit and limits the confirmation covers."""
@@ -446,6 +633,10 @@ class HistoryPage(QWidget):
         self.export_button.setText(t("export.button"))
         self.explain_button.setText(t("explain.button"))
         self.cross_check_button.setText(t("crosscheck.button"))
+        self.confirm_requirement_button.setText(t("drawing.confirm_button"))
+        self.attach_drawing_button.setText(t("drawing.attach"))
+        self.tabs.setTabText(0, t("history.tab.report"))
+        self.tabs.setTabText(1, t("history.tab.drawing"))
         for i, code in enumerate(SUPPORTED_LANGUAGES):
             self.export_language.setItemText(i, t("export.language", language=t("lang." + code)))
         self.message.setText(self._message)

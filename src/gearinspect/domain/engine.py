@@ -11,7 +11,7 @@ from .enums import DeviceVerdict, RequirementScope
 from .evaluation import evaluate_report_limits
 from .models import AnalysisRun, CoverageSpec, DecisionPolicy, Observation, ReportInfo
 
-ENGINE_VERSION = "0.2.0-s2"
+ENGINE_VERSION = "0.3.0-s4"
 
 
 def _utc_now() -> datetime:

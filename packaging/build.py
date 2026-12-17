@@ -76,6 +76,7 @@ def verify_layout() -> None:
         "migration env": internal / "gearinspect" / "persistence" / "migrations" / "env.py",
         "migration 0002": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0002_corrections.py",
         "migration 0003": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0003_ocr_pages.py",
+        "migration 0004": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0004_drawings_library.py",
         "font": internal / "gearinspect" / "synthetic" / "fonts" / "LiberationSans-Regular.ttf",
         "build info": internal / "gearinspect" / "_build_info.json",
     }
@@ -83,6 +84,11 @@ def verify_layout() -> None:
     pdfs = list((APP_DIR / "examples").glob("SYNTHETIC_*.pdf"))
     if len(pdfs) != 12:
         missing.append(f"examples: expected 12 PDFs, found {len(pdfs)}")
+    from gearinspect.synthetic.drawing_generator import drawing_example_files
+
+    drawing_pdfs = list((APP_DIR / "examples" / "drawings").glob("SYNTHETIC_*.pdf"))
+    if len(drawing_pdfs) != len(drawing_example_files()):
+        missing.append(f"examples/drawings: expected {len(drawing_example_files())} PDFs, found {len(drawing_pdfs)}")
     pdfium = [p for p in internal.rglob("*pdfium*") if p.suffix.lower() in (".dll", ".so", ".dylib")]
     if not pdfium:
         missing.append("PDFium library (pypdfium2_raw)")

@@ -51,6 +51,7 @@ class SyntheticReport:
     format_line: str = fmt.FORMAT_LINE
     rows_per_page: int = ROWS_PER_PAGE
     extra_lines: list[str] = field(default_factory=list)  # free text after the header
+    drawing_revision: str | None = None  # S4: printed only when set (older examples unchanged)
 
 
 def _localize_number(text: str, language: str) -> str:
@@ -94,8 +95,12 @@ def render(report: SyntheticReport, *, fake_encryption: bool = False) -> bytes:
                 TextItem(40, 76, f"{lang['overall']}: {report.overall}"),
                 TextItem(40, 90, f"{lang['mandatory']}: {' '.join(report.mandatory)}"),
             ]
+            extra_top = 104
+            if report.drawing_revision is not None:
+                items.append(TextItem(40, 104, f"{lang['drawing_revision']}: {report.drawing_revision}"))
+                extra_top = 116
             for j, line in enumerate(report.extra_lines):
-                items.append(TextItem(40, 104 + 12 * j, line))
+                items.append(TextItem(40, extra_top + 12 * j, line))
         items.append(TextItem(480, 810, f"{lang['page']} {index + 1}/{len(chunks)}"))
         headers = lang["headers"]
         for col in fmt.COLUMNS:
@@ -192,10 +197,14 @@ def scanned_example_files() -> dict[str, bytes]:
 
 
 def write_examples(directory: Path, *, overwrite: bool = False) -> list[Path]:
+    from .drawing_generator import drawing_example_files  # drawing examples (S4) use this module
+
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "scanned").mkdir(exist_ok=True)
+    (directory / "drawings").mkdir(exist_ok=True)
     written = []
-    files = {**example_files(), **{f"scanned/{k}": v for k, v in scanned_example_files().items()}}
+    files = {**example_files(), **{f"scanned/{k}": v for k, v in scanned_example_files().items()},
+             **{f"drawings/{k}": v for k, v in drawing_example_files().items()}}
     for file_name, data in files.items():
         target = directory / file_name
         with open(target, "wb" if overwrite else "xb") as fh:

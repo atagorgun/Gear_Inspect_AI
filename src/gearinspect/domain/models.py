@@ -19,11 +19,15 @@ from .enums import (
     CorrectionKind,
     DeviceVerdict,
     Flank,
+    GearType,
+    GradeStatus,
     HumanDisposition,
     LimitType,
+    MatchState,
     ObservationScope,
     PolicyKind,
     ReasonCode,
+    RequirementOrigin,
     RequirementScope,
     SourceKind,
     ValueKind,
@@ -31,6 +35,7 @@ from .enums import (
     VerificationState,
 )
 from .quantities import Quantity, require_finite_decimal
+from .serialization import OMIT_NONE
 
 
 def _check_enum(value: object, enum_type: type[Enum], name: str) -> None:
@@ -265,6 +270,7 @@ class EvaluationResult:
     reason_codes: tuple[ReasonCode, ...]
     policy_id: str
     policy_version: str
+    requirement_id: UUID | None = field(default=None, metadata=OMIT_NONE)  # drawing rows only
 
     @property
     def excess(self) -> Quantity | None:
@@ -308,6 +314,139 @@ class ReportInfo:
     part_number_raw: str | None
     synthetic_format: bool
     coverage_notes: tuple[str, ...] = ()
+    # Drawing revision the report says the part was measured against (S4); None = not stated.
+    drawing_revision_raw: str | None = field(default=None, metadata=OMIT_NONE)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RuleRef:
+    """A tolerance basis named on a drawing (e.g. a standard, its edition and a grade), as printed."""
+
+    raw_text: str
+    standard: str | None = None
+    edition: str | None = None
+    grade: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Requirement:
+    """One drawing requirement with provenance. ``key`` is stable for the same drawing content."""
+
+    id: UUID = field(default_factory=uuid4)
+    key: str
+    parameter_id: str
+    flank: Flank
+    value_kind: ValueKind
+    bound: Bound | None
+    raw_lower: str | None
+    raw_upper: str | None
+    raw_unit: str | None
+    origin: RequirementOrigin
+    method: str | None = None
+    rule: RuleRef | None = None
+    rule_id: str | None = None  # set when the bound was taken from a registered rule
+    rule_version: str | None = None
+    evidence: tuple[Evidence, ...] = ()
+    verification_state: VerificationState = VerificationState.CANDIDATE
+
+    def __post_init__(self) -> None:
+        _check_uuid(self.id, "id")
+        _check_enum(self.flank, Flank, "flank")
+        _check_enum(self.value_kind, ValueKind, "value_kind")
+        _check_enum(self.origin, RequirementOrigin, "origin")
+        _check_enum(self.verification_state, VerificationState, "verification_state")
+        _check_optional(self.bound, Bound, "bound")
+        if self.bound is not None and self.bound.source is not RequirementScope.DRAWING_REQUIREMENTS:
+            raise ValueError("drawing requirement bounds must have source DRAWING_REQUIREMENTS")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DrawingInfo:
+    """What the drawing reader recognised (title block, gear type, tolerance basis)."""
+
+    document_id: UUID
+    adapter_id: str
+    adapter_version: str
+    layout: str | None
+    part_number_raw: str | None
+    revision_raw: str | None
+    units_raw: str | None
+    gear_type: GearType
+    synthetic_format: bool
+    coverage_verified: bool
+    rule: RuleRef | None = None
+    notes: tuple[str, ...] = ()
+    evidence: tuple[Evidence, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LimitDifference:
+    """Report limit and drawing requirement differ for the same observation (shown, never merged)."""
+
+    observation_id: UUID
+    requirement_id: UUID
+    parameter_id: str
+    report_bound: Bound | None
+    drawing_bound: Bound | None
+    report_verdict: Verdict
+    drawing_verdict: Verdict
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GradeResult:
+    """Achieved grade of one characteristic under one rule (never interpolated)."""
+
+    parameter_id: str
+    flank: Flank
+    rule_id: str
+    rule_version: str
+    status: GradeStatus
+    grade: str | None
+    observation_ids: tuple[UUID, ...]
+    evaluated_bound: Bound | None
+    reason_codes: tuple[ReasonCode, ...]
+    tighter_grade_undecided: bool = False
+    nominal_only: bool = True
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GradeSummary:
+    """Scoped limiting grade: only for the characteristics that were measured and evaluated."""
+
+    rule_id: str
+    rule_version: str
+    standard: str
+    edition: str
+    synthetic: bool
+    status: GradeStatus
+    limiting_grade: str | None
+    target_grade: str | None  # from the drawing; never changed by the achieved grade
+    complete: bool  # all characteristics the rule requires were evaluated
+    missing_parameters: tuple[str, ...]
+    results: tuple[GradeResult, ...]
+    reason_codes: tuple[ReasonCode, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DrawingEvaluation:
+    """Drawing-requirement scope of a run, kept apart from the report-limit scope."""
+
+    drawing: DrawingInfo
+    requirements: tuple[Requirement, ...]
+    part_match: MatchState
+    revision_match: MatchState
+    results: tuple[EvaluationResult, ...]
+    scoped_verdict: ScopedVerdict
+    differences: tuple[LimitDifference, ...] = ()
+    missing_requirements: tuple[str, ...] = ()  # requirement keys without any bound measurement
+    grades: GradeSummary | None = None
+
+    def requirement(self, requirement_id: UUID) -> Requirement:
+        for r in self.requirements:
+            if r.id == requirement_id:
+                return r
+        raise KeyError(requirement_id)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -328,10 +467,24 @@ class AnalysisRun:
     document_id: UUID | None = None
     parent_run_id: UUID | None = None
     report_info: ReportInfo | None = None
+    drawing: DrawingEvaluation | None = field(default=None, metadata=OMIT_NONE)  # S4, optional
 
     def __post_init__(self) -> None:
         if self.created_at.tzinfo is None:
             raise ValueError("created_at must be timezone-aware")
+
+    @property
+    def overall_verdict(self) -> Verdict:
+        """Most severe of the report-limit and drawing verdicts (a drawing never rescues a report NOK)."""
+        verdicts = [self.scoped_verdict.verdict]
+        if self.drawing is not None:
+            verdicts.append(self.drawing.scoped_verdict.verdict)
+        for v in (Verdict.NOK, Verdict.REVIEW_REQUIRED, Verdict.INSUFFICIENT_DATA):
+            if v in verdicts:
+                return v
+        if any(v is not Verdict.OK for v in verdicts):
+            return Verdict.INSUFFICIENT_DATA  # fail closed for any value outside the scoped set
+        return Verdict.OK
 
     def observation(self, observation_id: UUID) -> Observation:
         for o in self.observations:
@@ -366,8 +519,42 @@ class Correction:
             raise ValueError("created_at must be timezone-aware")
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RequirementReview:
+    """Append-only human confirmation of one drawing requirement as read.
+
+    It applies to the exact drawing document and requirement content (``requirement_key``);
+    ``author`` is self-reported. It creates ``new_run_id``; earlier runs are unchanged.
+    """
+
+    id: UUID = field(default_factory=uuid4)
+    created_at: datetime
+    drawing_document_id: UUID
+    requirement_key: str
+    source_run_id: UUID
+    new_run_id: UUID
+    requirement: Requirement
+    author: str
+    reason: str
+    action: str = "CONFIRM"
+
+    def __post_init__(self) -> None:
+        if not self.author.strip() or not self.reason.strip():
+            raise ValueError("author and reason are required")
+        if self.created_at.tzinfo is None:
+            raise ValueError("created_at must be timezone-aware")
+
+
 __all__ = [
     "AnalysisRun",
+    "RequirementReview",
+    "DrawingEvaluation",
+    "DrawingInfo",
+    "GradeResult",
+    "GradeSummary",
+    "LimitDifference",
+    "Requirement",
+    "RuleRef",
     "BBox",
     "Bound",
     "Correction",

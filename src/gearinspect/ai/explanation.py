@@ -124,7 +124,7 @@ def build_input(run: AnalysisRun) -> dict[str, Any]:
         counts[r.verdict.value] = counts.get(r.verdict.value, 0) + 1
     sv = run.scoped_verdict
     notes = run.report_info.coverage_notes if run.report_info else ()
-    return {
+    data = {
         "scope": sv.scope.value,
         "program_verdict": sv.verdict.value,
         "device_verdict": run.device_verdict.value,
@@ -139,6 +139,17 @@ def build_input(run: AnalysisRun) -> dict[str, Any]:
         "results_total": len(run.results),
         "results": rows,
     }
+    if run.drawing is not None:  # S4: separate scope; only engine verdicts and reason codes
+        dsv = run.drawing.scoped_verdict
+        data["drawing"] = {
+            "drawing_verdict": dsv.verdict.value,
+            "overall_verdict": run.overall_verdict.value,
+            "drawing_reasons": [c.value for c in dsv.reason_codes],
+            "part_match": run.drawing.part_match.value,
+            "revision_match": run.drawing.revision_match.value,
+            "missing_requirements": sorted({k.split("|")[0] for k in run.drawing.missing_requirements}),
+        }
+    return data
 
 
 # -- validation ------------------------------------------------------------------------------
@@ -206,6 +217,8 @@ def validate(answer: dict[str, Any], data: dict[str, Any]) -> list[str]:
             problems.append("APPROVAL_LANGUAGE")
 
     overall = {data["program_verdict"], data["device_verdict"]}
+    if "drawing" in data:
+        overall |= {data["drawing"]["drawing_verdict"], data["drawing"]["overall_verdict"]}
     for word in _verdict_words(answer["summary"]):
         if word not in overall:
             problems.append("VERDICT_CONTRADICTION")
@@ -254,6 +267,11 @@ def deterministic(run: AnalysisRun, tr: Translator) -> Explanation:
         limitations.append(t("explain.limit.missing", parameters=", ".join(data["missing_parameters"])))
     if data["synthetic"]:
         limitations.append(t("explain.limit.synthetic"))
+    if "drawing" in data:
+        d = data["drawing"]
+        summary += " " + t("explain.drawing", drawing=t("verdict." + d["drawing_verdict"]),
+                           overall=t("verdict." + d["overall_verdict"]),
+                           reasons=", ".join(t("reason." + c) for c in d["drawing_reasons"]) or "-")
     return Explanation(summary, tuple(issues), tuple(limitations), tuple(i.result_id for i in issues),
                        SOURCE_DETERMINISTIC)
 

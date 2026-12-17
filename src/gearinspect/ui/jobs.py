@@ -17,16 +17,24 @@ class _Worker(QObject):
     progressed = Signal(str)
     finished = Signal(object)
 
-    def __init__(self, service: AnalysisService, path: Path, token: CancelToken) -> None:
+    def __init__(self, service: AnalysisService, path: Path, token: CancelToken, drawing: Path | None,
+                 attach_to: str | None) -> None:
         super().__init__()
         self._service, self._path, self._token = service, path, token
+        self._drawing, self._attach_to = drawing, attach_to
 
     @Slot()
     def run(self) -> None:
+        def progress(stage):  # type: ignore[no-untyped-def]
+            self.progressed.emit(stage.value)
+
         try:
-            outcome = self._service.analyze_pdf(
-                self._path, cancel=self._token, progress=lambda stage: self.progressed.emit(stage.value)
-            )
+            if self._attach_to is not None:  # path is the drawing, evaluated against an existing run
+                outcome = self._service.attach_drawing(self._attach_to, self._path, cancel=self._token,
+                                                       progress=progress)
+            else:
+                outcome = self._service.analyze_pdf(self._path, cancel=self._token, progress=progress,
+                                                    drawing=self._drawing)
         except Exception:  # never let a worker die silently
             _log.exception("analysis job failed")
             outcome = JobOutcome(JobStatus.FAILED, "INTERNAL_ERROR")
@@ -39,11 +47,12 @@ class AnalysisJob(QObject):
     progressed = Signal(str)
     finished = Signal(object)
 
-    def __init__(self, service: AnalysisService, path: Path) -> None:
+    def __init__(self, service: AnalysisService, path: Path, *, drawing: Path | None = None,
+                 attach_to: str | None = None) -> None:
         super().__init__()
         self.token = CancelToken()
         self._thread = QThread()
-        self._worker = _Worker(service, path, self.token)
+        self._worker = _Worker(service, path, self.token, drawing, attach_to)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.progressed.connect(self.progressed)

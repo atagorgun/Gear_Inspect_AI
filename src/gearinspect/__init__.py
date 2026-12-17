@@ -1,3 +1,3 @@
 """GearInspect AI - offline decision-support assistant for gear measurement reports."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

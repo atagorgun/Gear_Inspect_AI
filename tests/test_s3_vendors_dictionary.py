@@ -1,4 +1,4 @@
-"""S3: blocked vendor adapters (Gleason, Klingelnberg), scoped TR/EN/DE vocabulary,
+"""S3: blocked vendor adapter (Gleason), Klingelnberg not recognised by name (04A), scoped TR/EN/DE vocabulary,
 and strict number/unit parsing against look-alike characters (OCR confusions).
 
 All documents are synthetic. No vendor layout is assumed.
@@ -18,10 +18,11 @@ from gearinspect.domain.quantities import Quantity, QuantityError, parse_decimal
 from gearinspect.parsers.base import UnsupportedCode, UnsupportedDocument
 from gearinspect.parsers.blocked_vendor import (
     BLOCKED_VENDORS,
+    CANDIDATE_VENDOR_TEMPLATES,
     SUPPORTED_VENDOR_TEMPLATES,
     GleasonAdapter,
-    KlingelnbergAdapter,
 )
+from gearinspect.parsers.klingelnberg import KlingelnbergAdapter
 from gearinspect.parsers.dictionary import VOCABULARY, normalize_text
 from gearinspect.parsers.pdf_text import extract_text
 from gearinspect.parsers.registry import detect
@@ -47,9 +48,11 @@ def test_gleason_is_detected_and_blocked(text):
     assert err.value.code is UnsupportedCode.VENDOR_TEMPLATE_NOT_VALIDATED
 
 
-def test_both_vendor_names_are_ambiguous_not_guessed():
+def test_klingelnberg_name_next_to_gleason_name_does_not_create_a_second_match():
+    # Task 04A: the Klingelnberg reader recognises layouts, never the name; only the
+    # (still blocked) Gleason name probe matches here.
     d = _detect(["Klingelnberg", "Gleason"])
-    assert d.adapter is None and d.unsupported is UnsupportedCode.AMBIGUOUS_LAYOUT
+    assert isinstance(d.adapter, GleasonAdapter)
 
 
 def test_synthetic_report_mentioning_gleason_is_ambiguous():
@@ -60,10 +63,11 @@ def test_synthetic_report_mentioning_gleason_is_ambiguous():
 
 
 def test_supported_template_list_is_honest():
-    assert SUPPORTED_VENDOR_TEMPLATES == ()  # no real vendor template validated yet
-    assert set(BLOCKED_VENDORS) == {"Klingelnberg", "Gleason"}
-    for adapter in (KlingelnbergAdapter(), GleasonAdapter()):
-        assert not adapter.synthetic and adapter.version.endswith("blocked")
+    assert SUPPORTED_VENDOR_TEMPLATES == ()  # no real vendor template is production-validated
+    assert set(CANDIDATE_VENDOR_TEMPLATES) == {"KLN-DIN3962-CYL", "KLN-DIN3965-BEVEL-T2T"}
+    assert set(BLOCKED_VENDORS) == {"Gleason"}
+    assert not GleasonAdapter().synthetic and GleasonAdapter().version.endswith("blocked")
+    assert not KlingelnbergAdapter().synthetic and KlingelnbergAdapter().version.endswith("candidate")
 
 
 # -- vocabulary ----------------------------------------------------------------

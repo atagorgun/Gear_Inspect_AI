@@ -372,7 +372,8 @@ def test_harness_runs_the_real_pipeline_and_writes_value_free_summary(tmp_path, 
     assert drw["kind"] == "drawing" and drw["status"] == "DONE"
     assert all(f["extracted"] is None for f in drw["drawing_fields"].values())  # geometry not modelled
     summary = (out / "summary.md").read_text(encoding="utf-8")
-    assert "VALUE_MISMATCH: 1" in summary and "NOK rows caught: 1/1" in summary
+    assert "- VALUE_MISMATCH: 1" in summary and "NOK rows caught (final verdict NOK): 1/1" in summary
+    assert "false OK: final 0, nominal 0" in summary and "0/92" in summary
     for value in ("12.4", "8.5", "Steel"):  # no measured/reference values in the shareable summary
         assert value not in summary
 
@@ -399,3 +400,33 @@ def test_no_real_data_is_referenced_by_tests_or_sources():
                 continue
             text = path.read_text(encoding="utf-8")
             assert not any(n in text for n in needles), path
+
+
+# -- Task 04A metrics -----------------------------------------------------------------
+def test_parse_groups_reads_name_prefix_and_optional_page():
+    assert rdv.parse_groups(["dev=a/b", "hold=a/c:2"]) == [("dev", "a/b", None), ("hold", "a/c", 2)]
+
+
+def test_limits_match_compares_canonical_limits():
+    from gearinspect.domain.enums import LimitType
+    from gearinspect.domain.models import Bound
+    from gearinspect.domain.quantities import Quantity
+
+    row = _row(lower="0", upper="9", unit="um")
+    upper_only = Bound(limit_type=LimitType.UPPER_ONLY, upper=Quantity.of(Decimal(9), "um"))
+    interval = Bound(limit_type=LimitType.INTERVAL, lower=Quantity.of(Decimal(0), "um"),
+                     upper=Quantity.of(Decimal(9), "um"))
+    assert rdv._limits_match(row, upper_only) and rdv._limits_match(row, interval)
+    assert rdv._limits_match(row, Bound(limit_type=LimitType.UPPER_ONLY, upper=Quantity.of(Decimal(90), "um"))) is False
+    assert rdv._limits_match(row, None) is False
+
+
+def test_row_metrics_count_false_ok_and_missed_nok():
+    nok, ok = _row(status="NOK"), _row(status="OK")
+    rows = [rdv.RowResult(nok, rdv.RowOutcome.FALSE_OK, True, "0.0124", "OK", "OK"),
+            rdv.RowResult(ok, rdv.RowOutcome.MATCHED, True, "0.0085", "REVIEW_REQUIRED", "OK", True),
+            rdv.RowResult(ok, rdv.RowOutcome.VALUE_WITHHELD, True)]
+    m = rdv.row_metrics(rows)
+    assert m["false_ok_final"] == 1 and m["false_ok_nominal"] == 1 and m["missed_nok_nominal"] == 1
+    assert m["correct_value"] == 2 and m["value_withheld"] == 1 and m["limits_correct"] == 1
+    assert m["nominal_verdict_correct"] == 1 and m["read_with_value"] == 2

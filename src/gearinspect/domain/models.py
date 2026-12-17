@@ -173,9 +173,17 @@ class Observation:
     evidence: tuple[Evidence, ...] = ()
     verification_state: VerificationState = VerificationState.CANDIDATE
     report_id: UUID | None = None
+    # Task 04A (real report layouts); left out of snapshots while unset.
+    nominal: Quantity | None = field(default=None, metadata=OMIT_NONE)  # printed nominal value
+    measured_grade: str | None = field(default=None, metadata=OMIT_NONE)  # quality class printed for the value
+    required_grade: str | None = field(default=None, metadata=OMIT_NONE)  # quality class printed as required
+    standard_ref: str | None = field(default=None, metadata=OMIT_NONE)  # standard named on the sheet
+    flank_raw: str | None = field(default=None, metadata=OMIT_NONE)  # flank designation as printed
+    read_state: str | None = field(default=None, metadata=OMIT_NONE)  # reader outcome code (e.g. CONFLICT)
 
     def __post_init__(self) -> None:
         _check_uuid(self.id, "id")
+        _check_optional(self.nominal, Quantity, "nominal")
         _check_uuid(self.report_id, "report_id", optional=True)
         if not self.parameter_id:
             raise ValueError("parameter_id is required")

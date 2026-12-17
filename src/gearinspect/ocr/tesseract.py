@@ -220,6 +220,57 @@ class TesseractEngine:
         return OcrPage(parse_tsv(tsv), tsv, settings.dpi)
 
 
+BATCH_TIMEOUT_S = 300.0
+_WHITELIST_SAFE = frozenset("0123456789.,+-/±LRlr ")
+
+
+def _batch_args(listfile: Path, languages: str, psm: int, dpi: int, whitelist: str | None) -> list[str]:
+    args = [str(listfile), "stdout", "-l", languages, "--psm", str(psm), "--dpi", str(dpi)]
+    if whitelist is not None:
+        if not set(whitelist) <= _WHITELIST_SAFE:  # fixed character sets only, never document text
+            raise ValueError("unsupported whitelist characters")
+        args += ["-c", f"tessedit_char_whitelist={whitelist.replace(' ', '')}"]
+    return args + ["tsv"]
+
+
+def recognize_batch(engine: TesseractEngine, pngs: list[bytes], *, languages: str, psm: int, dpi: int,
+                    whitelist: str | None = None, cancel: Callable[[], bool] | None = None,
+                    timeout: float = BATCH_TIMEOUT_S) -> list[OcrPage]:
+    """OCR many small images (table cells) in ONE Tesseract process; one OcrPage per image, in order."""
+    if not pngs:
+        return []
+    with tempfile.TemporaryDirectory(prefix="gearinspect-cells-") as tmp:
+        names = []
+        for i, png in enumerate(pngs):
+            path = Path(tmp) / f"c{i:05d}.png"
+            path.write_bytes(png)
+            names.append(str(path))
+        listfile = Path(tmp) / "cells.txt"
+        listfile.write_text("\n".join(names) + "\n", encoding="utf-8")
+        tsv = engine._run(_batch_args(listfile, languages, psm, dpi, whitelist), timeout=timeout,
+                          cancel=cancel)
+    return split_batch_tsv(tsv, len(pngs), dpi)
+
+
+def split_batch_tsv(tsv: str, count: int, dpi: int) -> list[OcrPage]:
+    """Split multi-image TSV output by its page_num column (1-based, one page per image)."""
+    lines = tsv.splitlines()
+    header, rows = (lines[0], lines[1:]) if lines else ("", [])
+    per_page: dict[int, list[str]] = {}
+    for row in rows:
+        parts = row.split("\t")
+        try:
+            page = int(parts[1])
+        except (IndexError, ValueError):
+            continue
+        per_page.setdefault(page, []).append(row)
+    out = []
+    for n in range(1, count + 1):
+        text = "\n".join([header, *per_page.get(n, [])]) + "\n"
+        out.append(OcrPage(parse_tsv(text), text, dpi))
+    return out
+
+
 def parse_tsv(tsv: str) -> tuple[OcrWord, ...]:
     """Words (level 5) from Tesseract TSV output; empty and negative-confidence rows skipped."""
     words: list[OcrWord] = []

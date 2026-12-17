@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from gearinspect.synthetic import report_format as fmt
 
 from .base import ProbeResult, UnsupportedCode, VendorAdapter
-from .blocked_vendor import GleasonAdapter, KlingelnbergAdapter
+from .blocked_vendor import GleasonAdapter
+from .klingelnberg import KlingelnbergAdapter
 from .pdf_text import PdfText
 from .synthetic_adapter import SyntheticAdapter
 

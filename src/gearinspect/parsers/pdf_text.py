@@ -14,6 +14,8 @@ from enum import StrEnum
 
 MAX_PAGES = 500
 LINE_TOLERANCE = 2.0  # points: words whose tops differ less are on one line
+MAX_RENDER_PIXELS = 60_000_000  # bound memory when rendering a page for OCR
+TEXT_LAYER = "PDF_TEXT_LAYER"
 
 
 class PdfErrorCode(StrEnum):
@@ -41,6 +43,8 @@ class Word:
     top: Decimal
     x1: Decimal
     bottom: Decimal
+    confidence: Decimal | None = None  # OCR only (0..1); never a verification
+    line_key: tuple[int, ...] | None = None  # OCR engine's own line grouping
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,9 +67,20 @@ class PageText:
     height: Decimal
     rotation: int
     words: tuple[Word, ...]
+    source: str = TEXT_LAYER  # extraction method of every word on this page
 
     def lines(self) -> list[Line]:
-        """Group words into lines (same baseline region), left to right."""
+        """Group words into lines (same baseline region), left to right.
+
+        OCR pages use the engine's own line grouping, because word tops of one
+        printed line vary more in an image than in a text layer.
+        """
+        if self.words and all(w.line_key is not None for w in self.words):
+            groups: dict[tuple[int, ...], list[Word]] = {}
+            for w in self.words:
+                groups.setdefault(w.line_key, []).append(w)  # type: ignore[arg-type]
+            ordered = sorted(groups.values(), key=lambda ws: (min(w.top for w in ws), min(w.x0 for w in ws)))
+            return [Line(tuple(sorted(ws, key=lambda w: w.x0))) for ws in ordered]
         lines: list[list[Word]] = []
         for w in sorted(self.words, key=lambda w: (w.top, w.x0)):
             if lines and abs(float(w.top - lines[-1][0].top)) <= LINE_TOLERANCE:
@@ -136,6 +151,25 @@ def _is_password_error(exc: BaseException, password_type: type) -> bool:
             return True
         stack += [x for x in (e.__cause__, e.__context__, *e.args) if isinstance(x, BaseException)]
     return False
+
+
+def render_page_for_ocr(data: bytes, page_index: int, *, dpi: int) -> tuple[bytes, int]:
+    """Grayscale PNG of one page for OCR and the dpi actually used (reduced for huge pages)."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(data)
+    try:
+        page = pdf[page_index]
+        width, height = page.get_size()  # points
+        pixels = (width * dpi / 72) * (height * dpi / 72)
+        if pixels > MAX_RENDER_PIXELS:
+            dpi = max(72, int(dpi * (MAX_RENDER_PIXELS / pixels) ** 0.5))
+        image = page.render(scale=dpi / 72, grayscale=True).to_pil()
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue(), dpi
+    finally:
+        pdf.close()
 
 
 def render_page_png(data: bytes, page_index: int, *, scale: float = 2.0) -> bytes:

@@ -22,3 +22,8 @@ GearInspectAI_Data/
   logs/
 ```
 Use configurable writable user directory, not app install folder. Backup DB using SQLite backup API or quiesced consistent snapshot with document manifest; verify hashes, schema version and restore into separate directory first. No automatic deletion; explicit user action and retention policy. Avoid copying model weights in every backup. No auth claim from audit log. New revision never rewrites old run; show exact revision or unresolved state. Do not auto-use latest revision just because part code matches.
+
+## Implemented migrations
+- `0001_initial`: documents, analysis_runs, analysis_results (append-only triggers).
+- `0002_corrections`: corrections (append-only).
+- `0003_ocr_pages` (S3): `ocr_pages` — raw Tesseract TSV per document page with engine, engine_version, settings_key, dpi, word_count, mean_confidence, image_sha256, created_at; unique (document_id, page_index, settings_key); append-only triggers. Reused when the settings key matches, never edited.

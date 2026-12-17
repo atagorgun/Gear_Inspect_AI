@@ -66,3 +66,45 @@ def test_license_collection(tmp_path):
         for text in ("LGPL-3.0.txt", "GPL-3.0.txt", "QT_LGPL_NOTICE.txt"):
             assert (tmp_path / "licenses" / qt / text).is_file(), (qt, text)
     assert list((tmp_path / "licenses" / "pypdfium2").rglob("*.txt"))
+
+
+def test_source_launcher_uses_venv_without_console():
+    launcher = ROOT / "GearInspect.vbs"
+    text = launcher.read_text(encoding="ascii")  # plain ASCII: VBScript reads ANSI files
+    assert r".venv\Scripts\pythonw.exe" in text  # pythonw: no console window
+    assert "python.exe -m gearinspect" not in text.replace("pythonw.exe", "")
+    assert '-m gearinspect" & args, 0, False' in text  # window style 0 = hidden, no wait
+    assert "FileExists(pythonw)" in text  # explains a missing .venv instead of failing silently
+    for module in ("gearinspect", "PySide6", "sqlalchemy", "alembic", "pdfplumber", "pypdfium2", "openpyxl"):
+        assert f"'{module}'" in text
+    assert "pip install" not in text.split("Option Explicit", 1)[1].replace('pip install -e "".[dev]""', "")
+    attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
+    assert "*.vbs text eol=crlf" in attributes
+
+
+def test_bundle_tesseract_copies_complete_folder_and_fails_closed(tmp_path):
+    """Optional OCR bundling: discovered at <install>/ocr/tesseract; incomplete folders are refused."""
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location("gi_build", ROOT / "packaging" / "build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    src = tmp_path / "Tesseract-OCR"
+    (src / "tessdata").mkdir(parents=True)
+    exe = src / ("tesseract.exe" if sys.platform == "win32" else "tesseract")
+    exe.write_bytes(b"x")
+    for lang in ("eng", "deu"):
+        (src / "tessdata" / f"{lang}.traineddata").write_bytes(b"x")
+    app = tmp_path / "GearInspect"
+    with pytest.raises(build.BuildError, match="tur.traineddata.*LICENSE"):
+        build.bundle_tesseract(src, app)
+    (src / "tessdata" / "tur.traineddata").write_bytes(b"x")
+    (src / "LICENSE").write_text("Apache License 2.0")
+    target = build.bundle_tesseract(src, app)
+    assert target == app / "ocr" / "tesseract" and (target / exe.name).is_file()
+
+    from gearinspect.ocr.tesseract import _candidates
+
+    bundled = next(c for c in _candidates(app) if c.source == "bundled")
+    assert bundled.program.parent == target and bundled.tessdata == target / "tessdata"

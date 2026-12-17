@@ -26,10 +26,11 @@ from gearinspect.domain.models import BBox, Bound, CoverageSpec, Evidence, Obser
 from gearinspect.domain.quantities import Quantity, QuantityError
 from gearinspect.synthetic import report_format as fmt
 
+from .dictionary import VOCABULARY, normalize_text
 from .base import Extraction, ProbeResult, UnsupportedCode, UnsupportedDocument, VendorAdapter
-from .pdf_text import Line, PageText, PdfText, Word
+from .pdf_text import TEXT_LAYER, Line, PageText, PdfText, Word
 
-EXTRACTION_METHOD = "PDF_TEXT_LAYER"
+EXTRACTION_METHOD = TEXT_LAYER  # per page: PageText.source (text layer or OCR)
 COLUMN_SLACK = 5  # points left of a header's x0 still belonging to that column
 
 
@@ -63,7 +64,7 @@ class SyntheticAdapter(VendorAdapter):
         language, headers = self._find_headers(pdf, warnings)
         if language is None:
             raise UnsupportedDocument(UnsupportedCode.UNKNOWN_LAYOUT, "no table header found")
-        lang = fmt.LANGUAGES[language]
+        lang = {**fmt.LANGUAGES[language], "code": language}
         meta = self._metadata(pdf.pages[0], lang, warnings)
         self._check_page_numbers(pdf, lang, warnings)
 
@@ -110,9 +111,9 @@ class SyntheticAdapter(VendorAdapter):
         for page in pdf.pages:
             found = None
             for line in page.lines():
-                texts = [w.text for w in line.words]
+                texts = [normalize_text(w.text) for w in line.words]
                 for code, lang in fmt.LANGUAGES.items():
-                    expected = [lang["headers"][c] for c in fmt.COLUMNS]  # type: ignore[index]
+                    expected = [normalize_text(lang["headers"][c]) for c in fmt.COLUMNS]  # type: ignore[index]
                     if texts == expected:
                         found = (code, list(zip(fmt.COLUMNS, line.words, strict=True)))
                         break
@@ -135,15 +136,16 @@ class SyntheticAdapter(VendorAdapter):
             label, sep, value = line.text.partition(": ")
             if not sep:
                 continue
-            if label == lang["part"]:
+            label = normalize_text(label)
+            if label == normalize_text(lang["part"]):
                 meta["part"] = value
-            elif label == lang["overall"]:
-                code = lang["results"].get(value)
+            elif label == normalize_text(lang["overall"]):
+                code = VOCABULARY.lookup(fmt.FORMAT_ID, lang["code"], "result", value)
                 if code is None:
                     warnings.append("METADATA_OVERALL_UNREADABLE")
                 else:
                     meta["overall"] = DeviceVerdict(code)
-            elif label == lang["mandatory"]:
+            elif label == normalize_text(lang["mandatory"]):
                 names = value.split()
                 meta["mandatory"] = names if names else None
         if meta["mandatory"] is None:
@@ -172,7 +174,9 @@ class SyntheticAdapter(VendorAdapter):
             cell = cells[owner]
             if cell.word is not None:
                 cell.ambiguous = True
-                cell.text = None
+                # Keep a split parameter label visible as printed (e.g. OCR lost an
+                # underscore: "F ALPHA"); it is never mapped to a known parameter.
+                cell.text = f"{cell.text} {word.text}" if owner == "parameter" and cell.text else None
             else:
                 cell.word, cell.text = word, word.text
         return cells
@@ -193,9 +197,9 @@ class SyntheticAdapter(VendorAdapter):
                     return None
                 w = cell.word
                 return Evidence(document_id=document_id, page_index=page.index, original_text=w.text,
-                                extraction_method=EXTRACTION_METHOD, parser_version=self.version,
+                                extraction_method=page.source, parser_version=self.version,
                                 bbox=BBox(x0=w.x0, y0=w.top, x1=w.x1, y1=w.bottom),
-                                rotation=page.rotation)
+                                rotation=page.rotation, confidence=w.confidence)
 
             unit_text = cells["unit"].text
             value_text = cells["value"].text
@@ -217,9 +221,10 @@ class SyntheticAdapter(VendorAdapter):
             else:
                 scope, tooth = ObservationScope.UNKNOWN, None
 
-            flank = Flank(lang["flanks"].get(cells["flank"].text, "UNKNOWN"))
+            flank = Flank(VOCABULARY.lookup(fmt.FORMAT_ID, lang["code"], "flank", cells["flank"].text) or "UNKNOWN")
             kind = ValueKind(fmt.KINDS.get(cells["kind"].text or "", "UNKNOWN"))
-            device = DeviceVerdict(lang["results"].get(cells["result"].text, "UNKNOWN"))
+            device = DeviceVerdict(VOCABULARY.lookup(fmt.FORMAT_ID, lang["code"], "result", cells["result"].text)
+                                   or "UNKNOWN")
             evidence = tuple(e for e in (ev("value"), ev("lower"), ev("upper"), ev("unit")) if e)
             if not evidence and ev("parameter"):
                 evidence = (ev("parameter"),)  # type: ignore[assignment]

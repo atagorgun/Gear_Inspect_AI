@@ -10,9 +10,12 @@ import json
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QShowEvent
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
+    QGroupBox,
+    QLineEdit,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -26,6 +29,8 @@ from PySide6.QtWidgets import (
 
 from gearinspect import __version__
 from gearinspect.app import runtime
+from gearinspect.ai.provider import AIError, AIStatus
+from gearinspect.ai.settings import AISettings
 from gearinspect.app.services import AnalysisService
 from gearinspect.domain.engine import ENGINE_VERSION
 from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
@@ -34,6 +39,7 @@ from gearinspect.persistence.repository import RunSummary
 from .common import heading
 from .history import HistoryPage
 from .new_analysis import NewAnalysisPage
+from .tasks import BackgroundTask
 
 PAGE_KEYS = ("nav.home", "nav.new_analysis", "nav.history", "nav.settings")
 
@@ -101,10 +107,15 @@ class HomePage(QWidget):
 class SettingsPage(QWidget):
     language_changed = Signal(str)
 
-    def __init__(self, tr: Translator, data_dir: str, schema_version: str) -> None:
+    def __init__(self, tr: Translator, data_dir: str, schema_version: str,
+                 service: AnalysisService | None = None) -> None:
         super().__init__()
         self._tr = tr
         self._schema = schema_version
+        self._service = service
+        self._ocr_text: tuple[str, dict[str, str]] = ("settings.ocr.not_checked", {})
+        self._ai_text: tuple[str, dict[str, str]] = ("settings.ai.not_checked", {})
+        self._tasks: list[BackgroundTask] = []
         self.heading = heading(QLabel())
         self.language_label = QLabel()
         self.language_combo = QComboBox()
@@ -131,11 +142,141 @@ class SettingsPage(QWidget):
         form.addRow("", self.data_note)
         form.addRow(self.examples_label, self.examples_value)
         form.addRow(self.licenses_label, self.licenses_value)
+        # OCR (Tesseract): status is read lazily in the background on first show.
+        self.ocr_group = QGroupBox()
+        self.ocr_status = QLabel()
+        self.ocr_status.setWordWrap(True)
+        self.ocr_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        ocr_layout = QVBoxLayout(self.ocr_group)
+        ocr_layout.addWidget(self.ocr_status)
+        # Local AI (off by default; loopback endpoints only; nothing is downloaded).
+        self.ai_group = QGroupBox()
+        self.ai_enabled = QCheckBox()
+        self.ai_endpoint, self.ai_model, self.ai_vision_model = QLineEdit(), QLineEdit(), QLineEdit()
+        self.ai_endpoint_label, self.ai_model_label, self.ai_vision_label = QLabel(), QLabel(), QLabel()
+        self.ai_note = QLabel()
+        self.ai_note.setWordWrap(True)
+        self.ai_save = QPushButton()
+        self.ai_save.clicked.connect(self.save_ai_settings)
+        self.ai_test = QPushButton()
+        self.ai_test.clicked.connect(self.check_ai)
+        self.ai_status = QLabel()
+        self.ai_status.setWordWrap(True)
+        self.ai_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        ai_form = QFormLayout()
+        ai_form.addRow("", self.ai_enabled)
+        ai_form.addRow(self.ai_endpoint_label, self.ai_endpoint)
+        ai_form.addRow(self.ai_model_label, self.ai_model)
+        ai_form.addRow(self.ai_vision_label, self.ai_vision_model)
+        ai_buttons = QHBoxLayout()
+        ai_buttons.addWidget(self.ai_save)
+        ai_buttons.addWidget(self.ai_test)
+        ai_buttons.addStretch(1)
+        ai_layout = QVBoxLayout(self.ai_group)
+        ai_layout.addLayout(ai_form)
+        ai_layout.addLayout(ai_buttons)
+        ai_layout.addWidget(self.ai_status)
+        ai_layout.addWidget(self.ai_note)
+        self._load_ai_settings()
+        self.ocr_group.setVisible(service is not None)
+        self.ai_group.setVisible(service is not None)
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)
         layout.addLayout(form)
+        layout.addWidget(self.ocr_group)
+        layout.addWidget(self.ai_group)
         layout.addWidget(self.versions)
         layout.addStretch(1)
+        self._ocr_checked = False
+
+    # -- OCR -------------------------------------------------------------------
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not self._ocr_checked:
+            self.check_ocr()
+
+    def check_ocr(self) -> BackgroundTask | None:
+        if self._service is None:
+            return None
+        self._ocr_checked = True
+        self._set_ocr("settings.ocr.checking")
+        return self._run(self._service.ocr_status, self._ocr_done)
+
+    def _ocr_done(self, status: Any, error: Any) -> None:
+        if error is not None or status is None:
+            self._set_ocr("settings.ocr.unavailable", reason=type(error).__name__ if error else "OCR_NOT_CONFIGURED")
+        elif status.available:
+            self._set_ocr("settings.ocr.available", version=status.version or "?",
+                          languages=", ".join(status.languages), program=str(status.program))
+        else:
+            reason = status.reason or "?"
+            if status.missing_languages:
+                reason += " (" + ", ".join(status.missing_languages) + ")"
+            self._set_ocr("settings.ocr.unavailable", reason=reason)
+
+    def _set_ocr(self, key: str, **kw: str) -> None:
+        self._ocr_text = (key, kw)
+        self.ocr_status.setText(self._tr.t(key, **kw))
+
+    # -- local AI ----------------------------------------------------------------
+    def _load_ai_settings(self) -> None:
+        if self._service is None:
+            return
+        s = self._service.ai_settings()
+        self.ai_enabled.setChecked(s.enabled)
+        self.ai_endpoint.setText(s.endpoint)
+        self.ai_model.setText(s.model)
+        self.ai_vision_model.setText(s.vision_model)
+
+    def save_ai_settings(self) -> bool:
+        if self._service is None:
+            return False
+        current = self._service.ai_settings()
+        settings = AISettings(enabled=self.ai_enabled.isChecked(), endpoint=self.ai_endpoint.text().strip(),
+                              model=self.ai_model.text().strip(),
+                              vision_model=self.ai_vision_model.text().strip(),
+                              timeout_s=current.timeout_s, keep_alive=current.keep_alive)
+        try:
+            self._service.save_ai_settings(settings)
+        except AIError as exc:
+            self._set_ai("settings.ai.save_failed", reason=exc.code)
+            return False
+        except OSError as exc:
+            self._set_ai("settings.ai.save_failed", reason=type(exc).__name__)
+            return False
+        self._set_ai("settings.ai.saved")
+        return True
+
+    def check_ai(self) -> BackgroundTask | None:
+        if self._service is None:
+            return None
+        self._set_ai("settings.ai.checking")
+        return self._run(self._service.ai_status, self._ai_done)
+
+    def _ai_done(self, status: AIStatus | None, error: Any) -> None:
+        if error is not None or status is None:
+            self._set_ai("settings.ai.unavailable", reason=type(error).__name__ if error else "?")
+        elif status.available:
+            names = ", ".join(m.name for m in status.models) or "—"
+            self._set_ai("settings.ai.available", version=status.version or "?", models=names)
+        else:
+            self._set_ai("settings.ai.unavailable", reason=status.reason or "?")
+
+    def _set_ai(self, key: str, **kw: str) -> None:
+        self._ai_text = (key, kw)
+        self.ai_status.setText(self._tr.t(key, **kw))
+
+    def _run(self, fn: Any, done: Any) -> BackgroundTask:
+        task = BackgroundTask(fn, self)
+        task.done.connect(done)
+        task.done.connect(lambda *_a: self._tasks.remove(task) if task in self._tasks else None)
+        self._tasks.append(task)
+        task.start()
+        return task
+
+    def wait_for_tasks(self, ms: int = 10000) -> None:
+        for task in list(self._tasks):
+            task.wait(ms)
 
     def retranslate(self) -> None:
         t = self._tr.t
@@ -152,6 +293,17 @@ class SettingsPage(QWidget):
         self.licenses_value.setText(str(licenses) if licenses else t("settings.not_packaged"))
         self.versions.setText(t("settings.versions", app=runtime.version_text(), engine=ENGINE_VERSION,
                                 schema=self._schema))
+        self.ocr_group.setTitle(t("settings.ocr.title"))
+        self.ocr_status.setText(t(self._ocr_text[0], **self._ocr_text[1]))
+        self.ai_group.setTitle(t("settings.ai.title"))
+        self.ai_enabled.setText(t("settings.ai.enabled"))
+        self.ai_endpoint_label.setText(t("settings.ai.endpoint"))
+        self.ai_model_label.setText(t("settings.ai.model"))
+        self.ai_vision_label.setText(t("settings.ai.vision_model"))
+        self.ai_save.setText(t("settings.ai.save"))
+        self.ai_test.setText(t("settings.ai.test"))
+        self.ai_note.setText(t("settings.ai.note"))
+        self.ai_status.setText(t(self._ai_text[0], **self._ai_text[1]))
 
 
 class MainWindow(QMainWindow):
@@ -167,7 +319,7 @@ class MainWindow(QMainWindow):
         self.home = HomePage(tr)
         self.new_analysis = NewAnalysisPage(tr, service)
         self.history = HistoryPage(tr, service)
-        self.settings = SettingsPage(tr, data_dir, schema_version)
+        self.settings = SettingsPage(tr, data_dir, schema_version, service)
         self.stack = QStackedWidget()
         for page in self.pages:
             self.stack.addWidget(page)
@@ -227,6 +379,8 @@ class MainWindow(QMainWindow):
         # Do not leave a worker thread running: cancel and wait (saving is atomic).
         self.new_analysis.cancel_job()
         self.new_analysis.wait_for_job()
+        self.settings.wait_for_tasks()
+        self.history.wait_for_tasks()
         super().closeEvent(event)
 
     def run_demo(self) -> None:

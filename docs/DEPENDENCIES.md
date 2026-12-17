@@ -50,6 +50,14 @@ Windows itself was not available in this environment; the user's Windows run is 
 ## S2 dependency check (2026-12-16)
 Added with user approval for task S2 (pdfplumber, pypdfium2, openpyxl and their transitive packages). Licenses above are taken from installed package metadata (Python 3.12.3 and 3.13.18). PyPI shows Windows x64 wheels usable by CPython 3.13 for every binary package (pypdfium2 `py3-none-win_amd64`, pillow/cffi/charset-normalizer `cp313-win_amd64`, cryptography `abi3-win_amd64`); pdfplumber, pdfminer.six, openpyxl, et_xmlfile, pycparser are pure Python. The minimum versions were tested: 218 tests passed; openpyxl 3.1.2 emitted `datetime.utcnow()` deprecation warnings on 3.13, so the declared minimum is 3.1.5. All three libraries are imported lazily (not at application start; a test checks this). They make no network calls (socket-guard test).
 
+## S3 external programs (not Python dependencies) (2026-12-17)
+No new Python package was added in S3 (OCR via subprocess, AI via stdlib `http.client`).
+| Component | Tested version | License | Use | Redistribution notes |
+|---|---|---|---|---|
+| Tesseract OCR | 5.3.4 (Ubuntu `tesseract-ocr 5.3.4-1build5`, installed with user approval) | Apache-2.0 | Optional external OCR program, started per page | Not bundled by default. When bundled with `build.py --tesseract-dir`, its license text must be in the folder (the build checks). The Windows (UB Mannheim) build ships extra DLLs (Leptonica BSD-2-Clause, libpng, libtiff, libjpeg, libwebp, openjpeg, zlib, possibly libarchive/libcurl …): their notices must be collected before distribution — open item for S7. |
+| tessdata_fast `eng`, `deu`, `tur` | Ubuntu `tesseract-ocr-{eng,deu,tur} 1:4.1.0-2` | Apache-2.0 | OCR language data | Same as above. |
+| Ollama + models | not installed, not tested with a real runtime | Ollama MIT; each model has its own license | Optional local runtime chosen by the user | Never bundled or downloaded by GearInspect. Model licenses (e.g. Qwen) must be reviewed by the user before use. |
+
 ## Bundled assets
 | Asset | Version | License | Purpose | Redistribution notes |
 |---|---|---|---|---|
@@ -75,7 +83,7 @@ Windows package layout (one-folder): PySide6/shiboken6 and Qt stay as separate, 
 | Pygments | 2.21.0 | BSD-2-Clause |
 
 ## Not used (deliberately deferred)
-Pydantic (frozen dataclasses suffice), OCR, PyMuPDF (AGPL, not acceptable), NumPy/SciPy/pandas, PyQtGraph, any AI runtime: each is added only by the task that needs it, with license review.
+Pydantic (frozen dataclasses suffice), OCR Python bindings (pytesseract etc.), PyMuPDF (AGPL, not acceptable), NumPy/SciPy/pandas, PyQtGraph, any AI runtime/SDK (no Ollama Python client): each is added only by the task that needs it, with license review.
 
 ## Project license
 Not decided. No license file has been added for GearInspect AI itself; this is a user decision (see docs/DECISIONS.md).

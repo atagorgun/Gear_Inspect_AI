@@ -23,6 +23,7 @@ class UnsupportedCode(StrEnum):
     AMBIGUOUS_LAYOUT = "AMBIGUOUS_LAYOUT"
     NO_TEXT_LAYER = "NO_TEXT_LAYER"
     VENDOR_TEMPLATE_NOT_VALIDATED = "VENDOR_TEMPLATE_NOT_VALIDATED"
+    OCR_UNAVAILABLE = "OCR_UNAVAILABLE"  # scanned pages, but no usable OCR engine
 
 
 class UnsupportedDocument(Exception):

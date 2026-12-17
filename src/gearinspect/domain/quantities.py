@@ -60,7 +60,8 @@ EXACT = Context(
     traps=[Inexact, Rounded, InvalidOperation, DivisionByZero, Overflow, Underflow, Clamped],
 )
 
-_NUMBER_RE = re.compile(r"[+-]?\d+(\.\d+)?")
+# ASCII digits only: "\d" would also accept full-width or Arabic-Indic digits.
+_NUMBER_RE = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?")
 _MINUS_SIGNS = {"−": "-", "‒": "-", "–": "-"}
 
 

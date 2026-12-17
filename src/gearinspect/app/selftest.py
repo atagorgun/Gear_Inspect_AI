@@ -134,7 +134,10 @@ def _checks(report: Report, data_dir: Path) -> None:
     def database() -> str:
         ctx = create_context(DataPaths(data_dir))
         state["ctx"] = ctx
-        state["service"] = AnalysisService(ctx.repository, ctx.paths)
+        from gearinspect.ocr.tesseract import OcrProvider
+
+        state["service"] = AnalysisService(ctx.repository, ctx.paths,
+                                           ocr=OcrProvider(install_dir=runtime.install_dir()))
         from gearinspect.persistence.database import current_revision
 
         return f"schema {current_revision(ctx.engine)}"
@@ -183,6 +186,32 @@ def _checks(report: Report, data_dir: Path) -> None:
             out.append(f"{path.name} {path.stat().st_size} bytes")
         return "; ".join(out)
 
+    def ocr() -> str:
+        """Scanned example via OCR when Tesseract is present; its absence is reported, not a failure."""
+        service = state["service"]
+        status = service.ocr_status()
+        if status is None or not status.available:
+            reason = status.reason if status is not None else "OCR_NOT_CONFIGURED"
+            return f"OCR not available ({reason}); scanned PDFs are reported as OCR_UNAVAILABLE"
+        scanned = sorted((_examples(data_dir.parent)[0].parent / "scanned").glob("SYNTHETIC_SCANNED_*.pdf"))
+        if not scanned:
+            raise FileNotFoundError("examples/scanned missing")
+        out = service.analyze_pdf(scanned[0])
+        if out.run is None:
+            raise AssertionError(f"{scanned[0].name}: {out.status} {out.code}")
+        verdict = out.run.scoped_verdict.verdict.value
+        verified = [o for o in out.run.observations if o.verification_state.value == "VERIFIED"]
+        if verdict == "OK" or verified:
+            raise AssertionError(f"OCR values must stay unconfirmed: verdict {verdict}, verified {len(verified)}")
+        return f"Tesseract {status.version}: {scanned[0].name}={verdict}, {len(out.run.observations)} candidates"
+
+    def explanation() -> str:
+        run = next(r for r in state["runs"] if r.scoped_verdict.verdict.value == "NOK")
+        text = state["service"].explain(str(run.id), "tr")
+        if text.source != "DETERMINISTIC" or not text.summary or not text.issues:
+            raise AssertionError(f"unexpected explanation source {text.source}")
+        return f"deterministic explanation, {len(text.issues)} issues (local AI is off by default)"
+
     def gui() -> str:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6.QtWidgets import QApplication
@@ -211,7 +240,7 @@ def _checks(report: Report, data_dir: Path) -> None:
 
     for name, fn in (("resources", resources), ("database", database), ("examples", examples),
                      ("page_rendering", rendering), ("correction", correction), ("excel_export", excel),
-                     ("gui", gui)):
+                     ("ocr", ocr), ("explanation", explanation), ("gui", gui)):
         if not _run(report, name, fn) and name in ("database",):
             break
     if "ctx" in state:

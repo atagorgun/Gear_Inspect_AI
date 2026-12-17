@@ -2,6 +2,13 @@
 
     python packaging/build.py            build + verify + self-test of the built program
     python packaging/build.py --zip      also write dist/GearInspect-<version>-<platform>.zip
+    python packaging/build.py --tesseract-dir C:\\path\\Tesseract-OCR
+                                         also bundle a local Tesseract (OCR) folder
+
+Bundling Tesseract is optional and never downloads anything: the folder must
+already hold tesseract(.exe), tessdata/eng|deu|tur.traineddata and a license
+file (LICENSE*/COPYING*). It is copied to dist/GearInspect/ocr/tesseract/,
+where the program finds it without a separate OCR installation.
 
 Requires the build extra: pip install -e ".[build]". Outputs go to build/ and
 dist/ (git-ignored). Exit code is non-zero, with a clear message, if any step
@@ -68,6 +75,7 @@ def verify_layout() -> None:
         "translations": internal / "gearinspect" / "localization" / "tr.json",
         "migration env": internal / "gearinspect" / "persistence" / "migrations" / "env.py",
         "migration 0002": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0002_corrections.py",
+        "migration 0003": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0003_ocr_pages.py",
         "font": internal / "gearinspect" / "synthetic" / "fonts" / "LiberationSans-Regular.ttf",
         "build info": internal / "gearinspect" / "_build_info.json",
     }
@@ -143,17 +151,42 @@ def make_zip() -> Path:
     return target
 
 
+OCR_LANGUAGES = ("eng", "deu", "tur")
+
+
+def bundle_tesseract(source: Path, app_dir: Path = APP_DIR) -> Path:
+    """Copy a local Tesseract folder into the package (fails closed if parts are missing)."""
+    source = Path(source)
+    exe = source / ("tesseract.exe" if sys.platform == "win32" else "tesseract")
+    missing = [str(exe)] if not exe.is_file() else []
+    missing += [f"tessdata/{lang}.traineddata" for lang in OCR_LANGUAGES
+                if not (source / "tessdata" / f"{lang}.traineddata").is_file()]
+    if not any(source.glob("LICENSE*")) and not any(source.glob("COPYING*")):
+        missing.append("LICENSE* or COPYING* (Tesseract license text; redistribution obligation)")
+    if missing:
+        raise BuildError("Tesseract folder incomplete: " + ", ".join(missing))
+    target = app_dir / "ocr" / "tesseract"
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target)
+    print(f"bundled Tesseract from {source} -> {target}", flush=True)
+    return target
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--zip", action="store_true", help="also create a ZIP of the package")
     p.add_argument("--skip-build", action="store_true", help="only verify/test an existing dist/GearInspect")
     p.add_argument("--report-dir", default=str(DIST / "reports"), help="where test reports are written")
+    p.add_argument("--tesseract-dir", help="local Tesseract folder to bundle (optional; nothing is downloaded)")
     args = p.parse_args(argv)
     try:
         print(f"GearInspect {version()} - Python {sys.version.split()[0]} ({platform.platform()})")
         if not args.skip_build:
             run_pyinstaller()
         verify_layout()
+        if args.tesseract_dir:
+            bundle_tesseract(Path(args.tesseract_dir))
         test_built_program(Path(args.report_dir))
         if args.zip:
             make_zip()

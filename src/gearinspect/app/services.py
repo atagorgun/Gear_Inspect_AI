@@ -13,7 +13,13 @@ from sqlalchemy import Engine
 from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import DeviceVerdict
 from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun
+from gearinspect.ai import explanation, vision
+from gearinspect.ai.explanation import Explanation
+from gearinspect.ai.ollama import OllamaProvider, parse_endpoint
+from gearinspect.ai.provider import AIError, AIStatus
+from gearinspect.ai.settings import AISettings
 from gearinspect.localization import Translator
+from gearinspect.parsers.reconcile import Reading, ReconcileStatus, reconcile
 from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
@@ -79,6 +85,70 @@ class AnalysisService:
         if doc is None or not doc["stored_path"] or self._store is None:
             return None
         return render_page_png(self._store.read(doc["stored_path"]), page_index, scale=scale)
+
+    # -- local AI (optional, lazy; never writes results) -----------------------------------
+    def ai_settings(self) -> AISettings:
+        return AISettings.load(self._paths.root) if self._paths else AISettings()
+
+    def save_ai_settings(self, settings: AISettings) -> None:
+        if self._paths is None:
+            raise RuntimeError("data folder not configured")
+        if settings.enabled:
+            parse_endpoint(settings.endpoint)  # loopback only, refused before saving
+        settings.save(self._paths.root)
+
+    def ai_provider(self, *, vision: bool = False) -> OllamaProvider | None:
+        """Provider for the configured local model, or None if AI is off / not configured."""
+        settings = self.ai_settings()
+        model = settings.vision_model if vision else settings.model
+        if not settings.enabled or not model.strip():
+            return None
+        try:
+            return OllamaProvider(settings.endpoint, model, timeout_s=settings.timeout_s,
+                                  keep_alive=settings.keep_alive)
+        except AIError:
+            return None
+
+    def ai_status(self) -> AIStatus:
+        """Health check of the local runtime (short localhost request; call off the UI thread)."""
+        settings = self.ai_settings()
+        if not settings.enabled:
+            return AIStatus(False, "ollama", settings.endpoint, reason="AI_DISABLED")
+        try:
+            provider = OllamaProvider(settings.endpoint, settings.model, timeout_s=settings.timeout_s)
+        except AIError as exc:
+            return AIStatus(False, "ollama", settings.endpoint, reason=exc.code)
+        return provider.health()
+
+    def explain(self, run_id: str, language: str, *, cancel: Callable[[], bool] | None = None) -> Explanation:
+        """Advisory explanation of a stored run; deterministic text if AI is off or invalid."""
+        run = self._repo.get_run(run_id)
+        if run is None:
+            raise KeyError(run_id)
+        return explanation.explain(run, Translator(language), self.ai_provider(), cancel=cancel)
+
+    def cross_check_value(self, run_id: str, observation_id: UUID, *,
+                          cancel: Callable[[], bool] | None = None) -> tuple[Reading | None, ReconcileStatus]:
+        """Read the value region again with the local vision model and compare (display only, nothing saved)."""
+        provider = self.ai_provider(vision=True)
+        if provider is None:
+            raise AIError("AI_DISABLED")
+        run = self._repo.get_run(run_id)
+        if run is None:
+            raise KeyError(run_id)
+        obs = run.observation(observation_id)
+        ev = next((e for e in obs.evidence if e.bbox is not None), None)
+        if ev is None or run.document_id is None:
+            return None, ReconcileStatus.NO_READING
+        page = self.page_image(run.document_id, ev.page_index, scale=4.0)
+        if page is None:
+            return None, ReconcileStatus.NO_READING
+        sep = "," if obs.raw_value and "," in obs.raw_value else "."
+        reading = vision.read_region(provider, vision.crop_png(page, ev.bbox, scale=4.0), decimal_separator=sep,
+                                     unit_hint=obs.raw_unit, evidence=None, cancel=cancel)
+        if reading is None:
+            return None, ReconcileStatus.NO_READING
+        return reading, reconcile(obs, [reading])[1]
 
     def correct_value(self, run_id: str, observation_id: UUID, **kwargs: str) -> AnalysisRun:
         return corrections.correct_value(self._repo, run_id, observation_id, **kwargs)[0]

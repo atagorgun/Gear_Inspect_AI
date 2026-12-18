@@ -25,8 +25,9 @@ from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
 from gearinspect.persistence.repository import OpenItems, Repository, RunSummary
+from gearinspect.persistence.parts_repository import PartsRepository, RunLink
 
-from . import corrections, library, synthetic_demo
+from . import backup, corrections, library, synthetic_demo
 from .config import DataPaths
 from .importer import DocumentStore
 from .drawings import confirm_gear_value, confirm_requirement, correct_gear_value
@@ -54,6 +55,7 @@ class AnalysisService:
         self._paths = paths
         self._store = DocumentStore(paths.root) if paths else None
         self._ocr = ocr  # None: OCR disabled (scanned pages -> OCR_UNAVAILABLE)
+        self._parts = PartsRepository(repository.engine)
         if isinstance(ocr, OcrProvider) and paths is not None and ocr.configured_program is None:
             ocr.set_configured_program(user_settings.load_program(paths.root))
 
@@ -263,6 +265,36 @@ class AnalysisService:
 
     def recent_runs(self, limit: int = 50) -> list[RunSummary]:
         return self._repo.list_runs(limit)
+
+    # -- 05B: parts foundation, backup and restore ---------------------------------------------
+    @property
+    def parts(self) -> PartsRepository:
+        return self._parts
+
+    def run_part_links(self, run_ids: list[str]) -> dict[str, RunLink]:
+        """Current part link per run (absent = not linked to a part)."""
+        return self._parts.run_links(run_ids)
+
+    @property
+    def data_root(self) -> Path | None:
+        return self._paths.root if self._paths else None
+
+    def create_backup(self, cancel: Any = None) -> backup.BackupResult:
+        if self._paths is None:
+            raise backup.BackupError("BACKUP_NO_DATABASE")
+        from . import runtime
+
+        return backup.create_backup(self._paths, app_version=runtime.version_text(), cancel=cancel)
+
+    def verify_backup(self, folder: Path) -> backup.VerifyReport:
+        return backup.verify_backup(Path(folder))
+
+    def restore_backup(self, folder: Path, target: Path | None = None) -> backup.RestoreReport:
+        """Verified copy into a new folder; the active data folder is not changed."""
+        if self._paths is None:
+            raise backup.BackupError("BACKUP_NO_DATABASE")
+        return backup.restore_backup(Path(folder), target or backup.default_restore_target(self._paths.root),
+                                     active_root=self._paths.root)
 
     def open_items(self, limit: int = 10) -> OpenItems:
         """Home dashboard counts and the most recent runs waiting for a person (read-only)."""

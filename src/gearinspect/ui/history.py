@@ -48,7 +48,8 @@ CONTEXT_LEFT_POINTS = 230  # enough to include the row label to the left of a va
 CONTEXT_RIGHT_POINTS = 120
 
 RUN_COLUMNS = ("history.col.date", "history.col.data", "history.col.program", "history.col.drawing",
-               "history.col.device", "history.col.human", "history.col.scope", "history.col.rows")
+               "history.col.device", "history.col.human", "history.col.scope", "history.col.rows",
+               "history.col.part")
 RESULT_COLUMNS = ("results.col.parameter", "results.col.tooth", "results.col.flank", "results.col.raw",
                   "results.col.limits", "results.col.device", "results.col.nominal",
                   "results.col.verdict", "results.col.margin", "results.col.reasons")
@@ -70,6 +71,7 @@ class HistoryPage(QWidget):
         self._tr = tr
         self._service = service
         self._runs: list[RunSummary] = []
+        self._links: dict[str, Any] = {}
         self._selected_id: str | None = None
         self._selected_obs: str | None = None
         self._selected_req: str | None = None  # drawing requirement selected in the drawing tab
@@ -199,7 +201,17 @@ class HistoryPage(QWidget):
     # -- data ------------------------------------------------------------------
     def set_runs(self, runs: list[RunSummary]) -> None:
         self._runs = runs
+        # 05B: current part link per run; runs without a link are shown as "not linked to a part".
+        self._links = self._service.run_part_links([r.id for r in runs]) if runs else {}
         self._render()
+
+    def _part_text(self, run_id: str) -> str:
+        link = self._links.get(run_id)
+        if link is None or link.part is None:
+            return self._tr.t("history.part_unlinked")
+        if link.revision is not None:
+            return self._tr.t("history.part_revision", part=link.part.raw_code, revision=link.revision.revision_raw)
+        return link.part.raw_code
 
     def select_run(self, run_id: str) -> None:
         self._selected_id = run_id
@@ -276,6 +288,7 @@ class HistoryPage(QWidget):
                 t("disposition." + r.human_disposition),
                 t("scope." + r.requirement_scope),
                 str(r.result_count),
+                self._part_text(r.id),
             )
             for j, v in enumerate(values):
                 self.runs_table.setItem(i, j, item(v))

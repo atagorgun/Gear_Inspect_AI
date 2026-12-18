@@ -394,6 +394,7 @@ class SettingsPage(QWidget):
         # Local AI (off by default; loopback endpoints only; nothing is downloaded).
         self.ai_group = QGroupBox()
         self.ai_enabled = QCheckBox()
+        self.ai_enabled.setMinimumWidth(120)  # long text must not widen the window (tooltip has it all)
         self.ai_endpoint, self.ai_model, self.ai_vision_model = QLineEdit(), QLineEdit(), QLineEdit()
         self.ai_endpoint_label, self.ai_model_label, self.ai_vision_label = QLabel(), QLabel(), QLabel()
         self.ai_note = QLabel()
@@ -582,6 +583,7 @@ class SettingsPage(QWidget):
         self.ocr_status.setText(t(self._ocr_text[0], **self._ocr_text[1]))
         self.ai_group.setTitle(t("settings.ai.title"))
         self.ai_enabled.setText(t("settings.ai.enabled"))
+        self.ai_enabled.setToolTip(t("settings.ai.enabled"))
         self.ai_endpoint_label.setText(t("settings.ai.endpoint"))
         self.ai_model_label.setText(t("settings.ai.model"))
         self.ai_vision_label.setText(t("settings.ai.vision_model"))

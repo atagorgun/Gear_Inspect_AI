@@ -20,8 +20,8 @@ Priority codes: M = mandatory at named milestone; L = later. First runnable slic
 | R14 | Part/revision archive, unique instances, history, duplicate detection | S5 |
 | R15 | Queue for multiple PDFs, cancellation, progress, individual errors | S5 |
 | R16 | Human review and correction with history; no account/role system | S5 |
-| R17 | AI chat over active report, part history and knowledge base | S6 |
-| R18 | Historical counts, trends, repeated NOK patterns with cohort/filter disclosure | S6 |
+| R17 | AI chat over active report, part history and knowledge base (read-only tools, cited sources) | S6 (06B) |
+| R18 | Historical counts, trends, repeated NOK patterns with cohort/filter disclosure | S5 (05J) |
 | R19 | Approved corrections retrieval; no automatic model fine-tuning or rule updates | S6 |
 | R20 | Offline installer, dependency/model licenses, backup/restore, validation | S7 |
 | R21 | DWG reading, DXF optional, CMM, combined inspection | Later |

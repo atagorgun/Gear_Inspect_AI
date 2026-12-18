@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QSplitter,
     QStackedWidget,
@@ -42,7 +43,8 @@ from PySide6.QtWidgets import (
 )
 
 from gearinspect import __version__
-from gearinspect.app import runtime
+from gearinspect.app import config, runtime
+from gearinspect.app.backup import BackupError
 from gearinspect.ai.provider import AIError, AIStatus
 from gearinspect.ai.settings import AISettings
 from gearinspect.app.disk_usage import FolderUsage, folder_usage, format_bytes
@@ -421,16 +423,55 @@ class SettingsPage(QWidget):
         ai_layout.addWidget(self.ai_status)
         ai_layout.addWidget(self.ai_note)
         self._load_ai_settings()
+        # Backup and verified restore (05B). The active data folder is never changed by a restore.
+        self.backup_group = QGroupBox()
+        self.backup_note = QLabel()
+        self.backup_note.setWordWrap(True)
+        self.backup_note.setObjectName("muted")
+        self.backup_button = QPushButton()
+        self.backup_button.clicked.connect(self.start_backup)
+        self.verify_button = QPushButton()
+        self.verify_button.clicked.connect(lambda: self._choose_backup(self.verify_folder))
+        self.restore_button = QPushButton()
+        self.restore_button.clicked.connect(lambda: self._choose_backup(self.restore_folder))
+        self.activate_button = QPushButton()
+        self.activate_button.clicked.connect(lambda: self.activate_restored())
+        self.default_folder_button = QPushButton()
+        self.default_folder_button.clicked.connect(lambda: self.use_default_folder())
+        self.backup_status = QLabel()
+        self.backup_status.setWordWrap(True)
+        self.backup_status.setMinimumWidth(120)
+        self.backup_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                                   | Qt.TextInteractionFlag.TextSelectableByKeyboard)
+        backup_buttons = QHBoxLayout()
+        for button in (self.backup_button, self.verify_button, self.restore_button):
+            backup_buttons.addWidget(button)
+        backup_buttons.addStretch(1)
+        switch_buttons = QHBoxLayout()
+        switch_buttons.addWidget(self.activate_button)
+        switch_buttons.addWidget(self.default_folder_button)
+        switch_buttons.addStretch(1)
+        backup_layout = QVBoxLayout(self.backup_group)
+        backup_layout.addWidget(self.backup_note)
+        backup_layout.addLayout(backup_buttons)
+        backup_layout.addWidget(self.backup_status)
+        backup_layout.addLayout(switch_buttons)
+        self._backup_text: tuple[str, dict[str, Any]] = ("", {})
+        self._restored: Path | None = None
+        self._backup_busy = False
         self.ocr_group.setVisible(service is not None)
         self.ai_group.setVisible(service is not None)
+        self.backup_group.setVisible(service is not None and service.data_root is not None)
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)
         layout.addLayout(form)
         layout.addWidget(self.ocr_group)
         layout.addWidget(self.ai_group)
+        layout.addWidget(self.backup_group)
         layout.addWidget(self.versions)
         layout.addStretch(1)
         self._ocr_checked = False
+        self._update_backup_buttons()
 
     # -- OCR -------------------------------------------------------------------
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
@@ -547,6 +588,121 @@ class SettingsPage(QWidget):
         self._ai_text = (key, kw)
         self.ai_status.setText(self._tr.t(key, **kw))
 
+    # -- backup and restore (05B) ----------------------------------------------------------------
+    def _set_backup(self, key: str, **kw: Any) -> None:
+        self._backup_text = (key, kw)
+        self.backup_status.setText(self._tr.t(key, **kw) if key else "")
+
+    def _update_backup_buttons(self) -> None:
+        busy = self._backup_busy
+        for button in (self.backup_button, self.verify_button, self.restore_button):
+            button.setEnabled(not busy)
+        self.activate_button.setVisible(self._restored is not None)
+        self.activate_button.setEnabled(not busy)
+        self.default_folder_button.setVisible(config.location_file().exists())
+        self.default_folder_button.setEnabled(not busy)
+
+    def _backup_failed(self, error: BaseException) -> None:
+        if isinstance(error, BackupError):
+            reason = self._tr.t("backup.error." + error.code)
+            if error.detail:
+                reason += f" ({error.detail})"
+        else:
+            reason = type(error).__name__
+        self._set_backup("backup.failed", reason=reason)
+
+    def _start(self, key: str, fn: Any, done: Any) -> BackgroundTask | None:
+        if self._service is None or self._backup_busy:
+            return None
+        self._backup_busy = True
+        self._update_backup_buttons()
+        self._set_backup(key)
+
+        def finished(result: Any, error: Any) -> None:
+            self._backup_busy = False
+            if error is not None:
+                self._backup_failed(error)
+            else:
+                done(result)
+            self._update_backup_buttons()
+
+        return self._run(fn, finished)
+
+    def start_backup(self) -> BackgroundTask | None:
+        service = self._service
+        if service is None:
+            return None
+
+        def done(result: Any) -> None:
+            self._set_backup("backup.created", path=str(result.path), files=result.files,
+                             size=format_bytes(result.total_bytes, self._tr.language == "tr"),
+                             schema=result.schema_revision or "?")
+
+        return self._start("backup.creating", service.create_backup, done)
+
+    def _choose_backup(self, action: Any) -> None:
+        start = (self._service.data_root / "backups") if self._service and self._service.data_root else Path()
+        folder = QFileDialog.getExistingDirectory(self, self._tr.t("backup.choose_title"), str(start))
+        if folder:
+            action(Path(folder))
+
+    def verify_folder(self, folder: Path) -> BackgroundTask | None:
+        service = self._service
+        if service is None:
+            return None
+
+        def done(report: Any) -> None:
+            if report.ok:
+                self._set_backup("backup.verified_ok", files=report.files, runs=report.runs,
+                                 documents=report.documents, schema=report.schema_revision or "?",
+                                 created=(report.created_at or "?")[:19].replace("T", " "))
+            else:
+                self._set_backup("backup.verified_bad", count=len(report.problems),
+                                 problems="; ".join(report.problems[:8]))
+
+        return self._start("backup.verifying", lambda: service.verify_backup(folder), done)
+
+    def restore_folder(self, folder: Path) -> BackgroundTask | None:
+        service = self._service
+        if service is None:
+            return None
+        self._restored = None
+
+        def done(report: Any) -> None:
+            self._restored = report.target
+            copy = report.verify_copy
+            self._set_backup("backup.restored", path=str(report.target), runs=copy.runs,
+                             documents=copy.documents)
+
+        return self._start("backup.restoring", lambda: service.restore_backup(folder), done)
+
+    def activate_restored(self, ask: bool = True) -> bool:
+        """From the next start, use the restored and verified folder; nothing is deleted."""
+        if self._restored is None:
+            return False
+        if ask and QMessageBox.question(
+                self, self._tr.t("backup.activate_confirm_title"),
+                self._tr.t("backup.activate_confirm", path=str(self._restored))) != QMessageBox.StandardButton.Yes:
+            return False
+        try:
+            config.set_active_data_root(self._restored)
+        except (OSError, ValueError) as exc:
+            self._backup_failed(exc)
+            return False
+        self._set_backup("backup.activated", path=str(self._restored))
+        self._update_backup_buttons()
+        return True
+
+    def use_default_folder(self) -> bool:
+        try:
+            config.set_active_data_root(None)
+        except OSError as exc:
+            self._backup_failed(exc)
+            return False
+        self._set_backup("backup.default_restored", path=str(config.default_data_root()))
+        self._update_backup_buttons()
+        return True
+
     def _run(self, fn: Any, done: Any) -> BackgroundTask:
         task = BackgroundTask(fn, self)
         task.done.connect(done)
@@ -591,6 +747,15 @@ class SettingsPage(QWidget):
         self.ai_test.setText(t("settings.ai.test"))
         self.ai_note.setText(t("settings.ai.note"))
         self.ai_status.setText(t(self._ai_text[0], **self._ai_text[1]))
+        self.backup_group.setTitle(t("backup.title"))
+        self.backup_note.setText(t("backup.note"))
+        self.backup_button.setText(t("backup.create"))
+        self.verify_button.setText(t("backup.verify"))
+        self.restore_button.setText(t("backup.restore"))
+        self.activate_button.setText(t("backup.activate"))
+        self.default_folder_button.setText(t("backup.use_default"))
+        if self._backup_text[0]:
+            self.backup_status.setText(t(self._backup_text[0], **self._backup_text[1]))
 
 
 class MainWindow(QMainWindow):

@@ -34,7 +34,7 @@ Read UI_DESIGN, DATABASE, ARCHITECTURE, DECISION_ENGINE, SECURITY and TEST_PLAN 
 | 05H | Drawing↔report comparison for user-confirmed same-part pairs: part number and revision compatibility, linked quantities, drawing requirements vs report limits, differences as conflicts; parameters with different definitions are not compared directly; no verdict. | 05C, 05D |
 | 05I | Excel: summary formatting, part workbook, filtered-list export, gear-data and comparison sheets; sheet IDs unchanged; T29. | 05D, 05E |
 | 05J | Statistics: counts, NOK distribution and trends per part/parameter (QPainter); explicit cohort and denominator; repeats, unknown identity and revisions separated; computed in Python; T25, T26. | 05D, 05E |
-| 05K | Integration: performance and disk checks, CI/build/smoke/self-test, Turkish manual test guide and EXE, upgrade test with an existing data folder. | all |
+| 05K | Integration: performance and disk checks, CI/build/smoke/self-test, Turkish manual test guide and EXE, upgrade test with an existing data folder; includes 06A/06B (AI off, unavailable, on). Runs after 06B (`tasks/06_local_ai.md`). | all, 06A, 06B |
 
 ## 05G Reference Data Archive
 - Own menu section with filters, table and preview panels. Bulk upload of real documents with **no

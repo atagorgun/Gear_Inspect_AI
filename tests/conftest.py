@@ -90,6 +90,12 @@ def obs(
 
 
 @pytest.fixture(autouse=True)
+def _isolated_location_file(tmp_path, monkeypatch):
+    """Never read or write the real data-location file (05B) from tests."""
+    monkeypatch.setenv("GEARINSPECT_LOCATION_FILE", str(tmp_path / "location" / "gearinspect_data_location.json"))
+
+
+@pytest.fixture(autouse=True)
 def _remove_network_guard():
     """bootstrap.main() installs the process-wide guard; keep tests independent."""
     yield

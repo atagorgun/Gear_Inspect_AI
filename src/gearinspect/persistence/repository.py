@@ -69,6 +69,10 @@ class Repository:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
+    @property
+    def engine(self) -> Engine:
+        return self._engine
+
     # -- documents -------------------------------------------------------
     def add_document(self, doc: Document) -> None:
         with self._engine.begin() as conn:

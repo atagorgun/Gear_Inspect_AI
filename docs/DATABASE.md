@@ -29,27 +29,51 @@ Use configurable writable user directory, not app install folder. Backup DB usin
 - `0003_ocr_pages` (S3): `ocr_pages` — raw Tesseract TSV per document page with engine, engine_version, settings_key, dpi, word_count, mean_confidence, image_sha256, created_at; unique (document_id, page_index, settings_key); append-only triggers. Reused when the settings key matches, never edited.
 - `0004_drawings_library` (S4): `analysis_runs.drawing_document_id`, `analysis_runs.drawing_verdict`; `analysis_results.requirement_scope` (default REPORT_LIMITS) and `requirement_id` — drawing rows are stored as separate result rows with scope DRAWING_REQUIREMENTS; `requirement_reviews` (append-only reading confirmations: drawing document, requirement key, source/new run, self-reported author, reason, snapshot); `library_documents` (title, edition as printed, category, authority and access status as stated, page count, importer, note) and `library_pages` (page text and source: text layer or OCR), both append-only; `library_fts` FTS5 table (unicode61, diacritics removed) created only when the SQLite build has FTS5 — search falls back to a substring match otherwise. Runs without a drawing are written exactly as before (drawing columns NULL).
 
-## Planned for S5 (05B onward; not implemented yet)
-Migration `0005` is additive only; existing tables and rows are not rewritten, and an automatic
-backup is taken before it runs. Runs without a part link are shown as "not linked to a part".
-- `parts` (raw code as printed, normalized code for search, name, gear type, created_at); a similar
-  normalized code only produces a **suggestion**, never an automatic merge.
-- `part_gear_values` (part, revision or NULL, field key, value text, unit, origin READ / ENTERED,
-  author, reason, time) append-only; unknown fields have no row (never zero-filled, never required).
-- `part_revisions` (part, revision text as written, source: read / entered); revisions are never
-  overwritten and the latest is never chosen automatically.
-- `drawing_documents` (document, part, revision, status) and `drawing_readings` (reader version,
-  snapshot JSON, time); corrections append to the existing `requirement_reviews` log.
-- `report_part_links` append-only (run, part, revision, action LINK / UNLINK, self-reported author,
-  time, reason).
-- `labels` and `item_labels`; `archive_records` append-only (object, action ARCHIVE / RESTORE, author,
-  reason, time). No physical delete.
+- `0005_parts_foundation` (05B): additive only; existing tables and rows are not rewritten, the
+  automatic pre-upgrade backup (`backups/inspection_<stamp>_before_upgrade_from_<rev>.db`) runs first.
+  All new tables are append-only (update/delete triggers). Also adds index
+  `ix_analysis_runs_parent_run_id` (correction chains).
+  - `parts` (raw code exactly as written, normalized code for search/suggestions only, self-reported
+    creator, note). A similar normalized code only produces a **suggestion**
+    (`PART_SIMILAR_EXISTS`); a person must confirm a second part. Never merged automatically.
+  - `part_revisions` (part, revision as written, normalized revision unique per part, source READ /
+    ENTERED; READ requires the source document). Never overwritten; no "latest" is chosen.
+  - `part_values` (part, revision or NULL, field key, value text, unit, source, source document,
+    author, reason). Latest row per key wins; NULL value = withdrawn (unknown again). Unknown fields
+    have no row — never zero-filled, never required. Written by 05D.
+  - `drawing_documents` (document unique, importer, note) and `drawing_readings` (reader version,
+    snapshot JSON). Written by 05C.
+  - `part_links` (object type RUN / DRAWING, object id, action LINK / UNLINK, part, revision,
+    author, reason). For runs the link applies to the whole correction chain (root run); the
+    latest record wins; earlier records stay as history. Runs without a record are shown as
+    "not linked to a part".
+  - `labels` (name, normalized name unique) and `label_assignments` (ADD / REMOVE history).
+  - `archive_records` (object, ARCHIVE / RESTORE, author, mandatory reason). No physical delete.
+  - Downgrade to `0004_drawings_library` drops only these tables, triggers and the index.
+
+## Backup and restore (05B, `app/backup.py`)
+- Backup (Settings → "Back up now"): `backups/full_<stamp>/` with `database/inspection.db` (SQLite
+  backup API, consistent while the app runs), `documents/` (originals, `.staging` skipped) and
+  `settings/`; `derived/`, `logs/`, `exports/`, `models/` and older backups are not copied.
+  `manifest.json` (format `gearinspect-backup-1`) lists every file with size and SHA-256, the schema
+  revision, a per-table digest of the database (row count + SHA-256 in rowid order), run and
+  document counts. Free space is checked first; the copy is written to `*.partial`, verified, then
+  renamed; on any failure the partial folder is removed.
+- Verify: every listed file present with the same hash, no unlisted files, `PRAGMA integrity_check`,
+  schema revision known to this program and equal to the manifest, database digest equal, every
+  stored document present with the hash recorded in the database. Read-only.
+- Restore: verifies the backup first, copies it into a **new** sibling folder
+  (`<data>_restored_<stamp>`; never an existing folder, never inside the active folder or the
+  backup), verifies the copy, then renames it. The active data folder is not changed.
+- Switching: only on an explicit user action, a pointer file `gearinspect_data_location.json` next to
+  the default data folder names the folder to open at the next start (only if it contains
+  `database/inspection.db`; unusable entries are ignored). Order: `--data-dir` > `GEARINSPECT_DATA_DIR`
+  > pointer file > default. The previous folder stays untouched; "Use the default folder" removes
+  the pointer.
+
+## Planned for later S5 subtasks (not implemented yet)
 - Reference Data Archive (05G): `reference_items` (document, optional metadata, declared label as
   metadata only), `reference_groups` (related documents, repeat measurements, copies) with the split
   assigned per group, `reference_values` in three layers (reader output with reader version / user
   correction / verified reference with verifier, date, reason), `reference_split_log` append-only,
   seal manifests (hash list).
-- Backup/restore (05B): backup = SQLite backup API + document hash manifest into `backups/<stamp>/`.
-  Restore = copy into a new sibling folder, verify every hash, schema version and that the database
-  opens; only then does the user switch the active data folder (setting), and the previous folder
-  stays untouched.

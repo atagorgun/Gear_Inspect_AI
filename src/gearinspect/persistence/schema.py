@@ -57,6 +57,7 @@ analysis_runs = Table(
     Column("drawing_verdict", String(40), nullable=True),  # S4: drawing scope, kept apart
     Index("ix_analysis_runs_created_at", "created_at"),
     Index("ix_analysis_runs_program_verdict", "program_verdict"),
+    Index("ix_analysis_runs_parent_run_id", "parent_run_id"),  # 0005
 )
 
 analysis_results = Table(
@@ -159,5 +160,126 @@ library_pages = Table(
     Index("ux_library_pages_doc_page", "library_id", "page_index", unique=True),
 )
 
+# -- 05B: parts foundation (migration 0005; all append-only) --------------------------------
+
+parts = Table(
+    "parts",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("raw_code", Text, nullable=False),
+    Column("normalized_code", String(200), nullable=False),
+    Column("created_by", Text, nullable=False),
+    Column("note", Text, nullable=True),
+    Index("ix_parts_normalized_code", "normalized_code"),
+)
+
+part_revisions = Table(
+    "part_revisions",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("part_id", String(36), ForeignKey("parts.id"), nullable=False),
+    Column("revision_raw", Text, nullable=False),
+    Column("revision_normalized", String(100), nullable=False),
+    Column("source", String(20), nullable=False),
+    Column("source_document_id", String(36), ForeignKey("documents.id"), nullable=True),
+    Column("author", Text, nullable=False),
+    Column("note", Text, nullable=True),
+    Index("ux_part_revisions_part_rev", "part_id", "revision_normalized", unique=True),
+)
+
+part_values = Table(
+    "part_values",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("part_id", String(36), ForeignKey("parts.id"), nullable=False),
+    Column("revision_id", String(36), ForeignKey("part_revisions.id"), nullable=True),
+    Column("field_key", String(80), nullable=False),
+    Column("value_text", Text, nullable=True),
+    Column("unit", String(40), nullable=True),
+    Column("source", String(20), nullable=False),
+    Column("source_document_id", String(36), ForeignKey("documents.id"), nullable=True),
+    Column("author", Text, nullable=False),
+    Column("reason", Text, nullable=True),
+    Index("ix_part_values_part_field", "part_id", "field_key"),
+)
+
+drawing_documents = Table(
+    "drawing_documents",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("document_id", String(36), ForeignKey("documents.id"), nullable=False, unique=True),
+    Column("imported_by", Text, nullable=False),
+    Column("note", Text, nullable=True),
+)
+
+drawing_readings = Table(
+    "drawing_readings",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("drawing_document_id", String(36), ForeignKey("drawing_documents.id"), nullable=False),
+    Column("reader_version", String(60), nullable=False),
+    Column("snapshot_json", Text, nullable=False),
+    Index("ix_drawing_readings_drawing", "drawing_document_id"),
+)
+
+part_links = Table(
+    "part_links",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("object_type", String(20), nullable=False),
+    Column("object_id", String(36), nullable=False),
+    Column("action", String(20), nullable=False),
+    Column("part_id", String(36), ForeignKey("parts.id"), nullable=True),
+    Column("revision_id", String(36), ForeignKey("part_revisions.id"), nullable=True),
+    Column("author", Text, nullable=False),
+    Column("reason", Text, nullable=True),
+    Index("ix_part_links_object", "object_type", "object_id"),
+    Index("ix_part_links_part", "part_id"),
+)
+
+labels = Table(
+    "labels",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("name", Text, nullable=False),
+    Column("normalized_name", String(200), nullable=False, unique=True),
+    Column("created_by", Text, nullable=False),
+)
+
+label_assignments = Table(
+    "label_assignments",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("label_id", String(36), ForeignKey("labels.id"), nullable=False),
+    Column("object_type", String(20), nullable=False),
+    Column("object_id", String(36), nullable=False),
+    Column("action", String(20), nullable=False),
+    Column("author", Text, nullable=False),
+    Index("ix_label_assignments_object", "object_type", "object_id"),
+)
+
+archive_records = Table(
+    "archive_records",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("object_type", String(20), nullable=False),
+    Column("object_id", String(36), nullable=False),
+    Column("action", String(20), nullable=False),
+    Column("author", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Index("ix_archive_records_object", "object_type", "object_id"),
+)
+
 APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results", "corrections", "ocr_pages",
-                      "requirement_reviews", "library_documents", "library_pages")
+                      "requirement_reviews", "library_documents", "library_pages",
+                      "parts", "part_revisions", "part_values", "drawing_documents", "drawing_readings",
+                      "part_links", "labels", "label_assignments", "archive_records")

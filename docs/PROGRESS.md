@@ -2,7 +2,7 @@
 
 Status: S1, S2 and S3 **COMPLETE** (user-validated on Windows; S3: 12/12 checks on 2026-12-17). Windows packaging (EXE + CI) user-validated. S4 (`tasks/04_drawings_standards_grades.md`) implemented to its synthetic gate; awaiting user tests. Real vendor PDFs (Klingelnberg, Gleason), real drawings and real standard rules are NOT supported: no authorized samples or licensed, validated sources yet. No standards or AI weights are bundled; OCR (Tesseract) is optional and external.
 
-Active task: 05A (design system and shell) delivered for review. 04D suspended (2026-12-18). Subtasks 05B–05K start only after the user approves the previous one (`tasks/05_ui_and_data_management.md`).
+Active task: 05B (data foundation: parts, links, backup/restore) delivered for review; 05A user-validated and merged (PR #15). 04D suspended (2026-12-18). Local AI (06A/06B/06C) planned after 05J; not started. Subtasks 05B–05K start only after the user approves the previous one (`tasks/05_ui_and_data_management.md`).
 
 After every task, append:
 - Date and stage; implemented files and features.
@@ -548,3 +548,60 @@ Task 05 not started.
 
 Gate: 05A delivered for review; 05B not started (waits for user approval).
 
+
+## 2026-12-18 — PR #15 merged; local AI roadmap; Task 05B data foundation (`tasks/05b_data_foundation.md`)
+
+### Decisions
+- User validated 05A on Windows; PR #15 merged into main (main CI run 33 green).
+- Roadmap (docs only, user request): after 05J come 06A (offline local AI through Ollama on
+  localhost), 06B (assistant answering over analyses, drawings, part history and statistics through
+  read-only, controlled query tools, citing analysis/document sources, no authority over values,
+  tolerances or verdicts), then 05K (integration and test); 06C (AI-assisted document reading)
+  later, together with 04D. Everything works without AI. No model download and no AI code now.
+  Files: ROADMAP, DECISIONS, REQUIREMENTS (R17, R18), `tasks/06_local_ai.md` (new),
+  `tasks/06_chat_and_analytics.md` (superseded), `tasks/05_ui_and_data_management.md`.
+
+### Implemented (05B)
+- Migration `0005_parts_foundation` (additive, append-only triggers, downgrade to 0004): parts,
+  part_revisions, part_values, drawing_documents, drawing_readings, part_links, labels,
+  label_assignments, archive_records; index on `analysis_runs.parent_run_id`. Details: `docs/DATABASE.md`.
+- `domain/parts.py`: part code normalization (search only; raw text kept), similarity (same
+  normalized code, or one edit for codes of 5+ characters), revision normalization.
+- `persistence/parts_repository.py`: parts (similar code → `PART_SIMILAR_EXISTS` suggestion; a person
+  confirms), revisions (never overwritten, no automatic latest; READ needs a source document), run
+  links per correction chain with LINK/UNLINK history (unlink needs a reason), labels, archive with
+  mandatory reason. Self-reported author required.
+- Analyses list: "Part" column ("not linked to a part" / "part · Rev. x").
+- `app/backup.py` + Settings "Backup and restore": back up (SQLite backup API, originals, settings,
+  SHA-256 manifest, per-table DB digest, free-space check, partial folder removed on failure),
+  verify, restore into a new sibling folder (backup verified first, copy verified after, active folder
+  unchanged), make restored folder active at next start / return to default (pointer file
+  `gearinspect_data_location.json`, explicit user action only; `--data-dir` and
+  `GEARINSPECT_DATA_DIR` still win). Runs in the background; buttons disabled while running.
+- `packaging/build.py` requires migration 0005 in the bundle.
+- No reader, OCR or evaluation change (frozen hashes unchanged: e8bdfbd0b7fd, 421ab81e543b,
+  2310bc144e5c, 06c2bca267e4, 91f68475feb7). Reader statuses unchanged (candidate).
+
+### Tests
+- New `tests/test_05b_data_foundation.py` (27 cases): lossless 0004 → 0005 upgrade with backup (every
+  existing table digest identical), downgrade/upgrade, append-only triggers, normalization and
+  similarity, suggestion-only part creation, revisions, links per correction chain with history,
+  labels and archive, backup → restore identical (DB digest, document hashes, run snapshots, links)
+  with active folder untouched, damaged/missing/unlisted files and newer schema refused with nothing
+  written, target guards, no-space, excluded folders, pointer file order, Settings UI flow (TR/EN),
+  Part column.
+- `.venv/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.12): 815 passed, 1 skipped (PyInstaller not installed in that venv).
+- `.venv313/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.13): 816 passed.
+- `--smoke-test` and `--self-test` OK; `.venv313/bin/python packaging/build.py` → BUILD OK (Linux trial).
+- Startup (offscreen, 5 runs each): main 0.54–0.60 s, 05B 0.56–0.68 s total (one outlier per side
+  excluded); differences within run-to-run noise.
+
+### Known gaps
+- Part, drawing, label and archive records have no pages yet (05C–05E); 05B only shows link state.
+- Backups are manual; old backups and restored folders are never deleted automatically (disk use
+  grows until the user deletes them by hand). A backup hashes every document twice (copy + verify);
+  time grows with the size of `documents/`.
+- Switching the active folder needs a restart.
+- Manual Windows test: `docs/MANUAL_TEST_05B.md`.
+
+Gate: 05B delivered for review; 05C/05E/05F not started (wait for user approval).

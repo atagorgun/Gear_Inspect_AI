@@ -4,7 +4,7 @@ Approved as roadmap by the user on 2026-12-18. **Not started**: no AI developmen
 until the user starts 06A. Supersedes `tasks/06_chat_and_analytics.md`. Read AI_DESIGN, SECURITY,
 DATABASE and DECISION_ENGINE first. Each subtask is one PR with a Windows EXE and waits for approval.
 
-Order: … → 05J → **06A** → **06B** → 05K → S7 pilot. **06C** later, with 04D, after real reference data exists.
+Order: … → 05J → **06A** → **06B** → **05L** (UI/UX review, `tasks/05l_ui_ux_review.md`) → 05K → S7 pilot. **06C** later, with 04D, after real reference data exists.
 
 ## Non-negotiable rules
 - Offline: Ollama on localhost only; no telemetry, no cloud, no paid API; the program never downloads a
@@ -36,7 +36,7 @@ statistics for an explicit cohort, get drawing requirements) returning typed dat
 answer view with clickable sources; conversation stored only if the user enables it. Tests: T22, T25–T28,
 T30; malicious tool arguments, invented sources, write attempts refused, answers with sources only.
 
-## 05K — integration (after 06B)
+## 05K — integration (after 06B and 05L)
 Includes AI off / AI unavailable / AI on in the integration, performance and manual tests.
 
 ## 06C — AI-assisted document reading (later, with 04D)

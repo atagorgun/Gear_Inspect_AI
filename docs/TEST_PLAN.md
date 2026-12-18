@@ -43,7 +43,7 @@ Run pytest for domain, parser, integration, storage, export; UI smoke tests offs
 
 Validation metrics: exact numeric/unit extraction and provenance, mapping accuracy, false OK/NOK, abstention/coverage, grade correctness, citation validity, plot qualitative accuracy, processing time, memory/VRAM and UI responsiveness. Hard gates: all implemented deterministic reference tests pass, zero false OK in held-out validated corpus, zero ungrounded references accepted, no external runtime traffic, preserve audit history. Report sample counts and observed errors, not general guarantee. Engineer independently reviews applicable standards, decision policy, real vendor report labels and all known exceptions before operational pilot. No automatic acceptance ever.
 
-## S5 additions (05A–05K)
+## S5 additions (05A–05L)
 
 | ID | Case | Expected |
 |---|---|---|

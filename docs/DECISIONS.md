@@ -178,5 +178,13 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - Without AI (not installed, not running, failing) every other function keeps working fully.
 - No model download and no AI development until the user starts 06A. Spec: `tasks/06_local_ai.md`.
 
+## 2026-12-18 — 05L UI/UX, visual design and function improvements (user decision; roadmap only)
+- New subtask 05L after 06B and before 05K: modern professional design, every page re-evaluated
+  (home, analyses, parts library, drawings, Reference Data Archive, statistics, AI chat), workflows,
+  light/dark theme and personalization (to be evaluated), logo and visual identity, usability gaps
+  from earlier subtasks, new feature proposals.
+- No detailed design decisions now; screens are reviewed one by one with the user at that stage.
+- Keeps the PySide6 base, offline operation and low system requirements. 05K now depends on 05L.
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

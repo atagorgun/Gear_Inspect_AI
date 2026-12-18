@@ -1,4 +1,4 @@
-# S5 — UI and data management (subtasks 05A–05K)
+# S5 — UI and data management (subtasks 05A–05L)
 
 Supersedes `tasks/05_archive_batch_review.md` (kept for history). Approved by the user 2026-12-18.
 Read UI_DESIGN, DATABASE, ARCHITECTURE, DECISION_ENGINE, SECURITY and TEST_PLAN first.
@@ -34,7 +34,8 @@ Read UI_DESIGN, DATABASE, ARCHITECTURE, DECISION_ENGINE, SECURITY and TEST_PLAN 
 | 05H | Drawing↔report comparison for user-confirmed same-part pairs: part number and revision compatibility, linked quantities, drawing requirements vs report limits, differences as conflicts; parameters with different definitions are not compared directly; no verdict. | 05C, 05D |
 | 05I | Excel: summary formatting, part workbook, filtered-list export, gear-data and comparison sheets; sheet IDs unchanged; T29. | 05D, 05E |
 | 05J | Statistics: counts, NOK distribution and trends per part/parameter (QPainter); explicit cohort and denominator; repeats, unknown identity and revisions separated; computed in Python; T25, T26. | 05D, 05E |
-| 05K | Integration: performance and disk checks, CI/build/smoke/self-test, Turkish manual test guide and EXE, upgrade test with an existing data folder; includes 06A/06B (AI off, unavailable, on). Runs after 06B (`tasks/06_local_ai.md`). | all, 06A, 06B |
+| 05L | Comprehensive UI/UX, visual design and function improvements after 06B: every page re-evaluated (home, analyses, parts, drawings, Reference Data Archive, statistics, AI chat), workflows, light/dark theme and personalization, logo and visual identity, usability gaps from earlier subtasks, new feature proposals. Design decisions are taken with the user screen by screen at that stage, not in advance. Keeps PySide6, offline operation and low system requirements (`tasks/05l_ui_ux_review.md`). | 06B |
+| 05K | Integration: performance and disk checks, CI/build/smoke/self-test, Turkish manual test guide and EXE, upgrade test with an existing data folder; includes 06A/06B (AI off, unavailable, on). Runs after 06B and 05L (`tasks/06_local_ai.md`). | all, 06A, 06B, 05L |
 
 ## 05G Reference Data Archive
 - Own menu section with filters, table and preview panels. Bulk upload of real documents with **no

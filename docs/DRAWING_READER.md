@@ -62,6 +62,12 @@ therefore not a drawing. These rules were tuned on the development fixtures (see
   `AGREED`; one usable reading gives `SINGLE_READING`; different readings give `CONFLICT` with
   **no value** and an `OCR_DISAGREEMENT` conflict. Unparseable readings are ignored, not voted.
   Without OCR the drawing is rejected as `DRAWING_OCR_UNAVAILABLE` (fail closed).
+* `READ`, `AGREED` and `SINGLE_READING` are read states only. Every such value has the
+  verification state `CANDIDATE`; no read state, OCR agreement or confidence verifies a value.
+  A value becomes `HUMAN_VERIFIED` only when a person confirms it (name and reason recorded,
+  new run). `SINGLE_READING` is shown with its own label in the gear data tab and in Excel so
+  the user can see that only one OCR reading supports the value; the read state is kept after
+  confirmation.
 * Numbers: decimal point or comma (`DECIMAL_COMMA`), Unicode minus, degree sign variants
   (`DEGREE_SYMBOL_VARIANT`), `Ø`/`⌀` marks. A length without unit takes the drawing's *Units*
   row (`UNIT_FROM_UNITS_ROW`); a module without unit is taken as mm (`MODULE_IN_MM`); an angle

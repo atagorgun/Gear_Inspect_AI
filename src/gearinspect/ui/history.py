@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from PySide6.QtCore import QRect, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -30,23 +30,30 @@ from gearinspect.app.corrections import CorrectionError
 from gearinspect.app.drawings import GearDataReviewError, RequirementReviewError
 from gearinspect.app.pipeline import JobStatus
 from gearinspect.app.services import AnalysisService
-from gearinspect.domain.enums import DrawingSection, FieldReadState, ReferencePlane, ValueOrigin
-from gearinspect.domain.gear_data import KEY_BY_ID, KEY_ORDER, effective_fields, original_of
+from gearinspect.domain.enums import DrawingSection, ReferencePlane, ValueOrigin
+from gearinspect.domain.gear_data import KEY_ORDER
 from gearinspect.domain.models import DrawingInfo, GearDataField
 from gearinspect.domain.serialization import from_jsonable
 from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
 from gearinspect.persistence.repository import RunSummary
 
 from .common import drawing_summary_text, heading, item, limits_text, requirement_text, um
+from .gear_view import (
+    GEAR_COLUMNS,
+    NO_VALUE as _NO_VALUE,
+    RENDER_SCALE,
+    evidence_crop,
+    evidence_dict,
+    gear_name,
+    gear_rows,
+    gear_summary_lines,
+    gear_tolerance_text,
+    gear_value_text,
+)
 from .dialogs import ExplanationDialog, GearValueDialog, ReviewDialog, explanation_text
 from .tasks import BackgroundTask
 
 _log = logging.getLogger(__name__)
-RENDER_SCALE = 2.0
-CONTEXT_POINTS = 60  # page band shown above/below the evidence region
-CONTEXT_LEFT_POINTS = 230  # enough to include the row label to the left of a value
-CONTEXT_RIGHT_POINTS = 120
-
 RUN_COLUMNS = ("history.col.date", "history.col.data", "history.col.program", "history.col.drawing",
                "history.col.device", "history.col.human", "history.col.scope", "history.col.rows",
                "history.col.part")
@@ -56,10 +63,6 @@ RESULT_COLUMNS = ("results.col.parameter", "results.col.tooth", "results.col.fla
 DRAWING_COLUMNS = ("results.col.parameter", "results.col.flank", "drawing.col.requirement",
                    "drawing.col.limits", "drawing.col.state", "results.col.raw", "drawing.col.report_limits",
                    "results.col.verdict", "results.col.reasons")
-GEAR_COLUMNS = ("gear.col.sheet", "gear.col.section", "gear.col.parameter", "gear.col.plane",
-                "gear.col.printed", "gear.col.value", "gear.col.tolerance", "gear.col.origin",
-                "gear.col.read_state", "xlsx.col.verification", "gear.col.original", "gear.col.notes")
-_NO_VALUE = {FieldReadState.CONFLICT, FieldReadState.UNREADABLE, FieldReadState.UNIT_UNKNOWN}
 
 
 class HistoryPage(QWidget):
@@ -403,25 +406,13 @@ class HistoryPage(QWidget):
         self.drawing_table.blockSignals(False)
 
     def _gear_name(self, key: str) -> str:
-        k = KEY_BY_ID.get(key)
-        if k is None:
-            return key
-        return k.name_tr if self._tr.language == "tr" else k.name_en
+        return gear_name(self._tr, key)
 
     def _gear_value_text(self, f: GearDataField) -> str:
-        if f.read_state in _NO_VALUE:
-            return "—"
-        if f.value is not None:
-            unit = {"deg": "°", "1": ""}.get(f.value.unit, f.value.unit)
-            return f"{f.value.value} {unit}".strip()
-        return f.text_value or "—"
+        return gear_value_text(f)
 
     def _gear_tolerance_text(self, f: GearDataField) -> str:
-        t = self._tr.t
-        if f.tolerance_kind.value == "NONE":
-            return "—"
-        raw = f.tolerance_raw or f.fit_raw or ""
-        return f"{t('tolkind.' + f.tolerance_kind.value)}: {raw}".strip()
+        return gear_tolerance_text(self._tr, f)
 
     def _render_gear_data(self, snap: dict[str, Any] | None) -> None:
         """Gear data read from the drawing: read, calculated and person-entered values kept apart."""
@@ -442,45 +433,14 @@ class HistoryPage(QWidget):
             self.gear_table.setRowCount(0)
             self.gear_table.blockSignals(False)
             return
-        sheets = {sh.id: i + 1 for i, sh in enumerate(info.sheets)}
-        fields = effective_fields(info)
-        order = {k: i for i, k in enumerate(KEY_ORDER)}
-        fields.sort(key=lambda f: (sheets.get(f.sheet_id, 0), f.section.value != "GEAR_TABLE",
-                                   order.get(f.key, 999)))
-        self.gear_table.setRowCount(len(fields))
-        for i, f in enumerate(fields):
-            first = original_of(info, f)
-            original = "—"
-            if first is not None and first.id != f.id:
-                original = f"{first.raw_value or '—'} ({t('origin.' + first.origin.value)})"
-            sheet = info.sheets[sheets[f.sheet_id] - 1] if f.sheet_id in sheets else None
-            sheet_text = str(sheets.get(f.sheet_id, "—"))
-            if sheet is not None:
-                sheet_text = t("gear.sheet", n=sheet_text, page=sheet.page_index + 1)
-            values = (sheet_text, t("section." + f.section.value), self._gear_name(f.key),
-                      t("plane." + f.plane.value) if f.plane is not ReferencePlane.UNSPECIFIED else "—",
-                      f"{f.raw_label or ''} {f.raw_value or ''}".strip() or "—", self._gear_value_text(f),
-                      self._gear_tolerance_text(f), t("origin." + f.origin.value),
-                      t("readstate." + f.read_state.value) if f.origin is ValueOrigin.DIRECT_READ else "—",
-                      t("state." + f.verification_state.value),
-                      original, "; ".join(f.notes))
+        rows = gear_rows(self._tr, info)
+        self.gear_table.setRowCount(len(rows))
+        for i, (field_id, values) in enumerate(rows):
             for j, v in enumerate(values):
-                self.gear_table.setItem(i, j, item(v, str(f.id) if j == 0 else None))
-            if str(f.id) == self._selected_gear:
+                self.gear_table.setItem(i, j, item(v, field_id if j == 0 else None))
+            if field_id == self._selected_gear:
                 self.gear_table.selectRow(i)
-        lines = [t("gear.summary", sheets=len(info.sheets), fields=len(fields))]
-        superseded = {g.supersedes for g in info.gear_data if g.supersedes is not None}
-        for c in info.conflicts:
-            involved = [g for g in info.gear_data if g.id in c.field_ids]
-            if c.kind.value == "OCR_DISAGREEMENT":
-                raws = [r for g in involved for r in g.readings] or [g.raw_value or "—" for g in involved]
-            else:
-                raws = [f"{g.raw_value or '—'} ({t('section.' + g.section.value)})" for g in involved]
-            status = "gear.conflict_reviewed" if superseded & set(c.field_ids) else "gear.conflict_open"
-            lines.append(t("gear.conflict", kind=t("conflict." + c.kind.value), parameter=self._gear_name(c.key),
-                           sheet=sheets.get(c.sheet_id, "—") if c.sheet_id else "—",
-                           values=" / ".join(raws), status=t(status)))
-        lines.append(t("gear.scope_note"))
+        lines = gear_summary_lines(self._tr, info)
         self.gear_summary.setText("\n".join(lines))
         self.gear_table.resizeColumnsToContents()
         self.gear_table.blockSignals(False)
@@ -507,11 +467,7 @@ class HistoryPage(QWidget):
                                      text=ev.original_text, method=ev.extraction_method,
                                      readings=readings, origin=t("origin." + f.origin.value),
                                      state=t("state." + f.verification_state.value)))
-        evd = {"document_id": str(ev.document_id), "page_index": ev.page_index,
-               "rotation": ev.rotation,
-               "bbox": ({"x0": str(bbox.x0), "y0": str(bbox.y0), "x1": str(bbox.x1), "y1": str(bbox.y1)}
-                        if bbox else None)}
-        pixmap = self._evidence_pixmap(evd)
+        pixmap = self._evidence_pixmap(evidence_dict(ev))
         if pixmap is None:
             self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))
         else:
@@ -616,26 +572,7 @@ class HistoryPage(QWidget):
         png = self._page_cache[key]
         if png is None:
             return None
-        pixmap = QPixmap()
-        pixmap.loadFromData(png, "PNG")
-        bbox = ev.get("bbox")
-        if not bbox or ev.get("rotation", 0) != 0:
-            return pixmap  # S2 highlights unrotated pages only
-        s = RENDER_SCALE
-        x0, y0, x1, y1 = (float(bbox[k]) * s for k in ("x0", "y0", "x1", "y1"))
-        painter = QPainter(pixmap)
-        painter.setPen(QPen(QColor(220, 0, 0), 3))
-        painter.drawRect(QRect(int(x0) - 3, int(y0) - 3, int(x1 - x0) + 6, int(y1 - y0) + 6))
-        painter.end()
-        top = max(0, int(y0 - CONTEXT_POINTS * s))
-        height = min(pixmap.height() - top, int((y1 - y0) + 2 * CONTEXT_POINTS * s))
-        left = max(0, int(x0 - CONTEXT_LEFT_POINTS * s))
-        width = min(pixmap.width() - left, int((x1 - x0) + (CONTEXT_LEFT_POINTS + CONTEXT_RIGHT_POINTS) * s))
-        crop = pixmap.copy(left, top, width, height)
-        available = self._evidence_scroll.viewport().width() - 4
-        if 100 < available < crop.width():  # fit the panel so the highlight is always visible
-            crop = crop.scaledToWidth(available, Qt.TransformationMode.SmoothTransformation)
-        return crop
+        return evidence_crop(png, ev, self._evidence_scroll.viewport().width() - 4)
 
     # -- actions ---------------------------------------------------------------
     def _review(self, mode: str) -> None:

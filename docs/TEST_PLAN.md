@@ -59,3 +59,5 @@ Validation metrics: exact numeric/unit extraction and provenance, mapping accura
 | T46 | sidebar, shortcuts, TR/EN switch at 1366×768 | all pages reachable by keyboard, texts switch instantly, no clipped controls |
 | T47 | archive (hide) an item | hidden, logged, restorable; nothing physically deleted |
 | T48 | declared OK/NOK label on a reference document | no effect on device, program or human verdict |
+| T49 | drawing read on the Drawings page, value corrected or requirement confirmed there | no run and no verdict created; reading kept unchanged; decision applied to a later analysis of the same drawing |
+| T50 | drawing linked to a part whose number/revision differs from what was read | refused unless a person confirms with a reason; revision never chosen automatically |

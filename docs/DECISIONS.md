@@ -186,5 +186,18 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - No detailed design decisions now; screens are reviewed one by one with the user at that stage.
 - Keeps the PySide6 base, offline operation and low system requirements. 05K now depends on 05L.
 
+## 2026-12-18 — 05C drawings page (implementation decisions)
+- Decisions made on the Drawings page are stored in a new append-only table `drawing_reviews`
+  (migration 0006) instead of creating analysis runs; they are read together with the existing
+  `requirement_reviews` log per drawing document, so both flows see the same decisions.
+- An analysis with a drawing also registers the drawing and keeps its first reading per reader
+  version (so drawings used in analyses appear on the page); the drawings page keeps every explicit
+  reading.
+- Linking a drawing to a part whose number or revision differs from what was read needs an explicit
+  confirmation and reason (the reading is candidate data; a person decides). A revision entered with
+  exactly the text read is recorded as READ with the drawing as source; any other text as ENTERED.
+- The drawing icon `drafting-compass` comes from the already approved local lucide-static 1.94.0 copy
+  (no new download, same licence).
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

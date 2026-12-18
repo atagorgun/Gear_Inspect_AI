@@ -227,6 +227,21 @@ drawing_readings = Table(
     Index("ix_drawing_readings_drawing", "drawing_document_id"),
 )
 
+drawing_reviews = Table(
+    "drawing_reviews",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("drawing_document_id", String(36), ForeignKey("documents.id"), nullable=False),
+    Column("review_key", Text, nullable=False),
+    Column("action", String(40), nullable=False),
+    Column("reading_id", String(36), ForeignKey("drawing_readings.id"), nullable=True),
+    Column("author", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("snapshot_json", Text, nullable=False),
+    Index("ix_drawing_reviews_document", "drawing_document_id"),
+)
+
 part_links = Table(
     "part_links",
     metadata,
@@ -282,4 +297,4 @@ archive_records = Table(
 APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results", "corrections", "ocr_pages",
                       "requirement_reviews", "library_documents", "library_pages",
                       "parts", "part_revisions", "part_values", "drawing_documents", "drawing_readings",
-                      "part_links", "labels", "label_assignments", "archive_records")
+                      "part_links", "labels", "label_assignments", "archive_records", "drawing_reviews")

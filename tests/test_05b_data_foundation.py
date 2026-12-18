@@ -88,7 +88,7 @@ def test_upgrade_from_0004_is_lossless_and_backs_up_first_T37(tmp_path):
     before = db_digest(db)
 
     upgraded = open_database(db, tmp_path / "data" / "backups")
-    assert current_revision(upgraded) == head_revision() == "0005_parts_foundation"
+    assert current_revision(upgraded) == head_revision()
     after = db_digest(db)
     for table in OLD_TABLES:
         assert after[table] == before[table], table  # not a single row changed

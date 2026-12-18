@@ -685,8 +685,9 @@ class GearDataReview:
     created_at: datetime
     drawing_document_id: UUID
     slot: str
-    source_run_id: UUID
-    new_run_id: UUID
+    # None when the decision was made on the drawings page (05C), outside any analysis run
+    source_run_id: UUID | None
+    new_run_id: UUID | None
     entry: GearDataField
     author: str
     reason: str
@@ -719,8 +720,9 @@ class RequirementReview:
     created_at: datetime
     drawing_document_id: UUID
     requirement_key: str
-    source_run_id: UUID
-    new_run_id: UUID
+    # None when the decision was made on the drawings page (05C), outside any analysis run
+    source_run_id: UUID | None
+    new_run_id: UUID | None
     requirement: Requirement
     author: str
     reason: str

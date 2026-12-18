@@ -51,3 +51,21 @@ two clicks from Home. Every page is reachable by keyboard.
   allowed and shown as unknown. **Reference Data Archive (05G)**: filters, table, preview; upload
   never asks for mandatory fields.
 - Renamed: "Library" → "Standards and documents"; "History" → "Analyses".
+
+## Drawings page (05C, 2026-12-18)
+Sidebar group PARTS (first entry; Parts library and Comparison join it in 05D/05H). The page never
+shows a verdict; a scope note says so.
+- Top: "Upload drawing…" (several PDFs, read one after another in the background), "Read again"
+  (stored original; adds a reading), "Refresh". A file read before is shown, not read again.
+- Left: list of drawings (file, part no. and revision read, linked part, reader, upload time),
+  including drawings that were only used in analyses. Right: tabs Summary and part / Gear data /
+  Requirements / History, and below them the evidence of the selected value on the page image
+  (resizable splitter).
+- Gear data and requirements use the same table, dialogs and rules as the Analyses page; a decision
+  here creates no run and applies to later analyses of the same drawing.
+- Part link: choose an existing part or "New part…" (prefilled with the part number read; a similar
+  code asks for confirmation, never merges), revision "— unknown —" by default, an existing revision,
+  or "New revision…" (prefilled with the revision read; recorded as read only if the text is exactly
+  what was read, otherwise as entered). If the part number or revision read differs from the choice,
+  the link needs an explicit confirmation and a reason. Unlink needs a reason. Name field is shared by
+  the link actions; correction dialogs ask for name and reason as before.

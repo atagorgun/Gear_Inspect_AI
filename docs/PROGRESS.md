@@ -2,7 +2,7 @@
 
 Status: S1, S2 and S3 **COMPLETE** (user-validated on Windows; S3: 12/12 checks on 2026-12-17). Windows packaging (EXE + CI) user-validated. S4 (`tasks/04_drawings_standards_grades.md`) implemented to its synthetic gate; awaiting user tests. Real vendor PDFs (Klingelnberg, Gleason), real drawings and real standard rules are NOT supported: no authorized samples or licensed, validated sources yet. No standards or AI weights are bundled; OCR (Tesseract) is optional and external.
 
-Active task: 05B (data foundation: parts, links, backup/restore) delivered for review; 05A user-validated and merged (PR #15). 04D suspended (2026-12-18). Local AI (06A/06B/06C) planned after 05J; not started. Subtasks 05B–05K start only after the user approves the previous one (`tasks/05_ui_and_data_management.md`).
+Active task: 05C (standalone drawings page) delivered for review; 05A and 05B user-validated and merged (PR #15, PR #16). 05D waits for user approval. 04D suspended (2026-12-18). Local AI (06A/06B/06C) planned after 05J; not started. Subtasks 05B–05K start only after the user approves the previous one (`tasks/05_ui_and_data_management.md`).
 
 After every task, append:
 - Date and stage; implemented files and features.
@@ -605,3 +605,58 @@ Gate: 05A delivered for review; 05B not started (waits for user approval).
 - Manual Windows test: `docs/MANUAL_TEST_05B.md`.
 
 Gate: 05B delivered for review; 05C/05E/05F not started (wait for user approval).
+
+## 2026-12-18 — PR #16 merged; 05L added to the roadmap; Task 05C drawings page (`tasks/05c_drawings_page.md`)
+
+### Decisions
+- User validated 05B on Windows; PR #16 merged into main.
+- Roadmap (docs only, user request): new subtask **05L** — comprehensive UI/UX, visual design and
+  function improvements — after 06B and before 05K (05K now depends on 05L). No design decisions
+  taken in advance; screens are reviewed one by one with the user at that stage. PySide6, offline
+  operation and low system requirements are kept. Files: ROADMAP, DECISIONS, TEST_PLAN,
+  `tasks/05_ui_and_data_management.md`, `tasks/06_local_ai.md`, new `tasks/05l_ui_ux_review.md`.
+- 05C implementation decisions recorded in DECISIONS ("05C drawings page").
+
+### Implemented (05C)
+- Migration `0006_drawing_reviews` (additive, append-only, downgrade to 0005): decisions made on the
+  Drawings page without an analysis run.
+- `persistence/drawing_repository.py`: drawing registration, readings kept exactly as read, list of
+  drawings (registered and used in analyses).
+- `app/pipeline.py`: `read_drawing` (standalone; a file read before is reused unless "Read again");
+  `import_drawing` (analysis flow) now also registers the drawing and keeps its first reading per
+  reader version; its results are unchanged.
+- `app/drawings.py`: correction/confirmation checks factored into `build_gear_correction`,
+  `build_gear_confirmation`, `_confirmable_requirement` (analysis behaviour unchanged);
+  `drawing_view` (latest reading + every decision from both logs) and page versions
+  `confirm_drawing_requirement`, `correct_drawing_value`, `confirm_drawing_value` (no run).
+- `persistence/repository.py`: decisions read from `requirement_reviews` and `drawing_reviews`
+  together; `RequirementReview`/`GearDataReview` run ids may be empty for page decisions.
+- Parts: `link_drawing`, `unlink_drawing`, `drawing_links`, `drawing_link_history`; service
+  `add_drawing_revision` (READ only for exactly the text read) and `link_drawing` (mismatch with what
+  was read needs confirmation and a reason).
+- UI: new sidebar group PARTS with "Drawings" (`ui/drawings.py`, Ctrl+4); shared gear-data table and
+  evidence rendering moved to `ui/gear_view.py` (Analyses page uses it, output unchanged); icon
+  `drafting-compass` from the approved local Lucide copy; TR/EN texts; reader warnings translated.
+- No reader, OCR or evaluation change (frozen hashes unchanged: e8bdfbd0b7fd, 421ab81e543b,
+  2310bc144e5c, 06c2bca267e4, 91f68475feb7). Reader statuses unchanged (candidate).
+
+### Tests
+- New `tests/test_05c_drawings_page.py` (17 cases); `test_ui_smoke`/`test_05a_shell` updated for the
+  new menu entry and group; head revision expectations → `0006_drawing_reviews`.
+- `.venv/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.12): 832 passed, 1 skipped (PyInstaller not installed in that venv).
+- `.venv313/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.13): 833 passed.
+- `--smoke-test`, `--self-test` OK; `.venv313/bin/python packaging/build.py` → BUILD OK (Linux trial).
+- Startup (offscreen, 5 runs): window construction 0.077–0.083 s (05B: 0.067–0.073 s), total
+  0.55–0.60 s; the extra page costs about 0.01 s.
+
+### Known gaps
+- Gear type is shown only as stated by the drawing (the 04C reader may report "unknown" although a
+  gear form row is printed; reader not changed in 05).
+- The real gear-table reader does not read part number or revision; the user enters the revision
+  (or leaves it unknown) when linking.
+- A drawing read in an analysis whose report later fails is still registered (its original is stored
+  anyway, as before).
+- Drawings have no archive action yet (05E adds archive UI); no drawing↔report comparison (05H).
+- Manual Windows test: `docs/MANUAL_TEST_05C.md`.
+
+Gate: 05C delivered for review; 05D not started (waits for user approval).

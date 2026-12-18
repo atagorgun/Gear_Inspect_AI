@@ -50,7 +50,7 @@ def _wait(qapp, w):
 def test_sidebar_lists_only_existing_pages_in_groups(window):
     assert window.nav.count() == window.stack.count() == len(mw.PAGE_KEYS)
     assert {e.group for e in mw.NAV_ENTRIES if e.group} == set(mw.NAV_GROUPS)
-    assert [lbl.text() for lbl in window.nav.group_labels.values()] == ["ANALİZ", "VERİ"]
+    assert [lbl.text() for lbl in window.nav.group_labels.values()] == ["ANALİZ", "PARÇALAR", "VERİ"]
     for row in range(window.nav.count()):
         window.nav.item(row).click()
         assert window.stack.currentIndex() == row == window.nav.currentRow()
@@ -102,7 +102,7 @@ def test_language_switch_is_instant_everywhere(window):
     assert window.offline_label.text() == "Çevrimdışı"
     window.set_language("en")
     assert window.header.title.text() == "Standards and documents"
-    assert [lbl.text() for lbl in window.nav.group_labels.values()] == ["ANALYSIS", "DATA"]
+    assert [lbl.text() for lbl in window.nav.group_labels.values()] == ["ANALYSIS", "PARTS", "DATA"]
     assert window.readers_label.text() == "Readers: CANDIDATE"
     assert window.offline_label.text() == "Offline"
     assert window.home.actions_title.text() == "Quick actions"

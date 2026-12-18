@@ -59,6 +59,7 @@ from gearinspect.persistence.repository import OpenItems, RunSummary
 from .common import heading
 from .history import HistoryPage
 from .svg_icons import icon
+from .drawings import DrawingsPage
 from .library import LibraryPage
 from .new_analysis import NewAnalysisPage
 from .shell import HeaderBar, NavEntry, Sidebar, card
@@ -77,12 +78,13 @@ NAV_ENTRIES = (
     NavEntry("nav.home", "house", None),
     NavEntry("nav.new_analysis", "file-plus", "nav.group.analysis"),
     NavEntry("nav.history", "list", "nav.group.analysis"),
+    NavEntry("nav.drawings", "drafting-compass", "nav.group.parts"),
     NavEntry("nav.library", "book-open", "nav.group.data"),
     NavEntry("nav.settings", "settings", None),
 )
 PAGE_KEYS = tuple(e.key for e in NAV_ENTRIES)
-NAV_GROUPS = ("nav.group.analysis", "nav.group.data")
-HOME, NEW_ANALYSIS, HISTORY, LIBRARY, SETTINGS = range(len(PAGE_KEYS))
+NAV_GROUPS = ("nav.group.analysis", "nav.group.parts", "nav.group.data")
+HOME, NEW_ANALYSIS, HISTORY, DRAWINGS, LIBRARY, SETTINGS = range(len(PAGE_KEYS))
 
 
 def _pdf_paths(event: QDragEnterEvent | QDropEvent) -> list[Path]:
@@ -775,6 +777,7 @@ class MainWindow(QMainWindow):
         self.history = HistoryPage(tr, service)
         self.settings = SettingsPage(tr, data_dir, schema_version, service)
         self.library = LibraryPage(tr, service)
+        self.drawings = DrawingsPage(tr, service)
         self.stack = QStackedWidget()
         self.stack.setObjectName("pageStack")
         for page in self.pages:
@@ -847,7 +850,7 @@ class MainWindow(QMainWindow):
 
     @property
     def pages(self) -> tuple[QWidget, ...]:
-        return (self.home, self.new_analysis, self.history, self.library, self.settings)
+        return (self.home, self.new_analysis, self.history, self.drawings, self.library, self.settings)
 
     def _shortcut(self, keys: str, slot: Any) -> None:
         shortcut = QShortcut(QKeySequence(keys), self)
@@ -857,6 +860,8 @@ class MainWindow(QMainWindow):
 
     def _page_changed(self, row: int) -> None:
         self.stack.setCurrentIndex(row)
+        if row == DRAWINGS:  # drawings read in analyses appear here too; the list query is small
+            self.drawings.refresh()
         self.header.title.setText(self._tr.t(PAGE_KEYS[row]))
 
     # -- navigation helpers ------------------------------------------------------------
@@ -937,6 +942,7 @@ class MainWindow(QMainWindow):
     def wait_for_tasks(self, ms: int = 10000) -> None:
         for task in list(self._tasks):
             task.wait(ms)
+        self.drawings.wait_for_tasks()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         # Do not leave a worker thread running: cancel and wait (saving is atomic).
@@ -944,6 +950,7 @@ class MainWindow(QMainWindow):
         self.new_analysis.wait_for_job()
         self.settings.wait_for_tasks()
         self.history.wait_for_tasks()
+        self.drawings.wait_for_tasks()
         self.wait_for_tasks()
         super().closeEvent(event)
 

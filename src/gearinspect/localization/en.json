@@ -201,6 +201,7 @@
   "xlsx.col.page": "Page",
   "xlsx.col.bbox": "Region (pt)",
   "xlsx.col.source_text": "Source text",
+  "xlsx.col.report": "Report",
   "xlsx.col.category": "Category",
   "xlsx.col.recommendation": "Recommendation",
   "xlsx.col.old": "Old value",

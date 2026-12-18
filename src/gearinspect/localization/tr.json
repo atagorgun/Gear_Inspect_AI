@@ -201,6 +201,7 @@
   "xlsx.col.page": "Sayfa",
   "xlsx.col.bbox": "Bölge (pt)",
   "xlsx.col.source_text": "Kaynak metin",
+  "xlsx.col.report": "Rapor",
   "xlsx.col.category": "Kategori",
   "xlsx.col.recommendation": "Öneri",
   "xlsx.col.old": "Eski değer",

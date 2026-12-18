@@ -110,5 +110,17 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - Open technical meanings (L/R letters, MdK Soll, Kon, MfHβ, faint and bold italic print, ...) are listed in `docs/KLN_TECHNICAL_AMBIGUITIES.md` for engineering review; none is taken as confirmed.
 - Reader frozen as `04a1.0-candidate` (`docs/KLN_READER_FREEZE.md`) for independent validation.
 
+## 2026-12-18 — Task 04B Gleason GAMA reader (pending user review)
+- Spec change: the Gleason name check is removed. GAMA reports are recognised only by layout
+  (header fields + standard table or waviness section); a name mention is `UNKNOWN_LAYOUT`.
+  The frozen `registry.py` imports `GleasonAdapter` from `blocked_vendor.py`, where the name now
+  refers to the GAMA reader, so no frozen Klingelnberg module changed.
+- Data model: `SubReport` and `ReportInfo.sub_reports` (several reports in one document);
+  observations refer to them by `report_id`. GAMA parameter ids (`G_*`) are separate from the
+  DIN 3962 ids. `Cα` and `Vαf` on GAMA sheets are stored with meaning not confirmed.
+- Mean (`m`) column values carry no bound; waviness sections are recognised but not evaluated.
+- Excel measurements and the history table name the report of each value.
+- Reader status `04b0.1-candidate`; the only real sample is one document (not independent).
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

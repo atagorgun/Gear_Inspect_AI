@@ -512,15 +512,19 @@ Task 05 not started.
 - `persistence/repository.py`: read-only `open_items()` (latest run of each correction chain,
   human PENDING, program or drawing verdict REVIEW_REQUIRED / INSUFFICIENT_DATA); `list_runs` unchanged.
 - `app/disk_usage.py`: folder walk without following links; unreadable entries counted, never raised.
-- `ui/history.py`: evidence action buttons in two rows (the page needed 1199 px and did not fit a
-  1366-pixel screen with the sidebar). `ui/new_analysis.py`: job-state signal for the header.
+- `ui/history.py`: evidence action buttons in three short rows (report values; drawing confirmations;
+  drawing corrections/additions). The page needed 1199 px and did not fit a 1366-pixel screen with the
+  sidebar; now about 575 px here, and under 1366 px for the whole window even with fonts 2× larger
+  (checked by scaling the theme font tokens). `ui/new_analysis.py`: job-state signal for the header.
 - Renamed labels: History → Analyses, Library → Standards and documents (TR/EN); tests updated.
 - Settings: path labels (data folder, examples, licences, versions) may be narrower than a long path
   (full text as tooltip, still selectable). Found by Windows CI: a long data-folder path made the
   window need 1954 px; the fit test now uses a long path.
 - Long single-line texts no longer set the page width: the library "authorized" and the local-AI
   checkboxes may shrink (full text as tooltip); the library search-mode line wraps. The fit test
-  reports the widest widgets when it fails.
+  measures sidebar + page, header and status bar separately (`QMainWindow.minimumSizeHint` is updated
+  one event late, which made the Windows CI failure point at the wrong page) and reports the widest
+  widgets when it fails.
 - No database migration; no reader, OCR or evaluation change (frozen hashes unchanged:
   e8bdfbd0b7fd, 421ab81e543b, 2310bc144e5c, 06c2bca267e4, 91f68475feb7).
 

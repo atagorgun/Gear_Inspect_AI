@@ -215,11 +215,16 @@ def test_every_page_fits_common_screens(long_path_window, qapp, size):
         for row in range(window.nav.count()):
             window.nav.setCurrentRow(row)
             qapp.processEvents()
-            hint = window.minimumSizeHint()
-            widest = sorted(((c.minimumSizeHint().width(), type(c).__name__, c.objectName())
-                             for c in window.stack.currentWidget().findChildren(QtWidgets.QWidget)),
-                            reverse=True)[:8]
-            assert hint.width() <= usable[0] and hint.height() <= usable[1], (language, row, hint, widest)
+            page = window.stack.currentWidget()
+            # Measured per part (QMainWindow.minimumSizeHint is updated one event late).
+            width = window.nav.width() + max(page.minimumSizeHint().width(), window.header.minimumSizeHint().width())
+            height = (window.header.minimumSizeHint().height() + page.minimumSizeHint().height()
+                      + window.statusBar().minimumSizeHint().height())
+            widest = sorted(((c.minimumSizeHint().width(), type(c).__name__,
+                              c.text()[:25] if hasattr(c, "text") and callable(c.text) else "")
+                             for c in page.findChildren(QtWidgets.QWidget)), reverse=True)[:6]
+            assert width <= usable[0] and height <= usable[1], (language, collapsed, row, width, height, widest)
+        assert window.statusBar().minimumSizeHint().width() <= usable[0]
     assert window.minimumWidth() <= 1366
 
 

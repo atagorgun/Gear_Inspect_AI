@@ -110,7 +110,13 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - Open technical meanings (L/R letters, MdK Soll, Kon, MfHβ, faint and bold italic print, ...) are listed in `docs/KLN_TECHNICAL_AMBIGUITIES.md` for engineering review; none is taken as confirmed.
 - Reader frozen as `04a1.0-candidate` (`docs/KLN_READER_FREEZE.md`) for independent validation.
 
-## 2026-12-18 — Task 04B Gleason GAMA reader (pending user review)
+## 2026-12-18 — Pair-11 blind validation closed (user decision)
+- Accepted: official 154/260 stays the record; supplementary 192/260 kept separately.
+- Klingelnberg reader remains `04a1.0-candidate`; production validation of 04A remains open.
+- Open items deferred to 04D (`docs/KLN_OPEN_ITEMS_04D.md`). Pair 11 no longer blind.
+- Comparison tool: three flank/tooth categories; unsupported reference names are reported.
+
+## 2026-12-18 — Task 04B Gleason GAMA reader (approved by the user 2026-12-18; reader stays candidate)
 - Spec change: the Gleason name check is removed. GAMA reports are recognised only by layout
   (header fields + standard table or waviness section); a name mention is `UNKNOWN_LAYOUT`.
   The frozen `registry.py` imports `GleasonAdapter` from `blocked_vendor.py`, where the name now

@@ -71,6 +71,9 @@ _CYL = {
     "Fbeta": "F_BETA", "fHbeta": "FH_BETA", "ffbeta": "FF_BETA",
     "fp max": "FP_MAX", "fu max": "FU_MAX", "Rp": "RP", "Fp": "FP_TOTAL", "Fp z/8": "FP_Z8",
     "Fr": "FR", "Rs": "RS", "MdK": "MDK",
+    # Crowning rows (reference names used by the pair-11 references; mapping added after the
+    # pair-11 blind run, which keeps its pre-registered result: docs/KLN_BLIND_RUN_PAIR11.md)
+    "Calpha": "C_ALPHA", "Cbeta": "C_BETA",
 }
 _BEVEL = {
     "fp max": "B_FP_MAX", "fu max": "B_FU_MAX", "Rp": "B_RP", "Fp": "B_FP", "Fp z/8": "B_FP_Z8",
@@ -81,6 +84,15 @@ PARAMETER_MAP: dict[str, str] = {"Falpha": "F_ALPHA", "fHalpha": "FH_ALPHA", "Fb
 # Gleason GAMA standard involute table (Task 04B): own parameter ids, the sheet names no standard.
 _GAMA = {"fHalpha": "G_FH_ALPHA", "Falpha": "G_F_ALPHA", "ffalpha": "G_FF_ALPHA", "fHalpham": "G_FH_ALPHA_M"}
 PARAMETER_MAPS["GLN-GAMA-STD-INVOLUTE"] = _GAMA
+
+
+def unsupported_names(names: set[str], maps: list[dict[str, str]] | None = None) -> list[str]:
+    """Reference parameter names that no parameter map knows: reported at the start of a run
+    so that a naming gap is never silently counted as a missing measurement."""
+    known = set().union(*(maps or list(PARAMETER_MAPS.values()) + [PARAMETER_MAP]))
+    return sorted(n for n in names if n not in known)
+
+
 PREVIOUS_BASELINE = "0/92 reference rows matched (S4 real-data run before Task 04A)"
 FLANK_MAP = {"L": Flank.LEFT, "R": Flank.RIGHT, "": None}
 UNIT_FACTOR = {"um": MICRO, "µm": MICRO, "μm": MICRO, "mm": Decimal(1)}
@@ -558,6 +570,10 @@ def main(argv: list[str] | None = None) -> int:
     manifest = read_csv(root / "manifest.csv")
     expected = load_expected(root / "expected_measurements.csv")
     drawings = {r["fixture"]: r for r in read_csv(root / "expected_drawings.csv")}
+    unsupported = unsupported_names({r.parameter for r in expected})
+    if unsupported:
+        print(f"WARNING: reference parameter names without a mapping (rows reported as UNMAPPED_PARAMETER): "
+              f"{', '.join(unsupported)}", file=sys.stderr, flush=True)
     ocr = None if args.no_ocr else OcrProvider()
     ocr_status = ocr.status() if ocr is not None else None
     results = []
@@ -572,11 +588,13 @@ def main(argv: list[str] | None = None) -> int:
     orphans = sorted({r.file for r in expected} - known)
     args.out.mkdir(parents=True, exist_ok=True)
     payload = {"ocr": asdict(ocr_status) if ocr_status else None, "orphan_expected_files": orphans,
+               "unsupported_reference_names": unsupported,
                "fixtures": [asdict(r) for r in results]}
     (args.out / "results.json").write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
     summary = summarize(results, ocr_status, parse_groups(args.group))
     if orphans:
         summary += f"\n- reference rows for files not in the manifest: {len(orphans)}\n"
+    summary += f"\n- reference parameter names without a mapping: {len(unsupported)}\n"
     (args.out / "summary.md").write_text(summary, encoding="utf-8")
     print(summary)
     return 0

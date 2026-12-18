@@ -472,3 +472,8 @@ def test_gama_reference_names_have_their_own_parameter_ids():
     gama = rdv.PARAMETER_MAPS["GLN-GAMA-STD-INVOLUTE"]
     assert gama["fHalpha"] == "G_FH_ALPHA" and gama["Falpha"] == "G_F_ALPHA" and gama["ffalpha"] == "G_FF_ALPHA"
     assert rdv.PARAMETER_MAPS["KLN-DIN3962-CYL"]["fHalpha"] == "FH_ALPHA"  # same symbol, other sheet
+
+
+def test_crowning_reference_names_are_mapped_and_unknown_names_are_listed():
+    assert rdv._CYL["Calpha"] == "C_ALPHA" and rdv._CYL["Cbeta"] == "C_BETA"
+    assert rdv.unsupported_names({"Calpha", "Cbeta", "fHalpha", "NoSuchName"}) == ["NoSuchName"]

@@ -438,3 +438,8 @@ def test_row_metrics_count_false_ok_and_missed_nok():
     assert m["false_ok_final"] == 1 and m["false_ok_nominal"] == 1 and m["missed_nok_nominal"] == 1
     assert m["correct_value"] == 2 and m["value_withheld"] == 1 and m["limits_correct"] == 1
     assert m["nominal_verdict_correct"] == 1 and m["read_with_value"] == 2
+
+
+def test_crowning_reference_names_are_mapped_and_unknown_names_are_listed():
+    assert rdv._CYL["Calpha"] == "C_ALPHA" and rdv._CYL["Cbeta"] == "C_BETA"
+    assert rdv.unsupported_names({"Calpha", "Cbeta", "fHalpha", "NoSuchName"}) == ["NoSuchName"]

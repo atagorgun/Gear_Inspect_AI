@@ -15,14 +15,23 @@ Row outcomes:
   VALUE_MISMATCH / SIGN_MISMATCH / UNIT_MISMATCH   it has another value (critical)
   FALSE_OK           value matches but the software verdict is OK where the reference
                      is NOK or has no limit (critical)
-  FLANK_MISMATCH     no observation for this flank, and THIS row's value is on the other
-                     flank of the same parameter / page / tooth (critical)
+  FLANK_MISMATCH     PROVEN wrong flank (critical): no observation for this flank, THIS row's
+                     value is on the other flank of the same parameter / page / tooth, and
+                     that differs from the other flank's own reference value
+  POSSIBLE_FLANK_MISMATCH  as above, but the other flank's own reference has the same value
+                     (or none exists): a coincidence cannot be excluded (not critical, reported)
+  MISSING_TOOTH_ID   this flank has a value of that parameter / page without a tooth number
+                     (label not verified): nothing to attribute, not critical
   AMBIGUOUS_DUPLICATE  several observations share the key (e.g. tooth number not
                      verified on two columns): not attributable, not a success
   VALUE_WITHHELD     the observation exists but holds no value (CONFLICT / UNREADABLE ...)
   NOT_EXTRACTED      no observation for the key (incl. a tooth value without a verified
                      tooth number)
   UNMAPPED_PARAMETER no software parameter for the reference name
+(The three flank categories replace the single flank rule of the pair-11 blind run,
+whose pre-registered result is kept unchanged in docs/KLN_BLIND_RUN_PAIR11.md.)
+Reference parameter names without a mapping are listed before the comparison
+(``--fail-on-unsupported`` stops the run instead).
 Repeated reference rows of one key (MdK "Ist" measurements) are paired with the
 observations IN ORDER of their characteristic id (#1, #2, ...), never by value.
 
@@ -89,6 +98,25 @@ def _candidates(row: rdv.ExpectedRow, observations: list[dict[str, Any]], param:
     return out
 
 
+def _missing_or_flank(row: rdv.ExpectedRow, rows: list[rdv.ExpectedRow], observations: list[dict[str, Any]],
+                      param: str, want_flank: str | None, want: Decimal | None,
+                      cands: list[dict[str, Any]]) -> str:
+    """Why there is no observation for this row's key (see the module docstring)."""
+    if row.tooth and any(o["parameter_id"] == param and o["flank"] == want_flank and o["scope"] == "TOOTH"
+                         and o["tooth"] is None and o["evidence"] and o["evidence"][0]["page_index"] == row.page - 1
+                         for o in observations):
+        return "MISSING_TOOTH_ID"
+    holders = [o for o in cands if _value(o) == want]
+    if not holders:
+        return "NOT_EXTRACTED"
+    for o in holders:
+        own = [r for r in rows if r.parameter == row.parameter and r.page == row.page and r.tooth == row.tooth
+               and FLANK.get(r.flank) == o["flank"]]
+        if own and all(r.canonical(r.value) != want for r in own):
+            return "FLANK_MISMATCH"
+    return "POSSIBLE_FLANK_MISMATCH"
+
+
 def compare_fixture(rows: list[rdv.ExpectedRow], fixture: dict[str, Any], layout: str | None) -> tuple[list[dict[str, Any]], Counter]:
     records = fixture["observations"]
     observations = [r["observation"] for r in records]
@@ -115,8 +143,7 @@ def compare_fixture(rows: list[rdv.ExpectedRow], fixture: dict[str, Any], layout
         occurrence[key] += 1
         want = row.canonical(row.value)
         if not same:
-            other = any(_value(o) == want for o in cands)
-            out.append({**rec, "outcome": "FLANK_MISMATCH" if other else "NOT_EXTRACTED"})
+            out.append({**rec, "outcome": _missing_or_flank(row, rows, observations, param, want_flank, want, cands)})
             continue
         if len(same) > 1:
             ids = [o.get("characteristic_id") for o in same]
@@ -170,8 +197,9 @@ def metrics(rows: list[dict[str, Any]]) -> dict[str, int]:
     nok = [r for r in rows if r["expected_status"] == "NOK"]
     return {
         "expected": len(rows), **{k: c[k] for k in ("MATCHED", "VALUE_MISMATCH", "SIGN_MISMATCH", "UNIT_MISMATCH",
-                                                     "FLANK_MISMATCH", "FALSE_OK", "AMBIGUOUS_DUPLICATE",
-                                                     "VALUE_WITHHELD", "NOT_EXTRACTED", "UNMAPPED_PARAMETER")},
+                                                     "FLANK_MISMATCH", "POSSIBLE_FLANK_MISMATCH", "FALSE_OK",
+                                                     "AMBIGUOUS_DUPLICATE", "VALUE_WITHHELD", "MISSING_TOOTH_ID",
+                                                     "NOT_EXTRACTED", "UNMAPPED_PARAMETER")},
         "critical": sum(c[k] for k in CRITICAL),
         "limits_correct_of_matched": sum(1 for r in matched if r.get("limits_match")),
         "nominal_correct_of_matched": sum(1 for r in matched if (r.get("nominal_verdict") or "NO_LIMIT") ==
@@ -188,13 +216,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--results", type=Path, required=True)
     ap.add_argument("--expected", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--fail-on-unsupported", action="store_true",
+                    help="stop when the reference names a parameter that no mapping knows")
     args = ap.parse_args(argv)
     if REPO_ROOT in args.out.resolve().parents or args.out.resolve() == REPO_ROOT:
         ap.error("--out must be outside the repository (results hold real values)")
     frozen = json.loads(args.results.read_text(encoding="utf-8"))
     expected = rdv.load_expected(args.expected)
+    unsupported = rdv.unsupported_names({r.parameter for r in expected})
+    if unsupported:
+        print(f"WARNING: reference parameter names without a mapping: {', '.join(unsupported)}", file=sys.stderr)
+        if args.fail_on_unsupported:
+            return 2
     report: dict[str, Any] = {"frozen_results": str(args.results), "parser_version": frozen.get("parser_version"),
-                              "git_head": frozen.get("git_head"), "fixtures": {}}
+                              "git_head": frozen.get("git_head"), "unsupported_reference_names": unsupported,
+                              "fixtures": {}}
     all_rows: list[dict[str, Any]] = []
     for fx in frozen["fixtures"]:
         rows = [r for r in expected if Path(r.file).name == fx["file"]]

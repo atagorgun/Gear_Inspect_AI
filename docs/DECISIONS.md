@@ -110,5 +110,11 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - Open technical meanings (L/R letters, MdK Soll, Kon, MfHβ, faint and bold italic print, ...) are listed in `docs/KLN_TECHNICAL_AMBIGUITIES.md` for engineering review; none is taken as confirmed.
 - Reader frozen as `04a1.0-candidate` (`docs/KLN_READER_FREEZE.md`) for independent validation.
 
+## 2026-12-18 — Pair-11 blind validation closed (user decision)
+- Accepted: official 154/260 stays the record; supplementary 192/260 kept separately.
+- Klingelnberg reader remains `04a1.0-candidate`; production validation of 04A remains open.
+- Open items deferred to 04D (`docs/KLN_OPEN_ITEMS_04D.md`). Pair 11 no longer blind.
+- Comparison tool: three flank/tooth categories; unsupported reference names are reported.
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

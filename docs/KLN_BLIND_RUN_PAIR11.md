@@ -53,3 +53,41 @@ UNMAPPED_PARAMETER. Repeated MdK rows are paired in order of the characteristic 
 value. Observations are classified as USED, EXTRA_ON_REFERENCED_KEY, DUPLICATE_KEY or
 UNREFERENCED. A wrong flank is counted only when the row's own value sits on the other flank
 of the same parameter, page and tooth (the 04A.1 harness refinement).
+
+## Result (accepted by the user 2026-12-18)
+The **official** result is the one produced by the pre-registered tool (commit `4117280`,
+`tools/blind_compare.py` SHA-256 `665e7adb…7008`) on the frozen output above. It is not
+restated by any later change of the tool.
+
+| Result | MATCHED | critical (value/sign/unit/false OK) | wrong flank | withheld | not extracted | unmapped |
+|---|---|---|---|---|---|---|
+| **Official** (pre-registered tool) | **154 / 260** | 0 | 1 | 8 | 41 | 56 |
+| Supplementary (Calpha→C_ALPHA, Cbeta→C_BETA added by a wrapper, otherwise identical) | 192 / 260 | 0 | 1 | 15 | 52 | 0 |
+
+- Nominal false OK 0, final false OK 0 (all observations REVIEW_REQUIRED). NOK rows caught 3 of 8.
+- The one wrong flank of the official run is a coincidence: the other flank's own reference for
+  that tooth has the same value, and this flank's value exists without a verified tooth number.
+  Later comparisons classify such rows separately (below).
+- The 56 unmapped rows were crowning rows whose reference names (`Calpha`, `Cbeta`) had no
+  mapping in the pre-registered tool. The mapping was added afterwards as a separate fix; the
+  supplementary figure is reported beside the official one, never in its place.
+
+## Changes after the run (do not restate the official result)
+- `Calpha`/`Cbeta` are mapped to `C_ALPHA`/`C_BETA` (`tools/real_data_validation.py`).
+- Unknown reference parameter names are reported at the start of a comparison (stderr warning
+  and `unsupported_reference_names` in the report); `--fail-on-unsupported` stops with exit 2.
+  `tools/real_data_validation.py` reports them the same way.
+- A missing key is now split into three categories:
+  - `FLANK_MISMATCH` (critical, proven): this row's value is on the other flank of the same
+    parameter, page and tooth, and the other flank's own reference differs from it;
+  - `POSSIBLE_FLANK_MISMATCH` (not critical): the value is on the other flank but that flank's
+    own reference has the same value, or has none;
+  - `MISSING_TOOTH_ID` (not critical): this flank holds values of that parameter and page whose
+    tooth number was not verified.
+- The blind protocol itself (key matching, no matching by value, frozen output) is unchanged and
+  is not changed retroactively to improve results.
+
+## Status of pair 11
+Pair 11 is no longer blind data. It may be used for development and regression from now on;
+a future blind validation needs new, unseen reports. Open reader topics are listed in
+`docs/KLN_OPEN_ITEMS_04D.md`.

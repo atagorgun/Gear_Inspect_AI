@@ -515,6 +515,9 @@ Task 05 not started.
 - `ui/history.py`: evidence action buttons in two rows (the page needed 1199 px and did not fit a
   1366-pixel screen with the sidebar). `ui/new_analysis.py`: job-state signal for the header.
 - Renamed labels: History → Analyses, Library → Standards and documents (TR/EN); tests updated.
+- Settings: path labels (data folder, examples, licences, versions) may be narrower than a long path
+  (full text as tooltip, still selectable). Found by Windows CI: a long data-folder path made the
+  window need 1954 px; the fit test now uses a long path.
 - No database migration; no reader, OCR or evaluation change (frozen hashes unchanged:
   e8bdfbd0b7fd, 421ab81e543b, 2310bc144e5c, 06c2bca267e4, 91f68475feb7).
 

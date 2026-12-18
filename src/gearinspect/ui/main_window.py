@@ -358,6 +358,13 @@ class SettingsPage(QWidget):
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.versions = QLabel()
         self.versions.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        # Long paths (install or data folder) must not widen the window beyond small screens:
+        # these labels may be narrower than their text; the full text is the tooltip and stays
+        # selectable with mouse or keyboard (Ctrl+A, Ctrl+C).
+        for value in (self.data_dir_value, self.examples_value, self.licenses_value, self.versions):
+            value.setMinimumWidth(120)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                          | Qt.TextInteractionFlag.TextSelectableByKeyboard)
         form = QFormLayout()
         form.addRow(self.language_label, self.language_combo)
         form.addRow(self.data_dir_label, self.data_dir_value)
@@ -566,6 +573,8 @@ class SettingsPage(QWidget):
         self.licenses_value.setText(str(licenses) if licenses else t("settings.not_packaged"))
         self.versions.setText(t("settings.versions", app=runtime.version_text(), engine=ENGINE_VERSION,
                                 schema=self._schema))
+        for value in (self.data_dir_value, self.examples_value, self.licenses_value, self.versions):
+            value.setToolTip(value.text())
         self.ocr_group.setTitle(t("settings.ocr.title"))
         self.ocr_choose.setText(t("settings.ocr.choose"))
         self.ocr_auto.setText(t("settings.ocr.auto"))

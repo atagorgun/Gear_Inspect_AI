@@ -187,8 +187,25 @@ def test_header_follows_the_job(window, qapp, write_report):
 # -- layout -------------------------------------------------------------------------------------
 
 
+@pytest.fixture
+def long_path_window(qapp, tmp_path):
+    """Data folder with a long path (as on Windows CI or a deep install folder)."""
+    from gearinspect.app.config import DataPaths
+    from gearinspect.app.services import AnalysisService, create_context
+
+    ctx = create_context(DataPaths(tmp_path / ("very_long_folder_name_" * 8) / "GearInspectAI_Data"))
+    w = mw.MainWindow(Translator("tr"), AnalysisService(ctx.repository, ctx.paths),
+                      data_dir=str(ctx.paths.root), schema_version="x")
+    yield w
+    w.close()
+    ctx.engine.dispose()
+
+
 @pytest.mark.parametrize("size", [(1366, 768), (1920, 1080)])
-def test_every_page_fits_common_screens(window, qapp, size):
+def test_every_page_fits_common_screens(long_path_window, qapp, size):
+    window = long_path_window
+    assert len(window.settings.data_dir_value.text()) > 150
+    assert window.settings.data_dir_value.toolTip() == window.settings.data_dir_value.text()
     usable = (size[0], size[1] - 40)  # Windows taskbar
     window.resize(*usable)
     window.show()

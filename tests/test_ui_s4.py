@@ -154,4 +154,4 @@ def test_library_page_import_and_search(window, pair):
     lib.search_box.setText("yokyokyok")
     assert lib.search() == 0 and lib.message.text() == "Sonuç bulunamadı."
     window.set_language("en")
-    assert lib.heading.text() == "Reference library" and lib.docs_table.item(0, 2).text() == "Standard"
+    assert lib.heading.text() == "Standards and documents" and lib.docs_table.item(0, 2).text() == "Standard"

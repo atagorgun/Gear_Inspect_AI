@@ -159,6 +159,13 @@ def collect(target: Path) -> list[str]:
     entries.append(("Liberation Sans font", "2.1.5", "OFL-1.1", "https://github.com/liberationfonts",
                     "liberation-sans", ["OFL-LiberationSans.txt"]))
 
+    # Lucide icons (SVG subset shipped unmodified as files; ISC, some icons MIT from Feather)
+    (target / "lucide").mkdir()
+    lucide_license = files("gearinspect.ui.icons").joinpath("LICENSE-lucide.txt")
+    (target / "lucide" / "LICENSE-lucide.txt").write_text(lucide_license.read_text("utf-8"), encoding="utf-8")
+    entries.append(("Lucide icons (lucide-static)", "1.94.0", "ISC (icons derived from Feather: MIT)",
+                    "https://lucide.dev", "lucide", ["LICENSE-lucide.txt"]))
+
     lines = [
         "GearInspect AI - third-party components and licenses",
         "=" * 52,

@@ -53,6 +53,18 @@ class RunSummary:
     drawing_verdict: str | None = None  # S4; None = report-only analysis
 
 
+@dataclass(frozen=True, slots=True)
+class OpenItems:
+    """Counts for the home dashboard (05A). Only the latest run of each correction chain counts."""
+
+    total_runs: int
+    latest_runs: int
+    synthetic_latest: int
+    review_required: int  # latest runs whose program or drawing verdict is REVIEW_REQUIRED, human PENDING
+    insufficient_data: int  # same for INSUFFICIENT_DATA (and no REVIEW_REQUIRED)
+    pending: tuple[RunSummary, ...]  # most recent open runs, for the dashboard list
+
+
 class Repository:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
@@ -212,6 +224,9 @@ class Repository:
         return json.loads(value) if value is not None else None
 
     def list_runs(self, limit: int = 50) -> list[RunSummary]:
+        return self._run_summaries(None, limit)
+
+    def _run_summaries(self, where: Any, limit: int | None = None) -> list[RunSummary]:
         count = (
             select(func.count())
             .where(analysis_results.c.run_id == analysis_runs.c.id)
@@ -221,8 +236,11 @@ class Repository:
         query = (
             select(analysis_runs, count.label("result_count"))
             .order_by(analysis_runs.c.created_at.desc())
-            .limit(limit)
         )
+        if where is not None:
+            query = query.where(where)
+        if limit is not None:
+            query = query.limit(limit)
         with self._engine.connect() as conn:
             rows = conn.execute(query).mappings().all()
         return [
@@ -240,6 +258,37 @@ class Repository:
             )
             for row in rows
         ]
+
+    def open_items(self, limit: int = 10) -> OpenItems:
+        """Runs that still wait for a person: latest in their chain, human disposition PENDING and a
+        program or drawing verdict of REVIEW_REQUIRED / INSUFFICIENT_DATA. Read-only."""
+        cols = (analysis_runs.c.id, analysis_runs.c.parent_run_id, analysis_runs.c.program_verdict,
+                analysis_runs.c.drawing_verdict, analysis_runs.c.human_disposition,
+                analysis_runs.c.is_synthetic, analysis_runs.c.created_at)
+        with self._engine.connect() as conn:
+            rows = conn.execute(select(*cols).order_by(analysis_runs.c.created_at.desc())).all()
+        parents = {r.parent_run_id for r in rows if r.parent_run_id}
+        latest = [r for r in rows if r.id not in parents]
+        review, insufficient, open_ids = 0, 0, []
+        for r in latest:
+            if r.human_disposition != "PENDING":
+                continue
+            verdicts = {r.program_verdict, r.drawing_verdict}
+            if "REVIEW_REQUIRED" in verdicts:
+                review += 1
+            elif "INSUFFICIENT_DATA" in verdicts:
+                insufficient += 1
+            else:
+                continue
+            if len(open_ids) < limit:
+                open_ids.append(r.id)
+        pending: tuple[RunSummary, ...] = ()
+        if open_ids:
+            by_id = {s.id: s for s in self._run_summaries(analysis_runs.c.id.in_(open_ids))}
+            pending = tuple(by_id[i] for i in open_ids if i in by_id)
+        return OpenItems(total_runs=len(rows), latest_runs=len(latest),
+                         synthetic_latest=sum(1 for r in latest if r.is_synthetic),
+                         review_required=review, insufficient_data=insufficient, pending=pending)
 
     # -- drawing requirement confirmations (S4) ---------------------------
     def save_requirement_review(self, review: RequirementReview, new_run: AnalysisRun) -> None:

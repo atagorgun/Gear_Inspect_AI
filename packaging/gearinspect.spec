@@ -47,7 +47,8 @@ build_info_file.write_text(json.dumps(build_info, indent=2), encoding="utf-8")
 datas = [
     (str(build_info_file), "gearinspect"),
     # translations, bundled font + its license
-    *collect_data_files("gearinspect", includes=["localization/*.json", "synthetic/fonts/*"]),
+    *collect_data_files("gearinspect", includes=["localization/*.json", "synthetic/fonts/*",
+                                                  "ui/icons/*.svg", "ui/icons/LICENSE-lucide.txt"]),
     # Alembic loads env.py and the revision files from disk: ship them as source files
     *collect_data_files("gearinspect.persistence", include_py_files=True,
                         includes=["migrations/*.py", "migrations/versions/*.py"]),
@@ -66,6 +67,8 @@ hiddenimports = [
     # lazily imported on first use
     "gearinspect.reporting.excel",
     "gearinspect.app.selftest",
+    # SVG icons (Lucide) are rendered with QtSvg
+    "PySide6.QtSvg",
 ]
 
 excludes = ["tkinter", "pytest", "_pytest", "PyInstaller", "IPython", "numpy", "matplotlib",

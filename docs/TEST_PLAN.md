@@ -42,3 +42,20 @@ Run pytest for domain, parser, integration, storage, export; UI smoke tests offs
 | T36 | two incompatible requirement sources | review, no looser limit selection |
 
 Validation metrics: exact numeric/unit extraction and provenance, mapping accuracy, false OK/NOK, abstention/coverage, grade correctness, citation validity, plot qualitative accuracy, processing time, memory/VRAM and UI responsiveness. Hard gates: all implemented deterministic reference tests pass, zero false OK in held-out validated corpus, zero ungrounded references accepted, no external runtime traffic, preserve audit history. Report sample counts and observed errors, not general guarantee. Engineer independently reviews applicable standards, decision policy, real vendor report labels and all known exceptions before operational pilot. No automatic acceptance ever.
+
+## S5 additions (05A–05K)
+
+| ID | Case | Expected |
+|---|---|---|
+| T37 | open a 0.3.0 data folder with the new version | migration additive, backup taken, all runs/results identical |
+| T38 | backup then restore into a separate folder | identical hashes and results; active folder unchanged until the user switches |
+| T39 | restore with a corrupted or missing file | restore refused, active folder untouched |
+| T40 | similar part numbers | suggestion only, no automatic merge |
+| T41 | reference group (related documents, repeats, copies) | whole group in one split; split leakage refused |
+| T42 | independent → development move; development → independent | logged and irreversible; refused |
+| T43 | drawing and report of different or unknown revision | comparison flags revision, no automatic latest revision |
+| T44 | parameters with different definitions | not compared directly; shown as not comparable |
+| T45 | 1000 parts / 10 000 runs | list filter under 1 s on the reference machine |
+| T46 | sidebar, shortcuts, TR/EN switch at 1366×768 | all pages reachable by keyboard, texts switch instantly, no clipped controls |
+| T47 | archive (hide) an item | hidden, logged, restorable; nothing physically deleted |
+| T48 | declared OK/NOK label on a reference document | no effect on device, program or human verdict |

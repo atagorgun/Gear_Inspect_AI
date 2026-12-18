@@ -149,5 +149,25 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - Drawing/report comparison only after a person confirms they belong to the same part.
 - Reader status `04c0.1-candidate`; development fixtures only (not independent).
 
+## 2026-12-18 — Priority change: 04D suspended, S5 re-scoped to 05A–05K (user decision)
+- 04D (report reader improvements, OCR accuracy, production validation) is suspended. Items K1–K7,
+  G1–G7, D1–D9 stay open in `docs/KLN_OPEN_ITEMS_04D.md`. Reader code and candidate statuses unchanged.
+- S5 becomes 05A–05K (`tasks/05_ui_and_data_management.md`); one PR per subtask, each with a Windows
+  EXE and a report (changes, tests, known gaps, manual check points); user approval before the next.
+- Charts: QPainter (no new dependency; PyQtGraph and pandas dropped from the baseline).
+- Icons: Lucide SVG subset (ISC licence), bundled as files.
+- No physical delete for now; archive (hide) with a log, restorable.
+- "Library" renamed "Standards and documents".
+- Light theme now; colours come from tokens so a dark theme can be added later.
+- Additional requirements: minimum clicks, collapsible sidebar, resizable panels; Reference Data
+  Archive uploads have no mandatory fields (classify, match and verify later); parts carry gear type
+  and basic geometry with manual entry, unknown allowed; reference splits are assigned per group so
+  related documents, repeats and copies cannot leak between development and independent validation;
+  drawing↔report comparison checks revision compatibility and never treats parameters with different
+  definitions as equivalent; restore never changes the active data folder before the restored copy
+  is verified; no unnecessary dependencies, complex architecture or slowdowns.
+- Unchanged: offline only, no automatic quality approval, no model training, no cloud or GitHub
+  upload of data, existing tests and safety mechanisms kept.
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

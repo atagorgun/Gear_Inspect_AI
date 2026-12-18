@@ -40,7 +40,7 @@ def test_default_is_turkish_with_real_turkish_characters():
 def test_switch_language_and_formatting():
     t = Translator("tr")
     t.set_language("en")
-    assert t.t("nav.history") == "History"
+    assert t.t("nav.history") == "Analyses"
     assert t.t("status.version", version="1") == "Version 1"
 
 

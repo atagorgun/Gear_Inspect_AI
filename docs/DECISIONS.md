@@ -128,5 +128,26 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - Excel measurements and the history table name the report of each value.
 - Reader status `04b0.1-candidate`; the only real sample is one document (not independent).
 
+## 2026-12-18 — Task 04C gear drawing reader (pending user review; reader stays candidate)
+- User decisions: PR #11 and PR #12 merged (no history rewrite); the Klingelnberg and Gleason
+  readers stay candidates; Gleason open items G1–G7 recorded for 04D.
+- Data model: `DrawingInfo` extended backward-compatibly (`sheets`, `gear_data`, `conflicts`,
+  `part_name_raw`, omitted when empty). Value origin (read / calculated / entered) is separate
+  from verification. Corrections supersede, never overwrite; decisions are logged in the
+  existing append-only `requirement_reviews` table with new action codes (no migration).
+- Recognition requires a gear table AND a drawing feature outside it (section label, view
+  scale in parentheses, or drawing title-block words); gear words in text are not enough.
+- Image drawings: four independent OCR readings; a disagreement leaves no value
+  (`CONFLICT`). The rule is not loosened to raise counts.
+- Symbol-font glyphs are assumed diameter/degree marks only by position and are noted.
+- Module without a unit is taken as mm (noted); an angle without a unit is UNIT_UNKNOWN.
+- Fit codes and general tolerance classes are kept as text without numeric limits; general
+  tolerances are never applied to gear deviations.
+- Only consistency relation: spur d = m·z (only when the drawing states spur or helix 0); a
+  missing pitch diameter may be added as CALCULATED, never as read.
+- Figure captions are stored as a separate source; disagreements are shown, not resolved.
+- Drawing/report comparison only after a person confirms they belong to the same part.
+- Reader status `04c0.1-candidate`; development fixtures only (not independent).
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

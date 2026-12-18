@@ -29,7 +29,7 @@ from gearinspect.persistence.repository import Repository, RunSummary
 from . import corrections, library, synthetic_demo
 from .config import DataPaths
 from .importer import DocumentStore
-from .drawings import confirm_requirement
+from .drawings import confirm_gear_value, confirm_requirement, correct_gear_value
 from .pipeline import CancelToken, JobOutcome, Stage, analyze_pdf, attach_drawing
 
 
@@ -105,6 +105,16 @@ class AnalysisService:
     def confirm_requirement(self, run_id: str | UUID, requirement_id: UUID, *, author: str,
                             reason: str) -> tuple[AnalysisRun, RequirementReview]:
         return confirm_requirement(self._repo, run_id, requirement_id, author=author, reason=reason)
+
+    def correct_gear_value(self, run_id: str | UUID, **kwargs: Any) -> tuple[AnalysisRun, Any]:
+        return correct_gear_value(self._repo, run_id, **kwargs)
+
+    def confirm_gear_value(self, run_id: str | UUID, field_id: UUID, *, author: str,
+                           reason: str) -> tuple[AnalysisRun, Any]:
+        return confirm_gear_value(self._repo, run_id, field_id, author=author, reason=reason)
+
+    def gear_data_reviews(self, drawing_document_id: UUID | str) -> list[Any]:
+        return self._repo.gear_data_reviews(drawing_document_id)
 
     def requirement_reviews(self, run_ids: list[str]) -> list[RequirementReview]:
         return self._repo.requirement_reviews_for_runs(run_ids)

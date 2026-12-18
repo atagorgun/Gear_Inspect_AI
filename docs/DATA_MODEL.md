@@ -26,3 +26,6 @@ Example synthetic normalized value: `parameter_id=F_ALPHA`, `tooth=8`, `flank=RI
 - `Evidence` from the PDF text layer: `page_index` 0-based, `bbox` in PDF points with top-left origin (x0, y0=top, x1, y1=bottom) as reported by pdfplumber for the unrotated page, `rotation` of the page, `original_text` = the word, `extraction_method = PDF_TEXT_LAYER`, `parser_version` = adapter version.
 - `ReportInfo` (new, on `AnalysisRun`): adapter id/version, layout, language, vendor, part number as printed (raw, identity not confirmed), synthetic flag and reader notes (coverage warnings).
 - `Correction` (new, table `corrections`, append-only): kind (VALUE_CORRECTION / VALUE_CONFIRMATION), source run, new run, old and new observation snapshots, self-reported author, reason, time. The new run carries `parent_run_id`.
+
+## 04C gear drawing data (2026-12-18)
+`DrawingInfo` optionally carries `sheets` (`DrawingSheet`), `gear_data` (`GearDataField`), `conflicts` (`DrawingConflict`) and `part_name_raw`; all are omitted from JSON when empty, so older snapshots are unchanged. Field origin (`ValueOrigin`: DIRECT_READ / CALCULATED / USER_ENTERED) is separate from verification (CANDIDATE / HUMAN_VERIFIED / CONFLICT / UNREADABLE). Person's entries supersede a field instead of changing it; `effective_fields` gives the fields in force. Details: `docs/DRAWING_READER.md`.

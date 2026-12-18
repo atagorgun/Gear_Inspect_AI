@@ -19,6 +19,7 @@ from uuid import UUID
 
 from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import SourceKind
+from gearinspect.domain.gear_data import apply_corrections
 from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, DecisionPolicy, Document
 from gearinspect.ocr.tesseract import OcrCancelled, OcrProvider, OcrSettings
 from gearinspect.parsers.base import SourceContext, UnsupportedCode, UnsupportedDocument
@@ -29,6 +30,7 @@ from gearinspect.parsers.ocr_fallback import (
     pages_needing_ocr,
     settings_key,
 )
+from gearinspect.parsers.drawing_gear import GearDrawingReader
 from gearinspect.parsers.drawing_synthetic import (
     DrawingExtraction,
     apply_drawing_ocr_policy,
@@ -187,15 +189,36 @@ def import_drawing(path: Path, *, repository: Repository, store: DocumentStore, 
                            else DrawingErrorCode.DRAWING_OCR_UNAVAILABLE)
     reader = detect_drawing(imported.pdf)
     if reader is None:
-        if _image_left_unread(imported.pdf):  # the drawing is in an image nobody could read
-            raise DrawingError(DrawingErrorCode.DRAWING_OCR_UNAVAILABLE)
-        raise DrawingError(DrawingErrorCode.DRAWING_UNKNOWN_LAYOUT)
+        return _read_gear_drawing(imported, repository=repository, ocr=ocr, cancel=cancel)
     try:
         extraction = reader.extract(imported.pdf, imported.document_id)
     except UnsupportedDocument as exc:
         raise DrawingError(DrawingErrorCode.DRAWING_UNKNOWN_LAYOUT) from exc
     if imported.ocr_outcome is not None and imported.ocr_outcome.used_ocr:
         extraction = apply_drawing_ocr_policy(extraction)
+    return extraction
+
+
+def _read_gear_drawing(imported: _Imported, *, repository: Repository, ocr: OcrProvider | None,
+                       cancel: CancelToken) -> DrawingExtraction:
+    """Real drawing with a gear data table (Task 04C reader, CANDIDATE values only).
+
+    The reader works on the original bytes (its own text-layer words and its own
+    high-resolution OCR of drawing images); earlier user corrections of the same drawing
+    document are applied again as USER_ENTERED fields.
+    """
+    source = _source(imported, ocr, cancel)
+    try:
+        extraction = GearDrawingReader().extract(imported.data, imported.document_id, engine=source.engine,
+                                                 cancel=source.cancel)
+    except UnsupportedDocument as exc:
+        if exc.code is UnsupportedCode.OCR_UNAVAILABLE or _image_left_unread(imported.pdf):
+            raise DrawingError(DrawingErrorCode.DRAWING_OCR_UNAVAILABLE) from exc
+        raise DrawingError(DrawingErrorCode.DRAWING_UNKNOWN_LAYOUT) from exc
+    corrections = repository.gear_data_corrections(imported.document_id)
+    if corrections:
+        info = apply_corrections(extraction.info, corrections)
+        extraction = DrawingExtraction(info, extraction.requirements, extraction.warnings)
     return extraction
 
 

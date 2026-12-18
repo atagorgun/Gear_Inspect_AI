@@ -18,6 +18,9 @@ from .enums import (
     BoundSide,
     CorrectionKind,
     DeviceVerdict,
+    DrawingConflictKind,
+    DrawingSection,
+    FieldReadState,
     Flank,
     GearType,
     GradeStatus,
@@ -27,10 +30,13 @@ from .enums import (
     ObservationScope,
     PolicyKind,
     ReasonCode,
+    ReferencePlane,
     RequirementOrigin,
     RequirementScope,
     SourceKind,
+    ToleranceKind,
     ValueKind,
+    ValueOrigin,
     Verdict,
     VerificationState,
 )
@@ -397,6 +403,112 @@ class Requirement:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DrawingSheet:
+    """One drawing found in a document. A PDF page may hold several; their values are never mixed."""
+
+    id: UUID = field(default_factory=uuid4)
+    page_index: int
+    index_on_page: int
+    bbox: BBox | None = None  # region of the drawing on the page (PDF points); None = whole page
+    label: str | None = None  # e.g. the figure caption printed with it, as read
+    source: str = ""  # extraction method of the sheet's words (text layer / OCR)
+
+    def __post_init__(self) -> None:
+        _check_uuid(self.id, "id")
+        if self.page_index < 0 or self.index_on_page < 0:
+            raise ValueError("page_index and index_on_page must be >= 0")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GearDataField:
+    """One gear-data value of a drawing with full provenance (Task 04C).
+
+    ``value`` is the NOMINAL printed value (canonical unit); tolerances are kept apart as
+    printed deviations (``tol_lower``/``tol_upper``) and as the resulting absolute ``limits``.
+    A missing or unreadable value is ``None``, never zero. ``origin`` separates values read
+    from the drawing, values calculated by the program and values entered by a person;
+    ``verification_state`` separately says whether a person confirmed the value. A
+    correction is a new USER_ENTERED field and a confirmation a HUMAN_VERIFIED copy; both
+    ``supersede`` the field they replace, which stays unchanged.
+    """
+
+    id: UUID = field(default_factory=uuid4)
+    key: str  # catalogue key (domain.gear_data.GEAR_KEYS) or "diameter_dimension"/"caption"
+    sheet_id: UUID | None
+    section: DrawingSection
+    origin: ValueOrigin
+    read_state: FieldReadState
+    raw_label: str | None = None
+    raw_value: str | None = None
+    raw_unit: str | None = None
+    value: Quantity | None = None
+    text_value: str | None = None  # non-numeric values (material, gear form, quality grade ...)
+    plane: ReferencePlane = ReferencePlane.UNSPECIFIED
+    tolerance_kind: ToleranceKind = ToleranceKind.NONE
+    tolerance_raw: str | None = None
+    tol_lower: Quantity | None = None  # signed deviation as printed (asymmetric/symmetric)
+    tol_upper: Quantity | None = None
+    limits: Bound | None = None  # absolute limits (DRAWING_REQUIREMENTS scope); None = not stated
+    fit_raw: str | None = None  # ISO fit code as printed (e.g. "H7"); no numeric limits derived
+    standard_raw: str | None = None  # standard named with the value (e.g. for a quality grade)
+    verification_state: VerificationState = VerificationState.CANDIDATE
+    confidence: Decimal | None = None
+    evidence: tuple[Evidence, ...] = ()
+    readings: tuple[str, ...] = ()  # every independent reading, as "method: text"
+    notes: tuple[str, ...] = ()  # stable reader notes (e.g. SYMBOL_GLYPH_ASSUMED_DEGREE)
+    derived_from: tuple[UUID, ...] = ()  # CALCULATED: the fields used
+    supersedes: UUID | None = None  # correction / confirmation: the field it replaces
+    author: str | None = None  # correction / confirmation: self-reported name
+    reason: str | None = None
+    created_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        _check_uuid(self.id, "id")
+        if not self.key:
+            raise ValueError("key is required")
+        _check_uuid(self.sheet_id, "sheet_id", optional=True)
+        _check_enum(self.section, DrawingSection, "section")
+        _check_enum(self.origin, ValueOrigin, "origin")
+        _check_enum(self.read_state, FieldReadState, "read_state")
+        _check_enum(self.plane, ReferencePlane, "plane")
+        _check_enum(self.tolerance_kind, ToleranceKind, "tolerance_kind")
+        _check_enum(self.verification_state, VerificationState, "verification_state")
+        _check_optional(self.value, Quantity, "value")
+        _check_optional(self.limits, Bound, "limits")
+        if self.limits is not None and self.limits.source is not RequirementScope.DRAWING_REQUIREMENTS:
+            raise ValueError("drawing limits must have source DRAWING_REQUIREMENTS")
+        human = self.origin is ValueOrigin.USER_ENTERED or self.supersedes is not None
+        if human and (not (self.author or "").strip() or not (self.reason or "").strip() or self.created_at is None):
+            raise ValueError("a person's entry or confirmation needs author, reason and time")
+        if self.created_at is not None and self.created_at.tzinfo is None:
+            raise ValueError("created_at must be timezone-aware")
+        if (self.supersedes is not None and self.origin is not ValueOrigin.USER_ENTERED
+                and self.verification_state is not VerificationState.HUMAN_VERIFIED):
+            raise ValueError("only a correction or a confirmation can supersede another field")
+        if self.origin is ValueOrigin.CALCULATED and not self.derived_from:
+            raise ValueError("a calculated field must name the fields it was calculated from")
+        if self.origin is ValueOrigin.DIRECT_READ and not self.evidence:
+            raise ValueError("a value read from the drawing must have evidence")
+        if self.confidence is not None and not Decimal(0) <= self.confidence <= Decimal(1):
+            raise ValueError("confidence must be within [0, 1]")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DrawingConflict:
+    """Disagreement shown to the user; it is never resolved silently."""
+
+    id: UUID = field(default_factory=uuid4)
+    key: str
+    kind: DrawingConflictKind
+    field_ids: tuple[UUID, ...]
+    sheet_id: UUID | None = None
+    detail: str = ""  # values as printed/computed, for display
+
+    def __post_init__(self) -> None:
+        _check_enum(self.kind, DrawingConflictKind, "kind")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DrawingInfo:
     """What the drawing reader recognised (title block, gear type, tolerance basis)."""
 
@@ -414,6 +526,11 @@ class DrawingInfo:
     notes: tuple[str, ...] = ()
     evidence: tuple[Evidence, ...] = ()
     warnings: tuple[str, ...] = ()
+    # Task 04C gear data (None for drawings read before 04C: older snapshots stay byte-identical)
+    sheets: tuple[DrawingSheet, ...] | None = field(default=None, metadata=OMIT_NONE)
+    gear_data: tuple[GearDataField, ...] | None = field(default=None, metadata=OMIT_NONE)
+    conflicts: tuple[DrawingConflict, ...] | None = field(default=None, metadata=OMIT_NONE)
+    part_name_raw: str | None = field(default=None, metadata=OMIT_NONE)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -556,6 +673,41 @@ class Correction:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class GearDataReview:
+    """Append-only record of a person's correction or confirmation of one drawing gear-data value.
+
+    ``slot`` addresses the value on the drawing (page, drawing on the page, section, key,
+    plane) so it can be applied again to a later reading of the same document. ``entry``
+    is the new field; it creates ``new_run_id``; earlier runs are unchanged.
+    """
+
+    id: UUID = field(default_factory=uuid4)
+    created_at: datetime
+    drawing_document_id: UUID
+    slot: str
+    source_run_id: UUID
+    new_run_id: UUID
+    entry: GearDataField
+    author: str
+    reason: str
+    action: str = "GEAR_DATA_CORRECTION"  # or GEAR_DATA_CONFIRMATION
+    # what the replaced field said (domain.gear_data.field_signature); applied again only to an
+    # identical reading, so a decision about one reading never carries over to a different one
+    replaced_signature: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.author.strip() or not self.reason.strip():
+            raise ValueError("author and reason are required")
+        if self.created_at.tzinfo is None:
+            raise ValueError("created_at must be timezone-aware")
+        if self.action not in GEAR_DATA_ACTIONS:
+            raise ValueError("unknown gear data action")
+
+
+GEAR_DATA_ACTIONS = ("GEAR_DATA_CORRECTION", "GEAR_DATA_CONFIRMATION")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RequirementReview:
     """Append-only human confirmation of one drawing requirement as read.
 
@@ -584,8 +736,12 @@ class RequirementReview:
 __all__ = [
     "AnalysisRun",
     "RequirementReview",
+    "DrawingConflict",
     "DrawingEvaluation",
     "DrawingInfo",
+    "DrawingSheet",
+    "GearDataField",
+    "GearDataReview",
     "GradeResult",
     "GradeSummary",
     "LimitDifference",

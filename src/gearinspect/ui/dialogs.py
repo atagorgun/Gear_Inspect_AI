@@ -101,3 +101,48 @@ class ExplanationDialog(QDialog):
         layout.addWidget(self.text)
         layout.addWidget(buttons)
         self.resize(640, 480)
+
+
+class GearValueDialog(QDialog):
+    """A person's entry for one drawing gear parameter: free text as printed, plus reason and name.
+
+    With ``choices`` (adding a value the reader did not find) the drawing sheet, parameter and
+    reference plane are chosen too. The text is parsed by the same rules as a printed value;
+    the program refuses what it cannot parse instead of guessing.
+    """
+
+    def __init__(self, tr: Translator, current: str, parent=None, *,  # type: ignore[no-untyped-def]
+                 choices: dict[str, list[tuple[str, Any]]] | None = None) -> None:
+        super().__init__(parent)
+        t = tr.t
+        self.setWindowTitle(t("gear.dialog.title_add" if choices else "gear.dialog.title_correct"))
+        form = QFormLayout()
+        form.addRow(QLabel(t("review.current")), QLabel(current))
+        self.combos: dict[str, QComboBox] = {}
+        for name, options in (choices or {}).items():
+            combo = QComboBox()
+            for text, data in options:
+                combo.addItem(text, data)
+            self.combos[name] = combo
+            form.addRow(QLabel(t("gear.dialog." + name)), combo)
+        self.value = QLineEdit()
+        form.addRow(QLabel(t("gear.dialog.value")), self.value)
+        self.reason = QLineEdit()
+        self.author = QLineEdit()
+        form.addRow(QLabel(t("review.reason")), self.reason)
+        form.addRow(QLabel(t("review.author")), self.author)
+        note = QLabel(t("gear.dialog.note"))
+        note.setWordWrap(True)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(note)
+        layout.addWidget(buttons)
+
+    def values(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"raw_value": self.value.text(), "author": self.author.text(),
+                               "reason": self.reason.text()}
+        out.update({name: combo.currentData() for name, combo in self.combos.items()})
+        return out

@@ -173,6 +173,7 @@ class GearType(StrEnum):
     SPUR_INTERNAL = "SPUR_INTERNAL"
     HELICAL_INTERNAL = "HELICAL_INTERNAL"
     INVOLUTE_SPLINE = "INVOLUTE_SPLINE"
+    BEVEL = "BEVEL"  # Task 04C: stated bevel gear (internal/external does not apply)
     UNKNOWN = "UNKNOWN"
 
 
@@ -194,3 +195,62 @@ class GradeStatus(StrEnum):
     NO_SUPPORTED_GRADE = "NO_SUPPORTED_GRADE"
     UNSUPPORTED = "UNSUPPORTED"
     INSUFFICIENT = "INSUFFICIENT"
+
+
+# -- drawing gear data (Task 04C) ------------------------------------------------------------
+class ValueOrigin(StrEnum):
+    """Where a drawing value comes from. Kept apart everywhere; never shown as another origin."""
+
+    DIRECT_READ = "DIRECT_READ"  # printed on the drawing and read by the reader (text layer or OCR)
+    CALCULATED = "CALCULATED"  # computed by the program from other values (never shown as read)
+    USER_ENTERED = "USER_ENTERED"  # typed by a person (correction); author and reason kept
+
+
+class DrawingSection(StrEnum):
+    """Part of the drawing a value was read from."""
+
+    TITLE_BLOCK = "TITLE_BLOCK"
+    GEAR_TABLE = "GEAR_TABLE"
+    GENERAL_NOTES = "GENERAL_NOTES"
+    DIMENSION = "DIMENSION"  # a dimension on a view, not assigned to a gear parameter
+    CAPTION = "CAPTION"  # figure caption / document text next to a drawing (not the drawing itself)
+    UNKNOWN = "UNKNOWN"
+
+
+class ReferencePlane(StrEnum):
+    """Normal / transverse section of a module or pressure angle, as printed. Never assumed."""
+
+    NORMAL = "NORMAL"
+    TRANSVERSE = "TRANSVERSE"
+    UNSPECIFIED = "UNSPECIFIED"
+
+
+class FieldReadState(StrEnum):
+    """Reader outcome for one drawing value."""
+
+    READ = "READ"  # text layer: one exact reading
+    AGREED = "AGREED"  # several independent OCR readings agree
+    SINGLE_READING = "SINGLE_READING"  # only one OCR reading produced a value; others unreadable
+    CONFLICT = "CONFLICT"  # readings disagree: no value is chosen
+    UNREADABLE = "UNREADABLE"  # label found, value not readable
+    UNIT_UNKNOWN = "UNIT_UNKNOWN"  # number read, unit not stated/recognised: no quantity built
+
+
+class ToleranceKind(StrEnum):
+    NONE = "NONE"
+    SYMMETRIC = "SYMMETRIC"  # nominal +/- t
+    ASYMMETRIC = "ASYMMETRIC"  # nominal +a / -b (signed deviations)
+    MAX = "MAX"  # upper limit only
+    MIN = "MIN"  # lower limit only
+    LIMITS = "LIMITS"  # lower and upper limit printed directly
+    FIT_CODE = "FIT_CODE"  # ISO fit (e.g. H7): kept raw, no numeric limits generated
+    GENERAL = "GENERAL"  # general tolerance note: never applied to gear deviations
+    UNPARSED = "UNPARSED"  # tolerance text present but not understood
+
+
+class DrawingConflictKind(StrEnum):
+    SOURCE_DISAGREEMENT = "SOURCE_DISAGREEMENT"  # e.g. gear table vs. figure caption
+    OCR_DISAGREEMENT = "OCR_DISAGREEMENT"  # independent readings of one cell differ
+    GEOMETRY_INCONSISTENT = "GEOMETRY_INCONSISTENT"  # e.g. spur d != m*z
+    DUPLICATE_VALUE = "DUPLICATE_VALUE"  # the same parameter printed twice with different values
+    TOLERANCE_DIFFERENCE = "TOLERANCE_DIFFERENCE"  # drawing vs. report tolerance (identity confirmed)

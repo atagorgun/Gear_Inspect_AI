@@ -9,7 +9,7 @@ Each stage has a task file. Run one task at a time, record actual results, wait 
 | S3 / v0.2 | Gleason, OCR, optional AI, graph explanation | Held-out extraction, offline and AI fallback tests |
 | S4 / v0.3 | Drawing PDF, standard library, achieved grade, alternative limits; gear/spline scope | Authorized edition-specific rules and real coverage verified; missing rules explicitly unsupported |
 | S5 / v0.4 | UI and data management, split into 05A–05K (`tasks/05_ui_and_data_management.md`): design system and shell, data foundation and backup, drawings and revisions, parts library, analysis list, batch import, Reference Data Archive, drawing↔report comparison, Excel, statistics, integration | Per subtask (see task file); revision/identity/dedup/cancel/history/backup/leakage tests |
-| S6 / v0.5 | Local chat and approved feedback retrieval (deterministic statistics base delivered by 05J) | Tool, citation, cohort and prompt injection tests |
+| S6 / v0.5 | Local AI: 06A Ollama integration, 06B read-only assistant with sources, 06C AI-assisted reading with 04D (`tasks/06_local_ai.md`; statistics base delivered by 05J) | Tool, citation, cohort and prompt injection tests |
 | S7 / v1.0 pilot | Offline installer, performance, independent validation | Clean offline deployment; engineer sign-off for supported scope |
 | S8 / future | DWG, CMM, merged reports, optional intranet server | Separate approved specifications and validation |
 
@@ -23,6 +23,28 @@ Deferred: drawing-only checklist, drawing inconsistency checks beyond conflicts 
   `04c0.1-candidate`). No OCR accuracy or evaluation-algorithm work in 05.
 - S5 is re-scoped into subtasks 05A–05K. Each subtask is one PR with its own Windows EXE for manual
   testing; the next subtask starts only after the user approves the previous one.
-- Order: 05A → 05B → (05C, 05E, 05F) → 05D → (05G, 05H, 05I, 05J) → 05K; dependencies are listed in the
-  task file. S6 (chat) and S7 (pilot) follow after 05K.
+- Order (updated 2026-12-18): 05A → 05B → (05C, 05E, 05F) → 05D → (05G, 05H, 05I, 05J) → **06A → 06B** →
+  05K → S7 pilot; **06C** only after real reference data has accumulated and together with 04D.
+  Dependencies are listed in `tasks/05_ui_and_data_management.md` and `tasks/06_local_ai.md`.
+
+## Local AI plan (2026-12-18, user decision; roadmap only, nothing implemented or downloaded yet)
+
+| Task | Content | Depends on |
+|---|---|---|
+| 06A | Fully offline local AI through Ollama on localhost: settings, health check, model selection from models the user installed, lazy loading, timeouts, cancellation. No model download by the program. | 05J |
+| 06B | Assistant that answers questions about analyses, drawings, part history and statistics through allowlisted **read-only** query tools; every answer shows its analysis and document sources. | 06A, 05D, 05J |
+| 05K | General integration and test, now including 06A/06B (AI off, AI unavailable, AI on). | 06B |
+| 06C | AI-assisted document reading, coordinated with 04D, only after real reference data has accumulated in the Reference Data Archive (05G); AI output stays candidate data checked against the independent-validation split. | 04D, 05G, 05K |
+
+Rules for all AI work:
+- Read-only access to the database, only through typed, allowlisted query tools; no SQL or code generated
+  by the model is ever executed. The model cannot change measured values, tolerances, requirements,
+  corrections or any verdict (device, program, human); it can only explain and point to sources.
+- Every answer cites the analysis runs and documents (document, page, region where available) it used;
+  an answer whose sources cannot be checked is shown as unverified or replaced by a templated answer.
+- Without Ollama, with no model, or when the model fails or times out, every other function of the
+  program works fully; AI features show "not available" and nothing else changes.
+- Offline only: localhost endpoint, no telemetry, no cloud, no model download by the program; the user
+  installs models and reviews their licences.
+
 - The old S5 task file `tasks/05_archive_batch_review.md` is kept for history and superseded.

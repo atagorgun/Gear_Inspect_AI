@@ -169,5 +169,14 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 - Unchanged: offline only, no automatic quality approval, no model training, no cloud or GitHub
   upload of data, existing tests and safety mechanisms kept.
 
+## 2026-12-18 — Local AI roadmap: 06A, 06B, 05K, 06C (user decision; roadmap only)
+- Order after 05J: 06A (offline Ollama integration) → 06B (read-only assistant over analyses, drawings,
+  part history, statistics) → 05K (integration and test, including AI) → 06C (AI-assisted document
+  reading with 04D, after real reference data has accumulated).
+- AI has read-only database access only through controlled query tools; it cannot change measured
+  values, tolerances or verdicts; answers show their analysis and document sources.
+- Without AI (not installed, not running, failing) every other function keeps working fully.
+- No model download and no AI development until the user starts 06A. Spec: `tasks/06_local_ai.md`.
+
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.

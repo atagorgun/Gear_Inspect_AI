@@ -442,3 +442,36 @@ Real data (development tests; pair 11 not run): Klingelnberg correct values 28/4
   0 false OK; Klingelnberg unchanged (36/44); secondary fixtures all UNKNOWN_LAYOUT.
 - Tests: `.venv` 708 passed, 1 skipped; `.venv313` 709 passed (before the final doc commit).
 - Gate: development gate met; production validation open (04D). 04C, 04D, Task 05 not started.
+
+## 2026-12-18 — PR #11 and PR #12 merged; Task 04C gear drawing reader (`tasks/04c_drawing_reader.md`)
+- PR #11 merged into main; main merged into the 04B branch; PR #12 merged after tests and Windows
+  CI; main CI after the merge (7dffa78): success. No history rewritten. Gleason open items G1–G7
+  recorded for 04D; Klingelnberg and Gleason readers stay candidates.
+- New: `domain/gear_data.py`, `parsers/gear_values.py`, `parsers/drawing_gear.py`
+  (`04c0.1-candidate`); `DrawingInfo` extended backward-compatibly; corrections/confirmations as
+  new runs (`app/drawings.py`, `requirement_reviews` action codes, no migration); history gear
+  data tab, Excel sheet 02, TR/EN keys; harness per-field drawing metrics and false-recognition
+  probe. Docs: `docs/DRAWING_READER.md`, REAL_DATA_VALIDATION 04C section, 04D items D1–D9.
+- Tests: `tests/test_04c_drawing_reader.py` (55, synthetic only). No new dependency.
+
+### Commands and results
+```
+.venv/bin/python -W error::DeprecationWarning -m pytest -q       -> 768 passed, 1 skipped (3.12; skip = PyInstaller)
+.venv313/bin/python -W error::DeprecationWarning -m pytest -q    -> 769 passed (3.13)
+.venv/bin/python -m gearinspect --self-test --report st.json     -> ok=true, 11/11
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m gearinspect --smoke-test -> smoke test OK
+.venv313/bin/python packaging/build.py                           -> BUILD OK (Linux trial)
+python tools/real_data_validation.py --data <package> --out <outside repo> -> REAL_DATA_VALIDATION 04C
+```
+Real data (development): drawing reference fields 34/37 correct, 0 wrong value, 0 wrong
+unit/symbol, 1 withheld (OCR conflict), 2 missing (bore only in a section view); 0/21
+non-drawing fixtures recognised as drawings; report readers unchanged.
+
+### Limitations and risks
+- Development fixtures only (recognition rules tuned on them); no independent drawings.
+- Title-block part number/revision, hardness, heat treatment, roughness modelled but not read.
+- View dimensions not assigned to gear parameters; GD&T not read.
+
+### Gate
+04C development gate: PASS on development data. Production validation: BLOCKED (04D). 04D and
+Task 05 not started.

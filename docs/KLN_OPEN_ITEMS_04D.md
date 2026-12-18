@@ -31,3 +31,19 @@ Status: candidate; production validation open. Recorded at the user's request (2
 | G5 | Cα and Vαf | Meanings not confirmed; stored without value kind or tolerance. Also the `Q` column and the word printed with `TOL`. |
 | G6 | Mean column limits | Which limit applies to the `m` column is not printed; no bound attached. |
 | G7 | Independent validation | All four real GAMA reports come from one manufacturer document; independent reports are needed. |
+
+## Gear drawing reader (`04c0.1-candidate`, `docs/DRAWING_READER.md`)
+
+Status: candidate; production validation open. Recorded with Task 04C (2026-12-18).
+
+| # | Topic | What is open |
+|---|---|---|
+| D1 | Values only in the views | Bore and other diameters dimensioned only in a section view are stored as unassigned diameter dimensions; assigning them to gear parameters needs view/leader-line analysis. |
+| D2 | Title block | Part number, part name, revision, hardness, heat treatment and roughness are modelled but not yet read from title blocks or notes; they stay unknown. |
+| D3 | OCR disagreements | Image drawings: a value read differently by the independent OCR readings stays `CONFLICT` without value; the consensus rule must not be loosened to raise counts. |
+| D4 | Symbol-font assumptions | Diameter/degree glyphs of small symbol fonts are assumed by position (noted on the field); other CAD fonts may use other glyphs. |
+| D5 | Recognition rules | Drawing recognition (table + section label / view scale / title-block words) was tuned on the development fixtures; needs drawings from other sources, other CAD systems and scanned paper drawings. |
+| D6 | Helical and bevel gears, internal gears | Labels and fields exist; no real sample was seen. Transverse/normal relations are not calculated. |
+| D7 | Fit codes and standard tolerances | Fit codes and general tolerance classes are kept as text; numeric limits need validated, edition-specific standard tables. |
+| D8 | Drawing ↔ report link | Comparison needs a person's identity confirmation; only the over-balls dimension is linked to a report quantity so far. |
+| D9 | Independent validation | All drawing results come from the four development fixtures (three from one article); independent drawings and a protocol fixed before references are seen are needed. |

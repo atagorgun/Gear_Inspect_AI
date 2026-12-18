@@ -27,14 +27,18 @@ from PySide6.QtWidgets import (
 )
 
 from gearinspect.app.corrections import CorrectionError
-from gearinspect.app.drawings import RequirementReviewError
+from gearinspect.app.drawings import GearDataReviewError, RequirementReviewError
 from gearinspect.app.pipeline import JobStatus
 from gearinspect.app.services import AnalysisService
+from gearinspect.domain.enums import DrawingSection, FieldReadState, ReferencePlane, ValueOrigin
+from gearinspect.domain.gear_data import KEY_BY_ID, KEY_ORDER, effective_fields, original_of
+from gearinspect.domain.models import DrawingInfo, GearDataField
+from gearinspect.domain.serialization import from_jsonable
 from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
 from gearinspect.persistence.repository import RunSummary
 
 from .common import drawing_summary_text, heading, item, limits_text, requirement_text, um
-from .dialogs import ExplanationDialog, ReviewDialog, explanation_text
+from .dialogs import ExplanationDialog, GearValueDialog, ReviewDialog, explanation_text
 from .tasks import BackgroundTask
 
 _log = logging.getLogger(__name__)
@@ -51,6 +55,10 @@ RESULT_COLUMNS = ("results.col.parameter", "results.col.tooth", "results.col.fla
 DRAWING_COLUMNS = ("results.col.parameter", "results.col.flank", "drawing.col.requirement",
                    "drawing.col.limits", "drawing.col.state", "results.col.raw", "drawing.col.report_limits",
                    "results.col.verdict", "results.col.reasons")
+GEAR_COLUMNS = ("gear.col.sheet", "gear.col.section", "gear.col.parameter", "gear.col.plane",
+                "gear.col.printed", "gear.col.value", "gear.col.tolerance", "gear.col.origin",
+                "gear.col.read_state", "xlsx.col.verification", "gear.col.original", "gear.col.notes")
+_NO_VALUE = {FieldReadState.CONFLICT, FieldReadState.UNREADABLE, FieldReadState.UNIT_UNKNOWN}
 
 
 class HistoryPage(QWidget):
@@ -66,6 +74,8 @@ class HistoryPage(QWidget):
         self._selected_obs: str | None = None
         self._selected_req: str | None = None  # drawing requirement selected in the drawing tab
         self._drawing_rows: list[tuple[str, str | None]] = []  # (requirement id, observation id)
+        self._selected_gear: str | None = None  # drawing gear data field selected in the gear tab
+        self._gear_info: DrawingInfo | None = None
         self._snapshot: dict[str, Any] | None = None
         self._page_cache: dict[tuple[str, int], bytes | None] = {}
         self._message: str = ""
@@ -100,6 +110,25 @@ class HistoryPage(QWidget):
         self.tabs = QTabWidget()
         self.tabs.addTab(self.results_table, "")
         self.tabs.addTab(drawing_tab, "")
+        self.gear_summary = QLabel()
+        self.gear_summary.setWordWrap(True)
+        self.gear_summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.gear_table = QTableWidget(0, len(GEAR_COLUMNS))
+        self.gear_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.gear_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.gear_table.itemSelectionChanged.connect(self._on_select_gear)
+        gear_tab = QWidget()
+        gt_layout = QVBoxLayout(gear_tab)
+        gt_layout.setContentsMargins(0, 0, 0, 0)
+        gt_layout.addWidget(self.gear_summary)
+        gt_layout.addWidget(self.gear_table, 1)
+        self.tabs.addTab(gear_tab, "")
+        self.correct_gear_button = QPushButton()
+        self.correct_gear_button.clicked.connect(self._correct_gear_clicked)
+        self.confirm_gear_button = QPushButton()
+        self.confirm_gear_button.clicked.connect(self._confirm_gear_clicked)
+        self.add_gear_button = QPushButton()
+        self.add_gear_button.clicked.connect(self._add_gear_clicked)
         self.confirm_requirement_button = QPushButton()
         self.confirm_requirement_button.clicked.connect(self._confirm_requirement_clicked)
         self.attach_drawing_button = QPushButton()
@@ -144,6 +173,9 @@ class HistoryPage(QWidget):
         actions.addWidget(self.correct_button)
         actions.addWidget(self.cross_check_button)
         actions.addWidget(self.confirm_requirement_button)
+        actions.addWidget(self.correct_gear_button)
+        actions.addWidget(self.confirm_gear_button)
+        actions.addWidget(self.add_gear_button)
         actions.addStretch(1)
         evidence = QWidget()
         ev_layout = QVBoxLayout(evidence)
@@ -171,6 +203,7 @@ class HistoryPage(QWidget):
         self._selected_id = run_id
         self._selected_obs = None
         self._selected_req = None
+        self._selected_gear = None
         self._render()
 
     def _on_select_run(self) -> None:
@@ -179,20 +212,40 @@ class HistoryPage(QWidget):
             new_id = self._runs[rows[0].row()].id
             if new_id != self._selected_id:
                 self._selected_id, self._selected_obs, self._selected_req = new_id, None, None
+                self._selected_gear = None
             self._render_details()
 
     def _on_select_row(self) -> None:
         rows = self.results_table.selectionModel().selectedRows()
         if rows:
             self._selected_obs = self.results_table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole)
-            self._selected_req = None
+            self._selected_req = self._selected_gear = None
         self._render_evidence()
 
     def _on_select_requirement(self) -> None:
         rows = self.drawing_table.selectionModel().selectedRows()
         if rows and rows[0].row() < len(self._drawing_rows):
             self._selected_req, self._selected_obs = self._drawing_rows[rows[0].row()]
+            self._selected_gear = None
         self._render_evidence()
+
+    def _on_select_gear(self) -> None:
+        rows = self.gear_table.selectionModel().selectedRows()
+        if rows:
+            self._selected_gear = self.gear_table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole)
+            self._selected_req = self._selected_obs = None
+        self._render_evidence()
+
+    def select_gear_field(self, field_id: str) -> None:
+        """Select a gear data row by field id (used by tests)."""
+        for i in range(self.gear_table.rowCount()):
+            if self.gear_table.item(i, 0).data(Qt.ItemDataRole.UserRole) == field_id:
+                self.tabs.setCurrentIndex(2)
+                self.gear_table.selectRow(i)
+                self._selected_gear = field_id
+                self._selected_req = self._selected_obs = None
+                self._render_evidence()
+                return
 
     def select_requirement(self, requirement_id: str) -> None:
         """Select the first drawing row of a requirement (used by tests and after a confirmation)."""
@@ -285,6 +338,7 @@ class HistoryPage(QWidget):
         self.results_table.resizeColumnsToContents()
         self.results_table.blockSignals(False)
         self._render_drawing(snap)
+        self._render_gear_data(snap)
         self._render_evidence()
 
     def _render_drawing(self, snap: dict[str, Any] | None) -> None:
@@ -333,6 +387,121 @@ class HistoryPage(QWidget):
         self.drawing_table.resizeColumnsToContents()
         self.drawing_table.blockSignals(False)
 
+    def _gear_name(self, key: str) -> str:
+        k = KEY_BY_ID.get(key)
+        if k is None:
+            return key
+        return k.name_tr if self._tr.language == "tr" else k.name_en
+
+    def _gear_value_text(self, f: GearDataField) -> str:
+        if f.read_state in _NO_VALUE:
+            return "—"
+        if f.value is not None:
+            unit = {"deg": "°", "1": ""}.get(f.value.unit, f.value.unit)
+            return f"{f.value.value} {unit}".strip()
+        return f.text_value or "—"
+
+    def _gear_tolerance_text(self, f: GearDataField) -> str:
+        t = self._tr.t
+        if f.tolerance_kind.value == "NONE":
+            return "—"
+        raw = f.tolerance_raw or f.fit_raw or ""
+        return f"{t('tolkind.' + f.tolerance_kind.value)}: {raw}".strip()
+
+    def _render_gear_data(self, snap: dict[str, Any] | None) -> None:
+        """Gear data read from the drawing: read, calculated and person-entered values kept apart."""
+        t = self._tr.t
+        self.gear_table.blockSignals(True)
+        self.gear_table.clearSelection()
+        self.gear_table.setHorizontalHeaderLabels([t(k) for k in GEAR_COLUMNS])
+        d = snap.get("drawing") if snap else None
+        self._gear_info = None
+        if d:
+            try:
+                self._gear_info = from_jsonable(DrawingInfo, d["drawing"])
+            except Exception:  # an unreadable snapshot part must not break the history page
+                _log.exception("drawing gear data could not be decoded")
+        info = self._gear_info
+        if info is None or not info.gear_data:
+            self.gear_summary.setText(t("gear.none") if snap else "")
+            self.gear_table.setRowCount(0)
+            self.gear_table.blockSignals(False)
+            return
+        sheets = {sh.id: i + 1 for i, sh in enumerate(info.sheets)}
+        fields = effective_fields(info)
+        order = {k: i for i, k in enumerate(KEY_ORDER)}
+        fields.sort(key=lambda f: (sheets.get(f.sheet_id, 0), f.section.value != "GEAR_TABLE",
+                                   order.get(f.key, 999)))
+        self.gear_table.setRowCount(len(fields))
+        for i, f in enumerate(fields):
+            first = original_of(info, f)
+            original = "—"
+            if first is not None and first.id != f.id:
+                original = f"{first.raw_value or '—'} ({t('origin.' + first.origin.value)})"
+            sheet = info.sheets[sheets[f.sheet_id] - 1] if f.sheet_id in sheets else None
+            sheet_text = str(sheets.get(f.sheet_id, "—"))
+            if sheet is not None:
+                sheet_text = t("gear.sheet", n=sheet_text, page=sheet.page_index + 1)
+            values = (sheet_text, t("section." + f.section.value), self._gear_name(f.key),
+                      t("plane." + f.plane.value) if f.plane is not ReferencePlane.UNSPECIFIED else "—",
+                      f"{f.raw_label or ''} {f.raw_value or ''}".strip() or "—", self._gear_value_text(f),
+                      self._gear_tolerance_text(f), t("origin." + f.origin.value),
+                      t("readstate." + f.read_state.value) if f.origin is ValueOrigin.DIRECT_READ else "—",
+                      t("state." + f.verification_state.value),
+                      original, "; ".join(f.notes))
+            for j, v in enumerate(values):
+                self.gear_table.setItem(i, j, item(v, str(f.id) if j == 0 else None))
+            if str(f.id) == self._selected_gear:
+                self.gear_table.selectRow(i)
+        lines = [t("gear.summary", sheets=len(info.sheets), fields=len(fields))]
+        superseded = {g.supersedes for g in info.gear_data if g.supersedes is not None}
+        for c in info.conflicts:
+            involved = [g for g in info.gear_data if g.id in c.field_ids]
+            if c.kind.value == "OCR_DISAGREEMENT":
+                raws = [r for g in involved for r in g.readings] or [g.raw_value or "—" for g in involved]
+            else:
+                raws = [f"{g.raw_value or '—'} ({t('section.' + g.section.value)})" for g in involved]
+            status = "gear.conflict_reviewed" if superseded & set(c.field_ids) else "gear.conflict_open"
+            lines.append(t("gear.conflict", kind=t("conflict." + c.kind.value), parameter=self._gear_name(c.key),
+                           sheet=sheets.get(c.sheet_id, "—") if c.sheet_id else "—",
+                           values=" / ".join(raws), status=t(status)))
+        lines.append(t("gear.scope_note"))
+        self.gear_summary.setText("\n".join(lines))
+        self.gear_table.resizeColumnsToContents()
+        self.gear_table.blockSignals(False)
+
+    def _gear_field(self) -> GearDataField | None:
+        if self._gear_info is None or not self._selected_gear:
+            return None
+        return next((f for f in self._gear_info.gear_data if str(f.id) == self._selected_gear), None)
+
+    def _render_gear_evidence(self, f: GearDataField) -> None:
+        t = self._tr.t
+        self.evidence_image.clear()
+        ev = f.evidence[0] if f.evidence else None
+        readings = " | ".join(f.readings) if f.readings else "—"
+        if ev is None:
+            text = t("evidence.none")
+            if f.origin is ValueOrigin.CALCULATED:
+                text = t("gear.calculated", sources=", ".join(f.derived_from) or "—")
+            self.evidence_text.setText(text)
+            return
+        bbox = ev.bbox
+        region = f"{bbox.x0}, {bbox.y0} – {bbox.x1}, {bbox.y1}" if bbox else "—"
+        self.evidence_text.setText(t("evidence.gear", page=ev.page_index + 1, region=region,
+                                     text=ev.original_text, method=ev.extraction_method,
+                                     readings=readings, origin=t("origin." + f.origin.value),
+                                     state=t("state." + f.verification_state.value)))
+        evd = {"document_id": str(ev.document_id), "page_index": ev.page_index,
+               "rotation": ev.rotation,
+               "bbox": ({"x0": str(bbox.x0), "y0": str(bbox.y0), "x1": str(bbox.x1), "y1": str(bbox.y1)}
+                        if bbox else None)}
+        pixmap = self._evidence_pixmap(evd)
+        if pixmap is None:
+            self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))
+        else:
+            self.evidence_image.setPixmap(pixmap)
+
     def _requirement(self) -> dict[str, Any] | None:
         d = (self._snapshot or {}).get("drawing")
         if not d or not self._selected_req:
@@ -354,7 +523,22 @@ class HistoryPage(QWidget):
         self.cross_check_button.setEnabled(o is not None and o["value"] is not None and not self._busy()
                                            and ai is not None and ai.enabled and bool(ai.vision_model.strip()))
         req = self._requirement()
+        gear = self._gear_field()
         self.attach_drawing_button.setEnabled(has_run and not self._busy())
+        self.add_gear_button.setEnabled(self._gear_info is not None and bool(self._gear_info.sheets))
+        self.correct_gear_button.setEnabled(
+            gear is not None and gear.origin is not ValueOrigin.CALCULATED
+            and gear.section is not DrawingSection.CAPTION)
+        self.confirm_gear_button.setEnabled(
+            gear is not None and gear.origin is ValueOrigin.DIRECT_READ and gear.read_state not in _NO_VALUE
+            and gear.verification_state.value == "CANDIDATE" and gear.section is not DrawingSection.CAPTION)
+        if gear is not None:  # a gear data field: evidence of the value on the drawing
+            self.correct_button.setEnabled(False)
+            self.confirm_button.setEnabled(False)
+            self.cross_check_button.setEnabled(False)
+            self.confirm_requirement_button.setEnabled(False)
+            self._render_gear_evidence(gear)
+            return
         self.confirm_requirement_button.setEnabled(
             req is not None and bool(req["evidence"]) and req["verification_state"] == "CANDIDATE")
         if req is not None:  # a drawing row: evidence of the requirement on the drawing
@@ -471,8 +655,85 @@ class HistoryPage(QWidget):
             return None
         self._show_message(self._tr.t("drawing.confirmed", run=str(new_run.id)[:8]))
         self._selected_id, self._selected_obs, self._selected_req = str(new_run.id), None, None
+        self._selected_gear = None
         self.run_created.emit(str(new_run.id))
         return str(new_run.id)
+
+    def _gear_current(self, f: GearDataField) -> str:
+        return f"{self._gear_name(f.key)}: {f.raw_value or '—'} → {self._gear_value_text(f)}"
+
+    def _correct_gear_clicked(self) -> None:
+        f = self._gear_field()
+        if f is None:
+            return
+        dialog = GearValueDialog(self._tr, self._gear_current(f), self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.correct_gear(dialog.values())
+
+    def _add_gear_clicked(self) -> None:
+        info = self._gear_info
+        if info is None or not info.sheets:
+            return
+        t = self._tr.t
+        choices = {
+            "sheet": [(t("gear.sheet", n=i + 1, page=sh.page_index + 1), str(sh.id))
+                      for i, sh in enumerate(info.sheets)],
+            "parameter": [(self._gear_name(k), k) for k in KEY_ORDER if k not in ("caption", "diameter_dimension")],
+            "plane": [(t("plane." + p.value), p.value) for p in ReferencePlane],
+        }
+        dialog = GearValueDialog(self._tr, "—", self, choices=choices)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.correct_gear(dialog.values())
+
+    def correct_gear(self, values: dict[str, Any]) -> str | None:
+        """Enter a gear value -> new run. Without 'sheet'/'parameter' it corrects the selected field."""
+        if self._selected_id is None:
+            return None
+        kwargs: dict[str, Any] = {"raw_value": values.get("raw_value", ""), "author": values.get("author", ""),
+                                  "reason": values.get("reason", "")}
+        if values.get("parameter"):
+            kwargs.update(sheet_id=UUID(values["sheet"]), key=values["parameter"],
+                          plane=ReferencePlane(values.get("plane") or "UNSPECIFIED"))
+        else:
+            f = self._gear_field()
+            if f is None:
+                return None
+            kwargs["field_id"] = f.id
+        try:
+            new_run, _review = self._service.correct_gear_value(self._selected_id, **kwargs)
+        except GearDataReviewError as exc:
+            self._show_message(self._tr.t("review.invalid", detail=str(exc)))
+            return None
+        return self._gear_saved(str(new_run.id), "gear.corrected")
+
+    def _confirm_gear_clicked(self) -> None:
+        f = self._gear_field()
+        if f is None:
+            return
+        dialog = ReviewDialog(self._tr, "confirm", self._gear_current(f), self, ocr_context=None)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.confirm_gear(dialog.values())
+
+    def confirm_gear(self, values: dict[str, str]) -> str | None:
+        """A person confirms the selected read gear value as shown -> new run."""
+        f = self._gear_field()
+        if f is None or self._selected_id is None:
+            return None
+        try:
+            new_run, _review = self._service.confirm_gear_value(self._selected_id, f.id,
+                                                                author=values.get("author", ""),
+                                                                reason=values.get("reason", ""))
+        except GearDataReviewError as exc:
+            self._show_message(self._tr.t("review.invalid", detail=str(exc)))
+            return None
+        return self._gear_saved(str(new_run.id), "gear.confirmed")
+
+    def _gear_saved(self, run_id: str, message: str) -> str:
+        self._show_message(self._tr.t(message, run=run_id[:8]))
+        self._selected_id, self._selected_obs, self._selected_req = run_id, None, None
+        self._selected_gear = None
+        self.run_created.emit(run_id)
+        return run_id
 
     def _attach_drawing_clicked(self) -> None:
         if self._selected_id is None:
@@ -503,6 +764,7 @@ class HistoryPage(QWidget):
             return
         self._show_message(t("drawing.attached", run=str(outcome.run.id)[:8]))
         self._selected_id, self._selected_obs, self._selected_req = str(outcome.run.id), None, None
+        self._selected_gear = None
         self.run_created.emit(str(outcome.run.id))
 
     def ocr_context(self, o: dict[str, Any]) -> str | None:
@@ -640,6 +902,10 @@ class HistoryPage(QWidget):
         self.attach_drawing_button.setText(t("drawing.attach"))
         self.tabs.setTabText(0, t("history.tab.report"))
         self.tabs.setTabText(1, t("history.tab.drawing"))
+        self.tabs.setTabText(2, t("history.tab.gear"))
+        self.correct_gear_button.setText(t("gear.correct_button"))
+        self.confirm_gear_button.setText(t("gear.confirm_button"))
+        self.add_gear_button.setText(t("gear.add_button"))
         for i, code in enumerate(SUPPORTED_LANGUAGES):
             self.export_language.setItemText(i, t("export.language", language=t("lang." + code)))
         self.message.setText(self._message)

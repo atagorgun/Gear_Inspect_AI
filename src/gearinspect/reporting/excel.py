@@ -123,6 +123,50 @@ def _requirement_raw(req: Requirement) -> str:
     return f"{req.raw_lower or '—'} … {req.raw_upper or '—'} {req.raw_unit or ''}".strip()
 
 
+def _gear_rows(run: AnalysisRun, t: Translator) -> list[list[Any]]:
+    """One row per effective gear data field of the run's drawing; values never converted."""
+    from gearinspect.domain.enums import FieldReadState, ReferencePlane
+    from gearinspect.domain.gear_data import KEY_BY_ID, KEY_ORDER, effective_fields, original_of
+
+    if run.drawing is None or not run.drawing.drawing.gear_data:
+        return []
+    info = run.drawing.drawing
+    sheet_no = {sh.id: (i + 1, sh.page_index + 1) for i, sh in enumerate(info.sheets)}
+    order = {k: i for i, k in enumerate(KEY_ORDER)}
+    no_value = {FieldReadState.CONFLICT, FieldReadState.UNREADABLE, FieldReadState.UNIT_UNKNOWN}
+    fields = sorted(effective_fields(info), key=lambda f: (sheet_no.get(f.sheet_id, (0, 0)),
+                                                         f.section.value != "GEAR_TABLE", order.get(f.key, 999)))
+    rows: list[list[Any]] = []
+    for f in fields:
+        k = KEY_BY_ID.get(f.key)
+        name = (k.name_tr if t.language == "tr" else k.name_en) if k else f.key
+        n, page = sheet_no.get(f.sheet_id, (None, None))
+        value = unit = ""
+        if f.read_state not in no_value:
+            if f.value is not None:
+                value, unit = decimal_to_str(f.value.value), f.value.unit
+            else:
+                value = f.text_value or ""
+        first = original_of(info, f)
+        original = f"{first.raw_value or ''} [{first.origin.value}]" if first is not None and first.id != f.id else ""
+        ev = f.evidence[0] if f.evidence else None
+        bbox = (f"{ev.bbox.x0},{ev.bbox.y0},{ev.bbox.x1},{ev.bbox.y1}" if ev and ev.bbox else "")
+        conflicts = "; ".join(f"{t.t('conflict.' + c.kind.value)} [{c.kind.value}]" for c in info.conflicts
+                              if f.id in c.field_ids or (first is not None and first.id in c.field_ids))
+        rows.append([
+            n, page, t.t("section." + f.section.value), name, f.key,
+            t.t("plane." + f.plane.value) if f.plane is not ReferencePlane.UNSPECIFIED else "",
+            f"{f.raw_label or ''} {f.raw_value or ''}".strip(), value, unit,
+            f"{f.tolerance_kind.value} {f.tolerance_raw or f.fit_raw or ''}".strip()
+            if f.tolerance_kind.value != "NONE" else "",
+            decimal_to_str(f.tol_lower.value) if f.tol_lower is not None else "",
+            decimal_to_str(f.tol_upper.value) if f.tol_upper is not None else "",
+            f"{t.t('origin.' + f.origin.value)} [{f.origin.value}]",
+            f"{t.t('readstate.' + f.read_state.value)} [{f.read_state.value}]" if f.origin.value == "DIRECT_READ" else "",
+            f.verification_state.value, original, bbox, "; ".join(f.notes), conflicts])
+    return rows
+
+
 def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
                    corrections: list[Correction], drawing_document: DocumentRef | None = None,
                    requirement_reviews: list[RequirementReview] | None = None) -> Workbook:
@@ -166,8 +210,18 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
         (t.t("xlsx.disclaimer"), t.t("app.decision_support")),
     ])
 
-    # 02 Geometry
-    _kv(sheets[1], [(t.t("xlsx.status"), t.t("xlsx.geometry_na"))])
+    # 02 Geometry: gear data read from the drawing (Task 04C), read/calculated/entered kept apart
+    gear_rows = _gear_rows(run, t)
+    if gear_rows:
+        _table(sheets[1], [t.t(k) for k in ("gear.col.sheet", "xlsx.col.page", "gear.col.section",
+                                            "gear.col.parameter", "xlsx.col.key", "gear.col.plane",
+                                            "gear.col.printed", "xlsx.col.value", "xlsx.col.display_unit",
+                                            "gear.col.tolerance", "xlsx.col.tol_lower", "xlsx.col.tol_upper",
+                                            "gear.col.origin", "gear.col.read_state", "xlsx.col.verification",
+                                            "gear.col.original", "xlsx.col.bbox", "gear.col.notes",
+                                            "xlsx.col.conflicts")], gear_rows)
+    else:
+        _kv(sheets[1], [(t.t("xlsx.status"), t.t("xlsx.geometry_na"))])
 
     # 03 Measurements
     headers = [RESULT_ID_HEADER] + [t.t(k) for k in ("results.col.parameter", "xlsx.col.raw_label", "xlsx.col.kind",

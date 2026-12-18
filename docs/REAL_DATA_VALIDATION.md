@@ -331,3 +331,46 @@ Regression and safe rejection in the same run:
 
 Gate status (04B): **development gate met on the one available document; production
 validation BLOCKED** until GAMA reports from independent sources are validated (Task 04D).
+
+# Task 04C — Gear drawing reader (development run, 2026-12-18)
+
+Reader: `drawing_gear.py` `04c0.1-candidate`, see `docs/DRAWING_READER.md`. Run on branch
+`claude/04c-drawing-reader` (from main `7dffa78` plus the 04C changes), Tesseract 5.3.4
+(eng/deu/tur). Outputs stayed outside the repository (results.json SHA-256 `1712d5a5abc9…`,
+summary.md `05ec66feb6e9…`).
+
+**Honesty limit:** the reader and its recognition rules were developed and tuned on these same
+four drawing fixtures (three of them from one article). These are development results, not
+independent validation. No value is recorded here. The reader never reads the reference file;
+the harness maps reference columns to gear data keys only for the comparison.
+
+| Fixture | Recognition | Drawings | Expected fields | Correct | Wrong value | Wrong unit/symbol | Withheld (conflict) | Missing | General tolerance | Conflicts shown | Time |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| DamenCNC (text layer) | drawing | 1 | 9 | 9 | 0 | 0 | 0 | 0 | 1/1 correct | – | 5.1 s |
+| Materials m2 (image, OCR) | drawing | 1 | 14 | 13 | 0 | 0 | 0 | 1 | – | – | 4.0 s |
+| Materials m3 (image, OCR) | drawing | 1 | 14 | 12 | 0 | 0 | 1 | 1 | – | 1 OCR disagreement | 4.3 s |
+| Materials p05 (page with two drawings) | drawing | 2 | no reference rows | – | – | – | – | – | – | 1 OCR disagreement, 2 table ↔ caption module disagreements | 8.3 s |
+| **Total** | 4/4 | 5 | **37** | **34** | **0** | **0** | **1** | **2** | 1/1 | | |
+
+- Missing (2): the bore diameter of m2 and m3 is dimensioned only in the section view, not in
+  the gear table; the reader stores view diameters unassigned and does not guess (04D item D1).
+- Withheld (1): one diameter of m3 is read differently by one of the four OCR readings; it stays
+  `CONFLICT` without value (04D item D3).
+- Unit/symbol interpretations (all noted on the fields, all correct on these fixtures): DamenCNC
+  symbol-font glyphs taken as diameter (5) and degree (1) marks, lengths from the Units row (6);
+  Materials module without unit taken as mm (1 per table).
+- Materials p05: the two drawing tables and the two figure captions disagree on the module (the
+  captions are swapped relative to the tables); both are shown as `SOURCE_DISAGREEMENT`, the
+  table values and the caption values are kept as separate sources, nothing is resolved.
+- Spur d = m·z: consistent on every table that states a spur gear (no geometry conflict).
+
+False recognition check (drawing reader run on every non-drawing fixture): 0/21 recognised as
+drawings (13 Klingelnberg, 1 Gleason, 7 secondary articles/catalogue pages), all
+`DRAWING_UNKNOWN_LAYOUT`, 0.2–21 s each.
+
+Regression in the same run: Klingelnberg unchanged (36/44 correct: KTH 13/16, bevel 23/28),
+Gleason unchanged (48/48), 0 critical, 0 false OK; secondary fixtures `UNKNOWN_LAYOUT` as a
+report.
+
+Gate status (04C): **development gate met on the development fixtures; production validation
+BLOCKED** until drawings from independent sources are validated (Task 04D, items D1–D9).

@@ -176,6 +176,12 @@ class FixtureResult:
     # Separate reports of one document (Task 04B): label, kind and counts only.
     reports: list[dict[str, Any]] = field(default_factory=list)
     unreferenced_observations: int = 0  # read, but no reference row checks them (unverified)
+    sheets: int = 0  # drawings recognised in the document (Task 04C)
+    gear_fields: int = 0
+    conflicts: dict[str, int] = field(default_factory=dict)
+    symbol_notes: dict[str, int] = field(default_factory=dict)
+    drawing_probe: str | None = None  # reports only: outcome of the drawing reader on this document
+    drawing_probe_seconds: float = 0.0
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
@@ -344,8 +350,90 @@ DRAWING_FIELDS = ("z", "module_mm", "pressure_angle_deg", "helix_angle_deg", "pr
                   "general_dim_tolerance_mm", "material")
 
 
+# Reference CSV column -> (gear data key, expected unit or kind). The mapping only tells the harness
+# which drawing field a reference column describes; the reader never sees the reference file.
+DRAWING_FIELD_MAP: dict[str, tuple[str, str]] = {
+    "z": ("teeth", "count"), "module_mm": ("module", "mm"), "pressure_angle_deg": ("pressure_angle", "deg"),
+    "helix_angle_deg": ("helix_angle", "deg"), "profile_shift": ("profile_shift", "ratio"),
+    "pitch_diameter_mm": ("pitch_diameter", "mm"), "outside_diameter_mm": ("outside_diameter", "mm"),
+    "root_diameter_mm": ("root_diameter", "mm"), "bore_mm": ("bore_diameter", "mm"),
+    "span_mm": ("span_dimension", "mm"), "span_teeth": ("span_teeth", "count"),
+    "over_wires_mm": ("over_pins_dimension", "mm"), "wire_diameter_mm": ("pin_diameter", "mm"),
+    "chordal_thickness_mm": ("chordal_tooth_thickness", "mm"),
+    "general_dim_tolerance_mm": ("general_tolerance", "tolerance"), "material": ("material", "text"),
+}
+
+
+class FieldOutcome(StrEnum):
+    CORRECT = "CORRECT"
+    WRONG_VALUE = "WRONG_VALUE"
+    WRONG_UNIT = "WRONG_UNIT"  # same number, other unit/kind: a unit or symbol misread
+    REJECTED = "REJECTED"  # found but withheld (conflict / unreadable / unit unknown)
+    MISSING = "MISSING"  # no drawing field for this parameter
+
+
+_SYMBOL_NOTES = ("SYMBOL_GLYPH_ASSUMED_DIAMETER", "SYMBOL_GLYPH_ASSUMED_DEGREE", "DEGREE_SYMBOL_VARIANT",
+                 "DECIMAL_COMMA", "DIAMETER_MARK", "UNIT_FROM_UNITS_ROW", "MODULE_IN_MM")
+
+
+def compare_drawing_field(name: str, want: str, info: Any) -> dict[str, Any]:
+    """One reference column against the drawing's effective READ fields (gear table / title / notes).
+
+    Calculated fields and figure captions are never counted as read values; dimensions in views
+    are not assigned to gear parameters by the reader, so they do not count either.
+    """
+    from gearinspect.domain.enums import DrawingSection, FieldReadState, ValueOrigin
+    from gearinspect.domain.gear_data import effective_fields
+
+    key, kind = DRAWING_FIELD_MAP[name]
+    out: dict[str, Any] = {"expected": want, "key": key, "outcome": FieldOutcome.MISSING.value, "extracted": None,
+                           "read_state": None, "notes": [], "tolerance_ok": None}
+    if info is None:
+        return out
+    fields = [f for f in effective_fields(info) if f.key == key and f.origin is ValueOrigin.DIRECT_READ
+              and f.section not in (DrawingSection.CAPTION, DrawingSection.DIMENSION)]
+    if not fields:
+        return out
+    withheld = {FieldReadState.CONFLICT, FieldReadState.UNREADABLE, FieldReadState.UNIT_UNKNOWN}
+    usable = [f for f in fields if f.read_state not in withheld]
+    out["read_state"] = ",".join(sorted({f.read_state.value for f in fields}))
+    out["notes"] = sorted({n for f in fields for n in f.notes})
+    if not usable:
+        out["outcome"] = FieldOutcome.REJECTED.value
+        return out
+    outcomes = []
+    for f in usable:
+        if kind == "text":
+            got = f.text_value or ""
+            out["extracted"] = got
+            ok = " ".join(got.split()).casefold() == " ".join(want.split()).casefold()
+            outcomes.append(FieldOutcome.CORRECT if ok else FieldOutcome.WRONG_VALUE)
+            continue
+        target = _number(want)
+        if kind == "tolerance":
+            got_hi = f.tol_upper.value if f.tol_upper is not None else None
+            got_lo = f.tol_lower.value if f.tol_lower is not None else None
+            out["extracted"] = f"{got_lo}/{got_hi}"
+            ok = target is not None and got_hi == target and got_lo == -target
+            out["tolerance_ok"] = bool(ok and f.tolerance_kind.value == "GENERAL")
+            outcomes.append(FieldOutcome.CORRECT if out["tolerance_ok"] else FieldOutcome.WRONG_VALUE)
+            continue
+        if f.value is None:
+            outcomes.append(FieldOutcome.WRONG_VALUE)
+            continue
+        out["extracted"] = f"{f.value.value} {f.value.unit}"
+        unit_ok = {"mm": "mm", "deg": "deg", "count": "1", "ratio": "1"}[kind] == f.value.unit
+        if target is not None and f.value.value == target:
+            outcomes.append(FieldOutcome.CORRECT if unit_ok else FieldOutcome.WRONG_UNIT)
+        else:
+            outcomes.append(FieldOutcome.WRONG_VALUE)
+    worst = next((o for o in (FieldOutcome.WRONG_VALUE, FieldOutcome.WRONG_UNIT) if o in outcomes), None)
+    out["outcome"] = (worst or FieldOutcome.CORRECT).value
+    return out
+
+
 def run_fixture(root: Path, entry: dict[str, str], expected: list[ExpectedRow], drawings: dict[str, dict[str, str]],
-                ocr: OcrProvider | None) -> FixtureResult:
+                ocr: OcrProvider | None, *, drawing_probe: bool = True) -> FixtureResult:
     rel = entry["fixture"]
     path = root / rel
     kind = "drawing" if entry["type"] in DRAWING_TYPES else "report"
@@ -360,12 +448,19 @@ def run_fixture(root: Path, entry: dict[str, str], expected: list[ExpectedRow], 
     observations: list[Any] = []
     results: dict[Any, Any] = {}
     sub_reports: list[Any] = []
+    drawing_info: Any = None
     if kind == "drawing":
         try:
             extraction = import_drawing(path, repository=ctx.repository, store=store, ocr=ocr,
                                         cancel=CancelToken(), step=lambda _s: None)
             res.status, res.requirements = "DONE", len(extraction.requirements)
             document_id = extraction.info.document_id
+            drawing_info = extraction.info
+            gear_data = extraction.info.gear_data or ()
+            res.sheets = len(extraction.info.sheets or ())
+            res.gear_fields = len(gear_data)
+            res.conflicts = dict(Counter(c.kind.value for c in extraction.info.conflicts or ()))
+            res.symbol_notes = dict(Counter(n for f in gear_data for n in f.notes if n in _SYMBOL_NOTES))
             res.warnings = list(extraction.warnings)
         except DrawingError as exc:
             res.status, res.code = "FAILED", str(exc.code)
@@ -381,6 +476,16 @@ def run_fixture(root: Path, entry: dict[str, str], expected: list[ExpectedRow], 
             info = outcome.run.report_info
             sub_reports = list(getattr(info, "sub_reports", None) or ())
     res.seconds = round(time.monotonic() - started, 2)
+    if kind == "report" and drawing_probe:
+        # False-recognition check: a measurement report or article page must not be read as a drawing.
+        probe_started = time.monotonic()
+        try:
+            probe = import_drawing(path, repository=ctx.repository, store=store, ocr=ocr,
+                                   cancel=CancelToken(), step=lambda _s: None)
+            res.drawing_probe, res.sheets = "RECOGNISED_AS_DRAWING", len(probe.info.sheets or ()) or 1
+        except DrawingError as exc:
+            res.drawing_probe = str(exc.code)
+        res.drawing_probe_seconds = round(time.monotonic() - probe_started, 2)
     if document_id is None:
         doc = ctx.repository.find_document_by_sha256(_sha(path))
         document_id = doc["id"] if doc else None
@@ -422,11 +527,9 @@ def run_fixture(root: Path, entry: dict[str, str], expected: list[ExpectedRow], 
             if not want:
                 continue
             num = _number(want)
-            res.drawing_fields[name] = {
-                "expected": want,
-                "extracted": None,  # no drawing reader models gear geometry yet (see summary)
-                "token_seen": (num in words) if num is not None else any(t in words for t in want.split()),
-            }
+            res.drawing_fields[name] = compare_drawing_field(name, want, drawing_info)
+            res.drawing_fields[name]["token_seen"] = ((num in words) if num is not None
+                                                      else any(t in words for t in want.split()))
     ctx.engine.dispose()
     return res
 
@@ -536,12 +639,32 @@ def summarize(results: list[FixtureResult], ocr_status: Any, groups: list[tuple[
                   "| fixture | report | kind | observations | withheld | checked by reference |", "|---|---|---|---|---|---|"]
         lines += [f"| {f} | {x['label']} | {x['kind']} | {x['observations']} | {x['withheld']} | "
                   f"{x['used_by_reference']} |" for f, x in sep]
-    dr = [(r.fixture, f) for r in results for f in r.drawing_fields.values()]
-    if dr:
-        lines += ["", "## Drawing fields", "",
-                  f"- reference fields: {len(dr)}; extracted by a reader: "
-                  f"{sum(1 for _, f in dr if f['extracted'] is not None)}; weak token presence: "
-                  f"{sum(1 for _, f in dr if f['token_seen'])}/{len(dr)}"]
+    drawings = [r for r in results if r.kind == "drawing"]
+    if drawings:
+        cols = [o.value for o in FieldOutcome]
+        lines += ["", "## Drawing reader (Task 04C) per fixture", "",
+                  "| fixture | status | drawings | gear fields | expected | " + " | ".join(cols)
+                  + " | tolerance ok | unit/symbol notes | conflicts | s |",
+                  "|---|---|---|---|---|" + "---|" * len(cols) + "---|---|---|---|"]
+        for r in drawings:
+            c = Counter(f["outcome"] for f in r.drawing_fields.values())
+            tol = [f["tolerance_ok"] for f in r.drawing_fields.values() if f["tolerance_ok"] is not None]
+            notes = ", ".join(f"{k}:{v}" for k, v in sorted(r.symbol_notes.items())) or "-"
+            conf = ", ".join(f"{k}:{v}" for k, v in sorted(r.conflicts.items())) or "-"
+            lines.append(f"| {r.fixture} | {r.status} {r.code or ''} | {r.sheets} | {r.gear_fields} | "
+                         f"{len(r.drawing_fields)} | " + " | ".join(str(c[k]) for k in cols)
+                         + f" | {sum(tol)}/{len(tol)} | {notes} | {conf} | {r.seconds} |")
+        dr = [f for r in results for f in r.drawing_fields.values()]
+        total = Counter(f["outcome"] for f in dr)
+        lines += ["", f"- reference drawing fields: {len(dr)}; "
+                  + "; ".join(f"{k}: {total[k]}" for k in cols)
+                  + f"; weak token presence: {sum(1 for f in dr if f['token_seen'])}/{len(dr)}"]
+    probed = [r for r in results if r.drawing_probe is not None]
+    if probed:
+        lines += ["", "## Drawing reader on non-drawing documents (false recognition check)", "",
+                  "| fixture | drawing reader outcome | s |", "|---|---|---|"]
+        lines += [f"| {r.fixture} | {r.drawing_probe} | {r.drawing_probe_seconds} |" for r in probed]
+        lines.append(f"- recognised as drawings: {sum(1 for r in probed if r.sheets)}/{len(probed)}")
     return "\n".join(lines) + "\n"
 
 
@@ -558,6 +681,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--data", type=Path, default=os.environ.get(DATA_ENV))
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--no-ocr", action="store_true", help="run without OCR (tests the no-OCR fallback)")
+    ap.add_argument("--no-drawing-probe", action="store_true",
+                    help="do not run the drawing reader on report fixtures (false recognition check)")
     ap.add_argument("--only", action="append", default=[], help="fixture path prefix (repeatable)")
     ap.add_argument("--group", action="append", default=[],
                     help="evaluation group NAME=fixture-prefix[:page] (repeatable), e.g. dev/test/hold-out")
@@ -580,7 +705,7 @@ def main(argv: list[str] | None = None) -> int:
     for entry in manifest:
         if args.only and not any(entry["fixture"].startswith(p) for p in args.only):
             continue
-        r = run_fixture(root, entry, expected, drawings, ocr)
+        r = run_fixture(root, entry, expected, drawings, ocr, drawing_probe=not args.no_drawing_probe)
         results.append(r)
         print(f"{r.fixture}: {r.status} {r.code or ''} vendor={r.vendor} ocr={r.ocr_pages} "
               f"obs={r.observations} rows={len(r.rows)} {r.seconds}s", flush=True)

@@ -15,7 +15,15 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, func, select
 
-from gearinspect.domain.models import AnalysisRun, Correction, Document, RequirementReview
+from gearinspect.domain.models import (
+    GEAR_DATA_ACTIONS,
+    AnalysisRun,
+    Correction,
+    Document,
+    GearDataField,
+    GearDataReview,
+    RequirementReview,
+)
 from gearinspect.domain.quantities import decimal_to_str
 from gearinspect.domain.serialization import from_jsonable, to_json, to_jsonable
 
@@ -259,9 +267,39 @@ class Repository:
             rows = conn.execute(
                 select(requirement_reviews.c.snapshot_json)
                 .where(requirement_reviews.c.new_run_id.in_(run_ids))
+                .where(requirement_reviews.c.action == "CONFIRM")
                 .order_by(requirement_reviews.c.created_at)
             ).scalars().all()
         return [from_jsonable(RequirementReview, json.loads(r)) for r in rows]
+
+    # -- drawing gear-data corrections / confirmations (Task 04C) -------------
+    # Kept in the append-only requirement_reviews table (action GEAR_DATA_*): one log of every
+    # person's decision about a drawing, no schema change.
+    def save_gear_data_review(self, review: GearDataReview, new_run: AnalysisRun) -> None:
+        if review.new_run_id != new_run.id:
+            raise ValueError("review does not belong to the new run")
+        with self._engine.begin() as conn:
+            self._insert_run(conn, new_run)
+            conn.execute(requirement_reviews.insert().values(
+                id=str(review.id), created_at=review.created_at.isoformat(),
+                drawing_document_id=str(review.drawing_document_id), requirement_key=review.slot,
+                action=review.action, source_run_id=str(review.source_run_id), new_run_id=str(review.new_run_id),
+                author=review.author, reason=review.reason, snapshot_json=to_json(review)))
+
+    def gear_data_reviews(self, drawing_document_id: UUID | str) -> list[GearDataReview]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(requirement_reviews.c.snapshot_json)
+                .where(requirement_reviews.c.drawing_document_id == str(drawing_document_id))
+                .where(requirement_reviews.c.action.in_(GEAR_DATA_ACTIONS))
+                .order_by(requirement_reviews.c.created_at)
+            ).scalars().all()
+        return [from_jsonable(GearDataReview, json.loads(r)) for r in rows]
+
+    def gear_data_corrections(self, drawing_document_id: UUID | str
+                              ) -> list[tuple[str, GearDataField, str | None]]:
+        """(slot, entry, replaced signature) of every earlier decision on this drawing, oldest first."""
+        return [(r.slot, r.entry, r.replaced_signature) for r in self.gear_data_reviews(drawing_document_id)]
 
     # -- library (S4) -------------------------------------------------------
     def add_library_document(self, row: dict[str, Any], pages: list[tuple[int, str, str]],

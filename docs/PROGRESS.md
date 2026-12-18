@@ -422,3 +422,13 @@ Real data (development tests; pair 11 not run): Klingelnberg correct values 28/4
 
 ### Gate
 04A.1 development gate: PASS on development data (0 critical, 0 false OK). Production validation: BLOCKED until independent validation (pair 11 with new references, 04D). 04A not marked complete; 04B/04C/04D and Task 05 not started.
+
+## 2026-12-18 — Pair-11 blind run closed; comparison fixes
+- Official blind result kept as recorded (154/260, 0 critical, 0 false OK); supplementary 192/260
+  with crowning names mapped, reported separately (`docs/KLN_BLIND_RUN_PAIR11.md`).
+- `Calpha`/`Cbeta` mapped; unknown reference names reported (warning, report field,
+  `--fail-on-unsupported`); missing keys split into FLANK_MISMATCH (proven) /
+  POSSIBLE_FLANK_MISMATCH / MISSING_TOOTH_ID.
+- Klingelnberg development paused; reader stays `04a1.0-candidate`, frozen; open items for 04D in
+  `docs/KLN_OPEN_ITEMS_04D.md`. Pair 11 is now development/regression data.
+- Next: 04B Gleason GAMA reader (user-initiated).

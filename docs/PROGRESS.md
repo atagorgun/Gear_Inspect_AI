@@ -475,3 +475,13 @@ non-drawing fixtures recognised as drawings; report readers unchanged.
 ### Gate
 04C development gate: PASS on development data. Production validation: BLOCKED (04D). 04D and
 Task 05 not started.
+
+## 2026-12-18 — PR #13 merged; 04C.1 manual user test preparation
+- PR #13 merged (fc89afe); main Windows CI success (tests 3.12/3.13, GearInspect.exe build).
+  Readers stay candidates (`04a1.0`, `04b0.1`, `04c0.1`); 04D items D1–D9 kept.
+- SINGLE_READING check: read state only, verification CANDIDATE like AGREED; only a person's
+  confirmation gives HUMAN_VERIFIED. Two tests and a DRAWING_READER.md paragraph added.
+- Stale UI texts corrected (new-analysis notice, drawing tooltip, drawing layout error).
+- Manual test guide: `docs/MANUAL_TEST_04C1.md` (Turkish; no values). No reader/parser change.
+- Tests: `.venv` 770 passed, 1 skipped; `.venv313` 771 passed. Waiting for the user's manual
+  test feedback; 04D and Task 05 not started.

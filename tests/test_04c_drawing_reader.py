@@ -342,6 +342,40 @@ def test_unparseable_ocr_reading_is_ignored_not_a_vote():
     assert f.read_state is FieldReadState.SINGLE_READING and f.value.value == Decimal("31")
 
 
+def test_single_reading_is_distinct_from_agreed_and_never_verified():
+    (single,), _ = _ocr_fields([_slot("teeth", ["31"], ["3l)", ""])])
+    (agreed,), _ = _ocr_fields([_slot("teeth", ["31", "31"], ["31", "31"])])
+    assert single.read_state is FieldReadState.SINGLE_READING and agreed.read_state is FieldReadState.AGREED
+    # neither OCR state verifies a value: both stay candidates until a person confirms them
+    assert single.verification_state is VerificationState.CANDIDATE
+    assert agreed.verification_state is VerificationState.CANDIDATE
+
+
+def test_single_reading_becomes_verified_only_by_a_person(s2_context, tmp_path):
+    ctx, service = s2_context
+    dp = tmp_path / "d.pdf"
+    dp.write_bytes(drawing_pdf())
+    run = service.analyze_pdf(EXAMPLES / "SYNTHETIC_NOK_DE.pdf", drawing=dp).run
+    info = run.drawing.drawing
+    teeth, = by_key(info, "teeth")
+    single = replace(teeth, read_state=FieldReadState.SINGLE_READING, readings=("OCR_TESSERACT:psm11: 31",))
+    info = replace(info, gear_data=tuple(single if f.id == teeth.id else f for f in info.gear_data))
+    from gearinspect.app.drawings import original_requirements, rerun
+
+    # a synthetic run whose teeth value came from one OCR reading only (built with the app's own rerun)
+    run = rerun(ctx.repository, run, drawing=(info, original_requirements(run.drawing)))
+    ctx.repository.save_run(run)
+    stored, = by_key(ctx.repository.get_run(str(run.id)).drawing.drawing, "teeth")
+    assert stored.read_state is FieldReadState.SINGLE_READING
+    assert stored.verification_state is VerificationState.CANDIDATE
+    with pytest.raises(GearDataReviewError):  # a confirmation needs a name and a reason
+        service.confirm_gear_value(run.id, teeth.id, author="", reason="")
+    new_run, _ = service.confirm_gear_value(run.id, teeth.id, author="T", reason="checked on paper")
+    confirmed, = by_key(new_run.drawing.drawing, "teeth")
+    assert confirmed.verification_state is VerificationState.HUMAN_VERIFIED
+    assert confirmed.read_state is FieldReadState.SINGLE_READING  # how it was read stays visible
+
+
 # -- figure captions -------------------------------------------------------------------------------
 
 

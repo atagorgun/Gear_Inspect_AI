@@ -79,6 +79,8 @@ def verify_layout() -> None:
         "migration 0004": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0004_drawings_library.py",
         "font": internal / "gearinspect" / "synthetic" / "fonts" / "LiberationSans-Regular.ttf",
         "build info": internal / "gearinspect" / "_build_info.json",
+        "icons (Lucide)": internal / "gearinspect" / "ui" / "icons" / "house.svg",
+        "icon license": internal / "gearinspect" / "ui" / "icons" / "LICENSE-lucide.txt",
     }
     missing = [f"{label}: {path.relative_to(ROOT)}" for label, path in required.items() if not path.is_file()]
     pdfs = list((APP_DIR / "examples").glob("SYNTHETIC_*.pdf"))
@@ -93,6 +95,9 @@ def verify_layout() -> None:
     if not pdfium:
         missing.append("PDFium library (pypdfium2_raw)")
     qt_platforms = [p.name for p in internal.rglob("platforms/*") if p.is_file()]
+    if not [p for p in internal.rglob("imageformats/*svg*") if p.is_file()] and \
+            not [p for p in internal.rglob("*Qt6Svg*") if p.is_file()]:
+        missing.append("Qt SVG support (icons)")
     if not qt_platforms:
         missing.append("Qt platform plugins")
     if missing:

@@ -168,15 +168,17 @@ class HistoryPage(QWidget):
         top.addWidget(self.export_language)
         top.addWidget(self.export_button)
         top.addWidget(self.refresh)
-        actions = QHBoxLayout()
-        actions.addWidget(self.confirm_button)
-        actions.addWidget(self.correct_button)
-        actions.addWidget(self.cross_check_button)
-        actions.addWidget(self.confirm_requirement_button)
-        actions.addWidget(self.correct_gear_button)
-        actions.addWidget(self.confirm_gear_button)
-        actions.addWidget(self.add_gear_button)
-        actions.addStretch(1)
+        # Short rows (05A) so the evidence pane stays narrow enough for 1366-pixel screens:
+        # report values; drawing confirmations; drawing corrections and additions.
+        actions = QVBoxLayout()
+        for group in ((self.confirm_button, self.correct_button, self.cross_check_button),
+                      (self.confirm_requirement_button, self.confirm_gear_button),
+                      (self.correct_gear_button, self.add_gear_button)):
+            row = QHBoxLayout()
+            for button in group:
+                row.addWidget(button)
+            row.addStretch(1)
+            actions.addLayout(row)
         evidence = QWidget()
         ev_layout = QVBoxLayout(evidence)
         ev_layout.setContentsMargins(0, 0, 0, 0)

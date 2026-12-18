@@ -25,6 +25,7 @@ def _pdf_paths(event: QDragEnterEvent | QDropEvent) -> list[Path]:
 class NewAnalysisPage(QWidget):
     job_finished = Signal(object)  # JobOutcome
     show_history_requested = Signal()
+    job_state_changed = Signal()  # started, stage changed, cancel requested or finished (header)
 
     def __init__(self, tr: Translator, service: AnalysisService) -> None:
         super().__init__()
@@ -59,6 +60,7 @@ class NewAnalysisPage(QWidget):
         drawing_row.addWidget(self.clear_drawing)
         drawing_row.addStretch(1)
         self.start = QPushButton()
+        self.start.setObjectName("primary")
         self.start.clicked.connect(self._start_clicked)
         self.cancel = QPushButton()
         self.cancel.clicked.connect(self.cancel_job)
@@ -120,10 +122,22 @@ class NewAnalysisPage(QWidget):
                 self.retranslate()
             event.acceptProposedAction()
 
+    def show_note(self, key: str) -> None:
+        self._message_key = key
+        self.retranslate()
+
     # -- job ---------------------------------------------------------------------
     @property
     def running(self) -> bool:
         return self._job is not None
+
+    @property
+    def stage(self) -> str | None:
+        return self._stage
+
+    @property
+    def current_file(self) -> Path | None:
+        return self._file
 
     def _start_clicked(self) -> None:
         if self._file is not None:
@@ -140,12 +154,14 @@ class NewAnalysisPage(QWidget):
         self._job.finished.connect(self._on_finished)
         self._job.start()
         self.retranslate()
+        self.job_state_changed.emit()
 
     def cancel_job(self) -> None:
         if self._job is not None:
             self._job.cancel()
             self._stage = "CANCEL_REQUESTED"
             self.retranslate()
+            self.job_state_changed.emit()
 
     def wait_for_job(self, ms: int = 30000) -> None:
         if self._job is not None:
@@ -155,12 +171,14 @@ class NewAnalysisPage(QWidget):
         if self._stage != "CANCEL_REQUESTED":
             self._stage = stage
         self.retranslate()
+        self.job_state_changed.emit()
 
     def _on_finished(self, outcome: JobOutcome) -> None:
         self._job = None
         self._stage = None
         self._outcome = outcome
         self.retranslate()
+        self.job_state_changed.emit()
         self.job_finished.emit(outcome)
 
     # -- rendering ---------------------------------------------------------------

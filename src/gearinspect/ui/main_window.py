@@ -1,7 +1,7 @@
-"""Qt Widgets shell: Home / New analysis / History / Settings.
+"""Qt Widgets shell (05A): sidebar, header, status bar and the Home / Settings pages.
 
 The UI only renders view data and calls application services. It contains no
-verdict logic. Actions not implemented in S1 are visibly disabled.
+verdict logic. Only implemented pages and actions are shown.
 """
 
 from __future__ import annotations
@@ -12,19 +12,30 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCloseEvent, QShowEvent
+from PySide6.QtGui import (
+    QCloseEvent,
+    QDragEnterEvent,
+    QDragLeaveEvent,
+    QDropEvent,
+    QKeySequence,
+    QShortcut,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
-    QGroupBox,
-    QLineEdit,
     QFormLayout,
+    QFrame,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QPushButton,
+    QSplitter,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -34,53 +45,219 @@ from gearinspect import __version__
 from gearinspect.app import runtime
 from gearinspect.ai.provider import AIError, AIStatus
 from gearinspect.ai.settings import AISettings
+from gearinspect.app.disk_usage import FolderUsage, folder_usage, format_bytes
 from gearinspect.app.services import AnalysisService
 from gearinspect.domain.engine import ENGINE_VERSION
 from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
-from gearinspect.persistence.repository import RunSummary
+from gearinspect.parsers.drawing_gear import READER_VERSION as DRAWING_READER_VERSION
+from gearinspect.parsers.gleason_gama import PARSER_VERSION as GLEASON_READER_VERSION
+from gearinspect.parsers.klingelnberg import PARSER_VERSION as KLINGELNBERG_READER_VERSION
+from gearinspect.persistence.repository import OpenItems, RunSummary
 
 from .common import heading
 from .history import HistoryPage
+from .svg_icons import icon
 from .library import LibraryPage
 from .new_analysis import NewAnalysisPage
+from .shell import HeaderBar, NavEntry, Sidebar, card
 from .tasks import BackgroundTask
+from .theme import Tokens, apply_theme
+from .theme import tokens as theme_tokens
 
-PAGE_KEYS = ("nav.home", "nav.new_analysis", "nav.history", "nav.library", "nav.settings")
+# Shown in the status bar; read from the readers themselves (their status is not changed here).
+READER_VERSIONS = (
+    ("status.reader.klingelnberg", KLINGELNBERG_READER_VERSION),
+    ("status.reader.gleason", GLEASON_READER_VERSION),
+    ("status.reader.drawing", DRAWING_READER_VERSION),
+)
+
+NAV_ENTRIES = (
+    NavEntry("nav.home", "house", None),
+    NavEntry("nav.new_analysis", "file-plus", "nav.group.analysis"),
+    NavEntry("nav.history", "list", "nav.group.analysis"),
+    NavEntry("nav.library", "book-open", "nav.group.data"),
+    NavEntry("nav.settings", "settings", None),
+)
+PAGE_KEYS = tuple(e.key for e in NAV_ENTRIES)
+NAV_GROUPS = ("nav.group.analysis", "nav.group.data")
+HOME, NEW_ANALYSIS, HISTORY, LIBRARY, SETTINGS = range(len(PAGE_KEYS))
+
+
+def _pdf_paths(event: QDragEnterEvent | QDropEvent) -> list[Path]:
+    urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
+    return [Path(u.toLocalFile()) for u in urls if u.isLocalFile() and u.toLocalFile().lower().endswith(".pdf")]
+
+
+class DropZone(QFrame):
+    """Accepts dropped PDF files and hands them on; it does not start an analysis by itself."""
+
+    files_dropped = Signal(list)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("dropZone")
+        self.setAcceptDrops(True)
+        self.setMinimumHeight(64)
+        self.label = QLabel()
+        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.label.setWordWrap(True)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.label)
+
+    def _set_active(self, active: bool) -> None:
+        self.setProperty("active", "true" if active else "false")
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
+        if _pdf_paths(event):
+            self._set_active(True)
+            event.acceptProposedAction()
+
+    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:  # noqa: N802
+        self._set_active(False)
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
+        self._set_active(False)
+        paths = _pdf_paths(event)
+        if paths:
+            event.acceptProposedAction()
+            self.files_dropped.emit(paths)
 
 
 class HomePage(QWidget):
+    """Dashboard: quick actions, drop zone, recent runs, open items, data-folder use (05A).
+
+    Every number comes from the database or the file system; nothing is estimated.
+    """
+
     new_inspection_requested = Signal()
     demo_requested = Signal()
+    open_run_requested = Signal(str)
+    files_dropped = Signal(list)
 
-    def __init__(self, tr: Translator) -> None:
+    def __init__(self, tr: Translator, tokens: Tokens | None = None) -> None:
         super().__init__()
         self._tr = tr
+        tk = tokens or theme_tokens()
         self._runs: list[RunSummary] = []
+        self._open: OpenItems | None = None
+        self._disk: tuple[str, dict[str, Any]] = ("home.disk_checking", {})
+        self._disk_usage: FolderUsage | None = None
         self._last_message: tuple[str, dict[str, Any]] | None = None
         self.heading = heading(QLabel())
+        self.candidate_warning = QLabel()
+        self.candidate_warning.setObjectName("warningBanner")
+        self.candidate_warning.setWordWrap(True)
         self.disclaimer = QLabel()
+        self.disclaimer.setObjectName("muted")
+        self.disclaimer.setWordWrap(True)
+        # quick actions
+        self.actions_title = QLabel()
+        actions_card, actions = card(self.actions_title)
         self.new_button = QPushButton()
+        self.new_button.setObjectName("primary")
+        self.new_button.setIcon(icon("file-plus", "#ffffff", None, tk.icon_size))
         self.new_button.clicked.connect(self.new_inspection_requested)
         self.demo_button = QPushButton()
+        self.demo_button.setIcon(icon("play", tk.text, None, tk.icon_size))
         self.demo_button.clicked.connect(self.demo_requested)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.new_button)
+        buttons.addWidget(self.demo_button)
+        buttons.addStretch(1)
+        actions.addLayout(buttons)
+        self.drop_zone = DropZone()
+        self.drop_zone.files_dropped.connect(self.files_dropped)
+        actions.addWidget(self.drop_zone)
         self.demo_warning = QLabel()
+        self.demo_warning.setObjectName("muted")
         self.demo_warning.setWordWrap(True)
-        self.demo_warning.setStyleSheet("color: #8a4b00; font-weight: bold;")
+        actions.addWidget(self.demo_warning)
         self.message = QLabel()
+        self.message.setWordWrap(True)
+        actions.addWidget(self.message)
+        # recent runs
         self.recent_label = QLabel()
+        recent_card, recent = card(self.recent_label)
         self.recent_list = QListWidget()
+        self.recent_list.itemActivated.connect(self._activated)
+        self.recent_hint = QLabel()
+        self.recent_hint.setObjectName("muted")
+        recent.addWidget(self.recent_list, 1)
+        recent.addWidget(self.recent_hint)
+        # open items
+        self.pending_label = QLabel()
+        pending_card, pending = card(self.pending_label)
+        self.pending_counts = QLabel()
+        self.pending_counts.setWordWrap(True)
+        self.pending_list = QListWidget()
+        self.pending_list.itemActivated.connect(self._activated)
+        pending.addWidget(self.pending_counts)
+        pending.addWidget(self.pending_list, 1)
+        # data folder
+        self.disk_title = QLabel()
+        disk_card, disk = card(self.disk_title)
+        self.disk_label = QLabel()
+        self.disk_label.setWordWrap(True)
+        self.disk_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        disk.addWidget(self.disk_label)
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.addWidget(pending_card, 1)
+        right_layout.addWidget(disk_card)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.addWidget(recent_card)
+        self.splitter.addWidget(right)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.setStretchFactor(0, 3)
+        self.splitter.setStretchFactor(1, 2)
         layout = QVBoxLayout(self)
-        for w in (self.heading, self.disclaimer, self.new_button, self.demo_warning,
-                  self.demo_button, self.message, self.recent_label, self.recent_list):
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(10)
+        # The candidate warning already says that parts are never accepted automatically, so the
+        # older one-line disclaimer is kept for its text but not shown twice.
+        self.disclaimer.hide()
+        for w in (self.heading, self.candidate_warning, actions_card):
             layout.addWidget(w)
+        layout.addWidget(self.splitter, 1)
 
+    # -- data ------------------------------------------------------------------------
     def set_runs(self, runs: list[RunSummary]) -> None:
         self._runs = runs[:10]
         self._render_runs()
 
+    def set_open_items(self, items: OpenItems | None) -> None:
+        self._open = items
+        self._render_open()
+
+    def set_disk_usage(self, usage: FolderUsage | None, error: BaseException | None = None) -> None:
+        self._disk_usage = usage
+        if usage is None:
+            self._disk = ("home.disk_failed", {"reason": type(error).__name__ if error else "?"})
+        else:
+            self._disk = ("", {})
+        self._render_disk()
+
     def show_message(self, key: str, **kwargs: Any) -> None:
         self._last_message = (key, kwargs)
         self.retranslate()
+
+    def _activated(self, entry: QListWidgetItem) -> None:
+        run_id = entry.data(Qt.ItemDataRole.UserRole)
+        if run_id:
+            self.open_run_requested.emit(str(run_id))
+
+    # -- rendering -------------------------------------------------------------------
+    def _run_text(self, r: RunSummary) -> str:
+        t = self._tr.t
+        tag = t("history.synthetic") if r.is_synthetic else t("history.real")
+        text = f"[{tag}] {r.created_at[:19].replace('T', ' ')} — {t('verdict.' + r.program_verdict)}"
+        if r.drawing_verdict:
+            text += " · " + t("home.drawing_verdict", verdict=t("verdict." + r.drawing_verdict))
+        return text
 
     def _render_runs(self) -> None:
         t = self._tr.t
@@ -89,27 +266,68 @@ class HomePage(QWidget):
             self.recent_list.addItem(t("home.no_runs"))
             return
         for r in self._runs:
-            tag = t("history.synthetic") if r.is_synthetic else t("history.real")
-            self.recent_list.addItem(f"[{tag}] {r.created_at[:19].replace('T', ' ')} — {t('verdict.' + r.program_verdict)}")
+            entry = QListWidgetItem(self._run_text(r))
+            entry.setData(Qt.ItemDataRole.UserRole, r.id)
+            self.recent_list.addItem(entry)
+
+    def _render_open(self) -> None:
+        t = self._tr.t
+        self.pending_list.clear()
+        o = self._open
+        if o is None:
+            self.pending_counts.setText("—")
+            return
+        if not (o.review_required or o.insufficient_data):
+            self.pending_counts.setText(t("home.pending_none", runs=o.latest_runs))
+        else:
+            self.pending_counts.setText(t("home.pending_counts", review=o.review_required,
+                                          insufficient=o.insufficient_data, runs=o.latest_runs))
+        for r in o.pending:
+            entry = QListWidgetItem(self._run_text(r))
+            entry.setData(Qt.ItemDataRole.UserRole, r.id)
+            self.pending_list.addItem(entry)
+
+    def _render_disk(self) -> None:
+        t = self._tr.t
+        usage = self._disk_usage
+        if usage is None:
+            self.disk_label.setText(t(self._disk[0], **self._disk[1]))
+            return
+        comma = self._tr.language == "tr"
+        lines = [t("home.disk_total", size=format_bytes(usage.total_bytes, comma), files=usage.files)]
+        lines += [f"  {name}: {format_bytes(size, comma)}" for name, size in usage.by_folder if size]
+        if usage.unreadable:
+            lines.append(t("home.disk_unreadable", count=usage.unreadable))
+        self.disk_label.setText("\n".join(lines))
 
     def retranslate(self) -> None:
         t = self._tr.t
         self.heading.setText(t("home.heading"))
+        self.candidate_warning.setText(t("home.candidate_warning"))
         self.disclaimer.setText(t("app.decision_support"))
+        self.actions_title.setText(t("home.quick_actions"))
         self.new_button.setText(t("home.new_inspection"))
+        self.new_button.setToolTip(t("home.new_inspection_tip"))
         self.demo_button.setText(t("home.demo_button"))
         self.demo_warning.setText(t("home.demo_warning"))
+        self.drop_zone.label.setText(t("home.drop_here"))
         self.recent_label.setText(t("home.recent"))
+        self.recent_hint.setText(t("home.open_hint"))
+        self.pending_label.setText(t("home.pending"))
+        self.disk_title.setText(t("home.disk"))
         if self._last_message:
             key, kwargs = self._last_message
             # Verdict values are stored as codes and translated at display time.
             shown = {k: t("verdict." + v) if k == "verdict" else v for k, v in kwargs.items()}
             self.message.setText(t(key, **shown))
         self._render_runs()
+        self._render_open()
+        self._render_disk()
 
 
 class SettingsPage(QWidget):
     language_changed = Signal(str)
+    ocr_state = Signal(str)  # "checking", "available", "unavailable" (status bar)
 
     def __init__(self, tr: Translator, data_dir: str, schema_version: str,
                  service: AnalysisService | None = None) -> None:
@@ -140,6 +358,13 @@ class SettingsPage(QWidget):
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.versions = QLabel()
         self.versions.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        # Long paths (install or data folder) must not widen the window beyond small screens:
+        # these labels may be narrower than their text; the full text is the tooltip and stays
+        # selectable with mouse or keyboard (Ctrl+A, Ctrl+C).
+        for value in (self.data_dir_value, self.examples_value, self.licenses_value, self.versions):
+            value.setMinimumWidth(120)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                          | Qt.TextInteractionFlag.TextSelectableByKeyboard)
         form = QFormLayout()
         form.addRow(self.language_label, self.language_combo)
         form.addRow(self.data_dir_label, self.data_dir_value)
@@ -169,6 +394,7 @@ class SettingsPage(QWidget):
         # Local AI (off by default; loopback endpoints only; nothing is downloaded).
         self.ai_group = QGroupBox()
         self.ai_enabled = QCheckBox()
+        self.ai_enabled.setMinimumWidth(120)  # long text must not widen the window (tooltip has it all)
         self.ai_endpoint, self.ai_model, self.ai_vision_model = QLineEdit(), QLineEdit(), QLineEdit()
         self.ai_endpoint_label, self.ai_model_label, self.ai_vision_label = QLabel(), QLabel(), QLabel()
         self.ai_note = QLabel()
@@ -267,6 +493,11 @@ class SettingsPage(QWidget):
     def _set_ocr(self, key: str, **kw: str) -> None:
         self._ocr_text = (key, kw)
         self.ocr_status.setText(self._tr.t(key, **kw))
+        state = {"settings.ocr.checking": "checking", "settings.ocr.available": "available",
+                 "settings.ocr.available_fallback": "available",
+                 "settings.ocr.unavailable": "unavailable"}.get(key)
+        if state:
+            self.ocr_state.emit(state)
 
     # -- local AI ----------------------------------------------------------------
     def _load_ai_settings(self) -> None:
@@ -343,6 +574,8 @@ class SettingsPage(QWidget):
         self.licenses_value.setText(str(licenses) if licenses else t("settings.not_packaged"))
         self.versions.setText(t("settings.versions", app=runtime.version_text(), engine=ENGINE_VERSION,
                                 schema=self._schema))
+        for value in (self.data_dir_value, self.examples_value, self.licenses_value, self.versions):
+            value.setToolTip(value.text())
         self.ocr_group.setTitle(t("settings.ocr.title"))
         self.ocr_choose.setText(t("settings.ocr.choose"))
         self.ocr_auto.setText(t("settings.ocr.auto"))
@@ -350,6 +583,7 @@ class SettingsPage(QWidget):
         self.ocr_status.setText(t(self._ocr_text[0], **self._ocr_text[1]))
         self.ai_group.setTitle(t("settings.ai.title"))
         self.ai_enabled.setText(t("settings.ai.enabled"))
+        self.ai_enabled.setToolTip(t("settings.ai.enabled"))
         self.ai_endpoint_label.setText(t("settings.ai.endpoint"))
         self.ai_model_label.setText(t("settings.ai.model"))
         self.ai_vision_label.setText(t("settings.ai.vision_model"))
@@ -365,44 +599,140 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._tr = tr
         self._service = service
-        self.nav = QListWidget()
-        self.nav.setFixedWidth(180)
-        for _ in PAGE_KEYS:
-            self.nav.addItem("")
-        self.home = HomePage(tr)
+        self._data_dir = Path(data_dir)
+        self._ocr_state = "checking"
+        self._tasks: list[BackgroundTask] = []
+        self.tokens = apply_theme(self)
+        self.nav = Sidebar(NAV_ENTRIES, self.tokens)
+        self.header = HeaderBar(self.tokens)
+        self.home = HomePage(tr, self.tokens)
         self.new_analysis = NewAnalysisPage(tr, service)
         self.history = HistoryPage(tr, service)
         self.settings = SettingsPage(tr, data_dir, schema_version, service)
         self.library = LibraryPage(tr, service)
         self.stack = QStackedWidget()
+        self.stack.setObjectName("pageStack")
         for page in self.pages:
+            # The header shows the page title; the pages' own headings stay for their texts only.
+            page_heading = getattr(page, "heading", None)
+            if isinstance(page_heading, QLabel):
+                page_heading.hide()
             self.stack.addWidget(page)
-        self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
-        self.home.new_inspection_requested.connect(lambda: self.nav.setCurrentRow(1))
+        self.nav.currentRowChanged.connect(self._page_changed)
+        self.header.job_clicked.connect(lambda: self.nav.setCurrentRow(NEW_ANALYSIS))
+        self.home.new_inspection_requested.connect(lambda: self.nav.setCurrentRow(NEW_ANALYSIS))
         self.home.demo_requested.connect(self.run_demo)
+        self.home.open_run_requested.connect(self.open_run)
+        self.home.files_dropped.connect(self.open_files)
         self.history.refresh_requested.connect(self.refresh_runs)
         self.history.run_created.connect(lambda _id: self.refresh_runs())
         self.new_analysis.job_finished.connect(self._on_job_finished)
-        self.new_analysis.show_history_requested.connect(lambda: self.nav.setCurrentRow(2))
+        self.new_analysis.job_state_changed.connect(self._render_job)
+        self.new_analysis.show_history_requested.connect(lambda: self.nav.setCurrentRow(HISTORY))
         self.settings.language_changed.connect(self.set_language)
+        self.settings.ocr_state.connect(self._set_ocr_state)
 
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
+        content_layout.addWidget(self.header)
+        content_layout.addWidget(self.stack, 1)
         central = QWidget()
         layout = QHBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
         layout.addWidget(self.nav)
-        layout.addWidget(self.stack, 1)
+        layout.addWidget(content, 1)
         self.setCentralWidget(central)
-        self.offline_label = QLabel()
+        # status bar: offline (from configuration), OCR, readers, version
+        self.offline_icon, self.offline_label = QLabel(), QLabel()
+        self.ocr_icon, self.ocr_label = QLabel(), QLabel()
+        self.readers_icon, self.readers_label = QLabel(), QLabel()
+        self.readers_label.setObjectName("readerStatus")
         self.version_label = QLabel()
-        self.statusBar().addWidget(self.offline_label, 1)
-        self.statusBar().addPermanentWidget(self.version_label)
-        self.resize(1100, 700)
-        self.nav.setCurrentRow(0)
+        size = self.tokens.icon_size - 4
+        self.offline_icon.setPixmap(icon("wifi-off", self.tokens.text_muted, None, size).pixmap(size, size))
+        self.ocr_icon.setPixmap(icon("scan-text", self.tokens.text_muted, None, size).pixmap(size, size))
+        self.readers_icon.setPixmap(icon("shield-alert", self.tokens.warning_text, None, size).pixmap(size, size))
+        bar = self.statusBar()
+        bar.setSizeGripEnabled(True)
+        for w in (self.offline_icon, self.offline_label):
+            bar.addWidget(w)
+        bar.addWidget(QLabel("·"))
+        for w in (self.ocr_icon, self.ocr_label):
+            bar.addWidget(w)
+        bar.addWidget(QLabel("·"))
+        for w in (self.readers_icon, self.readers_label):
+            bar.addWidget(w)
+        bar.addPermanentWidget(self.version_label)
+        self._shortcuts: list[QShortcut] = []
+        for row in range(len(PAGE_KEYS)):
+            self._shortcut(f"Ctrl+{row + 1}", lambda r=row: self.nav.setCurrentRow(r))
+        self._shortcut("Ctrl+N", lambda: self.nav.setCurrentRow(NEW_ANALYSIS))
+        self._shortcut("Ctrl+B", lambda: self.nav.set_collapsed(not self.nav.collapsed))
+        self.setMinimumSize(960, 600)
+        self.resize(1280, 760)
+        self.nav.setCurrentRow(HOME)
         self.retranslate()
         self.refresh_runs()
+        # Background checks: nothing heavy runs on the UI thread at startup.
+        self.settings.check_ocr()
+        self.refresh_disk_usage()
 
     @property
     def pages(self) -> tuple[QWidget, ...]:
         return (self.home, self.new_analysis, self.history, self.library, self.settings)
+
+    def _shortcut(self, keys: str, slot: Any) -> None:
+        shortcut = QShortcut(QKeySequence(keys), self)
+        shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        shortcut.activated.connect(slot)
+        self._shortcuts.append(shortcut)
+
+    def _page_changed(self, row: int) -> None:
+        self.stack.setCurrentIndex(row)
+        self.header.title.setText(self._tr.t(PAGE_KEYS[row]))
+
+    # -- navigation helpers ------------------------------------------------------------
+    def open_run(self, run_id: str) -> None:
+        self.nav.setCurrentRow(HISTORY)
+        self.history.select_run(run_id)
+
+    def open_files(self, paths: list[Path]) -> None:
+        """Dropped on Home: the first PDF is selected on New analysis (nothing starts by itself)."""
+        if not paths:
+            return
+        self.nav.setCurrentRow(NEW_ANALYSIS)
+        if self.new_analysis.running:
+            return
+        self.new_analysis.set_file(paths[0])
+        if len(paths) > 1:
+            self.new_analysis.show_note("new.one_file_only")
+
+    # -- status ------------------------------------------------------------------------------
+    def _set_ocr_state(self, state: str) -> None:
+        self._ocr_state = state
+        self.ocr_label.setText(self._tr.t("status.ocr." + state))
+
+    def _render_job(self) -> None:
+        t = self._tr.t
+        page = self.new_analysis
+        if page.running:
+            stage = t("stage." + page.stage) if page.stage else t("status.job.starting")
+            name = page.current_file.name if page.current_file else "—"
+            self.header.set_job(t("status.job.running", stage=stage), True, t("status.job.running_tip", name=name))
+        else:
+            self.header.set_job(t("status.job.idle"), False, t("status.job.idle_tip"))
+
+    def refresh_disk_usage(self) -> None:
+        if any(task.running for task in self._tasks):
+            return
+        task = BackgroundTask(lambda: folder_usage(self._data_dir), self)
+        task.done.connect(self.home.set_disk_usage)
+        task.done.connect(lambda *_a: self._tasks.remove(task) if task in self._tasks else None)
+        self._tasks.append(task)
+        task.start()
 
     def set_language(self, language: str) -> None:
         if language != self._tr.language:
@@ -412,22 +742,36 @@ class MainWindow(QMainWindow):
     def retranslate(self) -> None:
         t = self._tr.t
         self.setWindowTitle(f"{t('app.title')} {__version__}")
-        for i, key in enumerate(PAGE_KEYS):
-            self.nav.item(i).setText(t(key))
+        self.nav.set_texts([t(key) for key in PAGE_KEYS], {g: t(g) for g in NAV_GROUPS},
+                           t("nav.toggle_tip"))
         for page in self.pages:
             page.retranslate()  # type: ignore[attr-defined]
-        self.offline_label.setText(t("status.offline"))
+        self.header.title.setText(t(PAGE_KEYS[max(self.nav.currentRow(), 0)]))
+        self._render_job()
+        self.offline_label.setText(t("status.offline_short"))
+        self.offline_label.setToolTip(t("status.offline"))
+        self.ocr_label.setText(t("status.ocr." + self._ocr_state))
+        self.ocr_label.setToolTip(t("status.ocr_tip"))
+        self.readers_label.setText(t("status.readers_candidate"))
+        self.readers_label.setToolTip(t("status.readers_tip", versions=", ".join(
+            f"{t(key)} {version}" for key, version in READER_VERSIONS)))
         self.version_label.setText(t("status.version", version=runtime.version_text()))
 
     def refresh_runs(self) -> None:
         runs = self._service.recent_runs()
         self.home.set_runs(runs)
+        self.home.set_open_items(self._service.open_items())
         self.history.set_runs(runs)
 
     def _on_job_finished(self, outcome: Any) -> None:
         if outcome.run is not None:
             self.history.select_run(str(outcome.run.id))
         self.refresh_runs()
+        self.refresh_disk_usage()
+
+    def wait_for_tasks(self, ms: int = 10000) -> None:
+        for task in list(self._tasks):
+            task.wait(ms)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         # Do not leave a worker thread running: cancel and wait (saving is atomic).
@@ -435,6 +779,7 @@ class MainWindow(QMainWindow):
         self.new_analysis.wait_for_job()
         self.settings.wait_for_tasks()
         self.history.wait_for_tasks()
+        self.wait_for_tasks()
         super().closeEvent(event)
 
     def run_demo(self) -> None:

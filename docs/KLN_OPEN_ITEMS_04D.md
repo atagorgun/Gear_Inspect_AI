@@ -1,5 +1,7 @@
 # Measurement report readers — open items for Task 04D
 
+> **Suspended (2026-12-18, user decision).** 04D is on hold while 05A–05K run. All items below stay open (not done, not deleted). Reader code is not changed and statuses stay candidate.
+
 ## Klingelnberg reader
 
 Status: the Klingelnberg reader stays `04a1.0-candidate` (frozen, `docs/KLN_READER_FREEZE.md`).

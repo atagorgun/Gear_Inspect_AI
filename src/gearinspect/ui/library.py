@@ -67,6 +67,7 @@ class LibraryPage(QWidget):
         self.imported_by = QLineEdit()
         self.note = QLineEdit()
         self.authorized = QCheckBox()
+        self.authorized.setMinimumWidth(120)  # long text must not widen the window (tooltip has it all)
         self.import_button = QPushButton()
         self.import_button.clicked.connect(self.import_selected)
         self._labels = {k: QLabel() for k in ("title", "edition", "category", "authority", "access",
@@ -90,6 +91,7 @@ class LibraryPage(QWidget):
         self.search_button = QPushButton()
         self.search_button.clicked.connect(self.search)
         self.search_mode = QLabel()
+        self.search_mode.setWordWrap(True)
         self.hits_table = QTableWidget(0, len(HIT_COLUMNS))
         self.message = QLabel()
         self.message.setWordWrap(True)
@@ -198,6 +200,7 @@ class LibraryPage(QWidget):
             for i in range(combo.count()):
                 combo.setItemText(i, t(prefix + str(combo.itemData(i))))
         self.authorized.setText(t("library.authorized"))
+        self.authorized.setToolTip(t("library.authorized"))
         self.import_button.setText(t("library.import"))
         self.search_box.setPlaceholderText(t("library.search_placeholder"))
         self.search_button.setText(t("library.search"))

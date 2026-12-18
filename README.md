@@ -64,7 +64,7 @@ Hazır örnekler `examples/` klasöründedir. Ayrıca kendiniz sentetik test PDF
 ```
 Senaryolar: `ok`, `nok`, `disagreement` (cihaz ile program farklı), `missing` (zorunlu parametre eksik); diller: `tr`, `de`, `en`.
 - **Yeni analiz**: "Ölçüm PDF'i seç" veya PDF'i sürükleyip bırakın, "Analizi başlat". İşlem arka planda çalışır; aşama gösterilir, "İptal" ile durdurulabilir (iptalde analiz kaydedilmez).
-- **Geçmiş**: Bir analiz ve satır seçin. Sağda kaynak kanıtı (sayfa, bölge, ham metin) ve PDF sayfasında kırmızı çerçeveli bölge görünür. "Değeri onayla…" / "Değeri düzelt…" yeni bir analiz sürümü oluşturur; önceki analiz değişmez. Ad beyana dayalıdır.
+- **Analizler**: Bir analiz ve satır seçin. Sağda kaynak kanıtı (sayfa, bölge, ham metin) ve PDF sayfasında kırmızı çerçeveli bölge görünür. "Değeri onayla…" / "Değeri düzelt…" yeni bir analiz sürümü oluşturur; önceki analiz değişmez. Ad beyana dayalıdır.
 - **Excel'e aktar…**: Rapor dilini (TR/EN) seçip XLSX kaydedin. Dosya kaydedildikten sonra karar kodları analizle karşılaştırılarak doğrulanır.
 - Desteklenmeyen dosyalar açık bir neden ile reddedilir: bilinmeyen biçim, yalnızca üretici adının geçtiği belgeler (makale, katalog), OCR ile de okunamayan veya OCR kurulu değilken taranmış PDF (`OCR kullanılamıyor`), şifreli/bozuk PDF.
 - Gerçek Klingelnberg sayfaları (04A) ve Gleason GAMA raporları (04B) düzenlerinden tanınır; bu okuyucular **aday** durumdadır (üretimde doğrulanmadı), sonuçlar her zaman incelemeye kalır. Aynı sayfadaki birden fazla GAMA raporu ayrı tutulur.
@@ -83,7 +83,7 @@ Senaryolar: `ok`, `nok`, `disagreement` (cihaz ile program farklı), `missing` (
 **Yerel yapay zekâ (varsayılan KAPALI)**
 - Yalnızca bu bilgisayardaki Ollama (`http://127.0.0.1:11434`) kullanılabilir; uzak adresler ve bulut modelleri reddedilir. Program hiçbir model indirmez.
 - Kurulum (isteğe bağlı): Ollama'yı kurun, modeli kendiniz indirin (ör. `ollama pull <model>`), sonra **Ayarlar → Yerel yapay zekâ**: kutuyu işaretleyin, model adını yazın, **Kaydet**, **Bağlantıyı test et**.
-- **Geçmiş → Açıklama**: seçili analiz için açıklama. Yapay zekâ kapalıysa veya cevabı denetimi geçemezse sabit şablonlu açıklama gösterilir. Açıklama kaydedilmez; değer, limit veya karar değiştirmez.
+- **Analizler → Açıklama**: seçili analiz için açıklama. Yapay zekâ kapalıysa veya cevabı denetimi geçemezse sabit şablonlu açıklama gösterilir. Açıklama kaydedilmez; değer, limit veya karar değiştirmez.
 - **Yerel modelle kontrol et** (görüntü modeli ayarlıysa): seçili değerin bölgesini yeniden okur ve AYNI/FARKLI sonucunu yalnızca bilgi olarak gösterir; hiçbir şey kaydetmez.
 - Model karşılaştırması (kendi bilgisayarınızda, sentetik örneklerle): `python -m gearinspect.ai.evaluate --model <model> [--vision-model <model>] --report sonuc.json`.
 
@@ -91,15 +91,15 @@ Senaryolar: `ok`, `nok`, `disagreement` (cihaz ile program farklı), `missing` (
 **Teknik resim**
 - **Yeni analiz → "Teknik resim PDF'i ekle (isteğe bağlı)"**: ölçüm raporuyla birlikte bir teknik resim PDF'i seçin. Bu sürümde yalnızca uydurulmuş SENTETİK test resmi biçimi `GI-SYNTH-DRW-1` okunur; gerçek teknik resim şablonu yoktur. Tanınmayan resim analizi durdurur ve **hiçbir sonuç kaydedilmez** (sessizce yalnızca rapor değerlendirmesine düşmez).
 - Rapor limitleri ile resim gereksinimleri **ayrı kapsamlar** olarak saklanır ve gösterilir: "Rapor limitleri kararı", "Teknik resim kararı" ve ikisinin en ağırı olan "Genel karar". Resim, raporun NOK sonucunu asla kurtarmaz; cihaz/rapor OK dese de resim her zaman ayrıca değerlendirilir.
-- **Geçmiş → "Teknik resim gereksinimleri" sekmesi**: her satırda resimde okunan gereksinim (ham metin), resim limiti, gereksinimin doğrulama durumu, ölçülen değer, rapor limiti, karar ve nedenler. Bir satır seçildiğinde resmin ilgili sayfası ve bölgesi kırmızı çerçeveyle gösterilir (kaynak kanıtı: belge, sayfa, bölge, ham metin).
+- **Analizler → "Teknik resim gereksinimleri" sekmesi**: her satırda resimde okunan gereksinim (ham metin), resim limiti, gereksinimin doğrulama durumu, ölçülen değer, rapor limiti, karar ve nedenler. Bir satır seçildiğinde resmin ilgili sayfası ve bölgesi kırmızı çerçeveyle gösterilir (kaynak kanıtı: belge, sayfa, bölge, ham metin).
 - Uyuşmazlıklar açıkça listelenir: parça no ve revizyon (resim / rapor), rapor ile resim limitinin farklı olduğu satırlar, resimde istenip raporda ölçümü olmayan karakteristikler, yöntem farkı, aynı karakteristik için çelişen iki gereksinim (daha gevşek olan **seçilmez**, inceleme gerekir). Revizyon bilinmiyorsa "en son revizyon" varsayılmaz.
 - Doğrulanmamış (ADAY) gereksinim OK kararına temel olmaz. **"Gereksinimi onayla"** yalnızca ADAY gereksinimler için açılır; yeni bir analiz sürümü oluşturur, önceki analiz değişmez. Onay yalnızca aynı resim dosyası ve aynı gereksinim satırı için geçerlidir; parça kabulü veya serbest bırakma değildir.
-- **"Resim ekle…"** (Geçmiş): seçili analize sonradan resim ekler; yeni analiz sürümü oluşturur.
+- **"Resim ekle…"** (Analizler): seçili analize sonradan resim ekler; yeni analiz sürümü oluşturur.
 - **Sınıf (kalite sınıfı)**: Resimde tolerans esası (standart | baskı | sınıf) yazıyorsa, yalnızca kayıtlı ve doğrulanmış bir kural varsa hesaplanır. Doğrulanmış gerçek kural **yoktur**; ör. `ISO 1328-1 | 2013 | 6` "DESTEKLENMİYOR" olarak gösterilir ve hiçbir limit hesaplanmaz. Geliştirme/test için uydurulmuş `GI-SYNTH-RULES-1` kuralı yalnızca hem rapor hem resim SENTETİK ise kullanılır; sonuçta "[SENTETİK TEST KURALI – gerçek standart değil]" yazar. Ulaşılan sınıf ile resimdeki hedef sınıf ayrı gösterilir.
 - Excel: resimli analizlerde Özet (resim/genel karar, parça/revizyon eşleşmesi, sınıf), Ölçümler (resim satırları kendi kimlik ve karar koduyla, gereksinim kaynağı sütunlarıyla), Uygunsuzluklar, Referanslar ve İnsan İncelemesi sayfaları doldurulur. Resimsiz analizlerin Excel çıktısı önceki sürümle aynıdır.
 - Örnekler: `examples/drawings/` (her senaryo için `_DRAWING.pdf` + `_REPORT.pdf`; beklenen sonuçlar `examples/README.md` dosyasında). Kendi sentetik resminizi üretmek için: `python -m gearinspect.synthetic.drawing_generator resim.pdf --scenario stricter --language tr`.
 
-**Referans kütüphanesi (Kütüphane sayfası)**
+**Standartlar ve Dokümanlar (eski adı: Kütüphane)**
 - Yalnızca bu bilgisayarda saklama yetkiniz olan belgeleri (lisanslı standart kopyanız, şirket/müşteri şartnamesi, kamuya açık belge) içe aktarın; yetki onay kutusu işaretlenmeden hiçbir şey kaydedilmez. Başlık, baskı (belgede yazdığı gibi), tür, bağlayıcılık ve erişim durumu beyana dayalı olarak saklanır.
 - Arama SQLite FTS5 tam metin dizini ile yapılır (yoksa basit metin eşleştirme); sonuçlar belge, sayfa ve alıntı olarak gösterilir. Taranmış sayfalar OCR ile okunur ve "OCR" olarak işaretlenir.
 - **İçe aktarılan belge kural değildir**: hiçbir limit veya formül buradan otomatik alınmaz. Gömülü vektör arama (embedding) bu sürümde yoktur (onaylanmış yerel model yok).

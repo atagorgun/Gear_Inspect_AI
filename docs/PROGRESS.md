@@ -2,7 +2,7 @@
 
 Status: S1, S2 and S3 **COMPLETE** (user-validated on Windows; S3: 12/12 checks on 2026-12-17). Windows packaging (EXE + CI) user-validated. S4 (`tasks/04_drawings_standards_grades.md`) implemented to its synthetic gate; awaiting user tests. Real vendor PDFs (Klingelnberg, Gleason), real drawings and real standard rules are NOT supported: no authorized samples or licensed, validated sources yet. No standards or AI weights are bundled; OCR (Tesseract) is optional and external.
 
-Active task: S4 delivered for review (PR). `tasks/05_*` starts only when the user requests it.
+Active task: 05A (design system and shell) delivered for review. 04D suspended (2026-12-18). Subtasks 05B–05K start only after the user approves the previous one (`tasks/05_ui_and_data_management.md`).
 
 After every task, append:
 - Date and stage; implemented files and features.
@@ -485,3 +485,66 @@ Task 05 not started.
 - Manual test guide: `docs/MANUAL_TEST_04C1.md` (Turkish; no values). No reader/parser change.
 - Tests: `.venv` 770 passed, 1 skipped; `.venv313` 771 passed. Waiting for the user's manual
   test feedback; 04D and Task 05 not started.
+
+## 2026-12-18 — Priority change and Task 05A design system and shell (`tasks/05a_design_system_shell.md`)
+
+### Decisions (user, 2026-12-18)
+- 04D suspended (items kept open); S5 re-scoped to 05A–05K, one PR each with its own EXE; QPainter
+  charts, Lucide SVG icons (ISC), archive instead of delete, "Library" → "Standards and documents",
+  light theme with dark-ready tokens; eight additional requirements recorded in DECISIONS.
+- Docs updated: ROADMAP, DECISIONS, UI_DESIGN, DATABASE (planned 0005), ARCHITECTURE (no pandas /
+  PyQtGraph), TEST_PLAN (T37–T48), DEPENDENCIES, README labels; new `tasks/05_ui_and_data_management.md`
+  and `tasks/05a_design_system_shell.md`; old 05 file marked superseded; 06–08 adjusted;
+  `docs/KLN_OPEN_ITEMS_04D.md` marked suspended.
+
+### Implemented (05A)
+- `ui/theme.py`: design tokens and QSS built from them (light; `THEMES` ready for a dark set).
+- `ui/svg_icons.py` + `ui/icons/`: 16 Lucide SVG files (lucide-static 1.94.0, ISC; Feather-derived
+  icons MIT), coloured at render time with QtSvg (part of PySide6-Essentials; no new Python package).
+  Licence shipped in the package and in `licenses/lucide/`; build checks icons and Qt SVG support.
+- `ui/shell.py`: grouped, collapsible sidebar (Ctrl+B; arrow keys), header with page title and job
+  status (click opens New analysis). Only existing pages are listed.
+- `ui/main_window.py`: new shell; status bar with offline, OCR state (checked in the background at
+  startup), reader versions read from the readers ("Readers: CANDIDATE"), version; shortcuts
+  Ctrl+1…5, Ctrl+N, Ctrl+B; new Home dashboard (candidate warning, quick actions, PDF drop zone that
+  only selects the file on New analysis, recent runs and open items that open the run on
+  double-click/Enter, data-folder disk use computed in a background thread).
+- `persistence/repository.py`: read-only `open_items()` (latest run of each correction chain,
+  human PENDING, program or drawing verdict REVIEW_REQUIRED / INSUFFICIENT_DATA); `list_runs` unchanged.
+- `app/disk_usage.py`: folder walk without following links; unreadable entries counted, never raised.
+- `ui/history.py`: evidence action buttons in three short rows (report values; drawing confirmations;
+  drawing corrections/additions). The page needed 1199 px and did not fit a 1366-pixel screen with the
+  sidebar; now about 575 px here, and under 1366 px for the whole window even with fonts 2× larger
+  (checked by scaling the theme font tokens). `ui/new_analysis.py`: job-state signal for the header.
+- Renamed labels: History → Analyses, Library → Standards and documents (TR/EN); tests updated.
+- Settings: path labels (data folder, examples, licences, versions) may be narrower than a long path
+  (full text as tooltip, still selectable). Found by Windows CI: a long data-folder path made the
+  window need 1954 px; the fit test now uses a long path.
+- Long single-line texts no longer set the page width: the library "authorized" and the local-AI
+  checkboxes may shrink (full text as tooltip); the library search-mode line wraps. The fit test
+  measures sidebar + page, header and status bar separately (`QMainWindow.minimumSizeHint` is updated
+  one event late, which made the Windows CI failure point at the wrong page) and reports the widest
+  widgets when it fails.
+- No database migration; no reader, OCR or evaluation change (frozen hashes unchanged:
+  e8bdfbd0b7fd, 421ab81e543b, 2310bc144e5c, 06c2bca267e4, 91f68475feb7).
+
+### Tests
+- New `tests/test_05a_shell.py` (18 cases): sidebar groups/collapse/shortcuts/arrow keys, instant TR/EN
+  switch, reader versions in the status bar, background OCR state, home lists open the run, open-item
+  counting over a correction chain, drop forwarding without starting, header follows a real job,
+  all pages fit 1366×768 and 1920×1080 (TR and EN, sidebar open and collapsed), theme/QSS, no literal
+  colours outside the theme, icons + licence, disk use and byte formatting.
+- `.venv/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.12): 788 passed, 1 skipped (PyInstaller not installed in that venv).
+- `.venv313/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.13): 789 passed.
+- Startup (offscreen, warm, 5 runs, `startup.py` scratch script): main window construction
+  0.033–0.040 s before, 0.064–0.075 s after; import + context + window 0.48–0.55 s before,
+  0.51–0.59 s after (about +0.03 s).
+
+### Known gaps
+- Open-items list shows the 10 most recent; a run outside the first 50 rows of the Analyses list
+  opens the page without selecting the row (paging comes with 05E).
+- Folder names in the disk-use card are the on-disk names. No dark theme yet (tokens only).
+- Manual Windows test: `docs/MANUAL_TEST_05A.md`.
+
+Gate: 05A delivered for review; 05B not started (waits for user approval).
+

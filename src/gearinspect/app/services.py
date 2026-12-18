@@ -24,7 +24,7 @@ from gearinspect.ocr import user_settings
 from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
-from gearinspect.persistence.repository import Repository, RunSummary
+from gearinspect.persistence.repository import OpenItems, Repository, RunSummary
 
 from . import corrections, library, synthetic_demo
 from .config import DataPaths
@@ -263,6 +263,10 @@ class AnalysisService:
 
     def recent_runs(self, limit: int = 50) -> list[RunSummary]:
         return self._repo.list_runs(limit)
+
+    def open_items(self, limit: int = 10) -> OpenItems:
+        """Home dashboard counts and the most recent runs waiting for a person (read-only)."""
+        return self._repo.open_items(limit)
 
     def run_snapshot(self, run_id: str) -> dict[str, Any] | None:
         return self._repo.get_run_snapshot(run_id)

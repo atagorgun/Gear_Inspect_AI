@@ -71,6 +71,17 @@ PARAMETERS: tuple[ParameterSpec, ...] = (
     ParameterSpec("FR", "Fr", "Runout", "Salgı", _M, DIN3962),
     ParameterSpec("RS", "Rs", "Variation of tooth thickness", "Diş kalınlığı değişimi", _M, DIN3962),
     ParameterSpec("MDK", "MdK", "Dimension over balls", "Bilyeler üzeri ölçü", _A, None),
+    # -- Gleason GAMA standard involute table (Task 04B). The sheet names no standard, so the
+    #    entries are kept apart from the DIN 3962 ones although the symbols look the same.
+    ParameterSpec("G_FH_ALPHA", "fHα", "GAMA: profile slope deviation", "GAMA: profil eğim sapması", _S, None),
+    ParameterSpec("G_F_ALPHA", "Fα", "GAMA: total profile deviation", "GAMA: toplam profil sapması", _M, None),
+    ParameterSpec("G_FF_ALPHA", "ffα", "GAMA: profile form deviation", "GAMA: profil biçim sapması", _M, None),
+    ParameterSpec("G_FH_ALPHA_M", "fHαm", "GAMA: mean profile slope deviation",
+                  "GAMA: ortalama profil eğim sapması", _S, None),
+    ParameterSpec("G_C_ALPHA", "Cα", "GAMA: printed item 'Cα' (crowning presumed, not confirmed)",
+                  "GAMA: basılı 'Cα' (bombe olduğu varsayılır, doğrulanmadı)", _U, None, meaning_verified=False),
+    ParameterSpec("G_V_ALPHA_F", "Vαf", "GAMA: printed item 'Vαf' (meaning not confirmed)",
+                  "GAMA: basılı 'Vαf' (anlamı doğrulanmadı)", _U, None, meaning_verified=False),
     # -- bevel gear, "Tooth to Tooth" sheet (DIN 3965)
     ParameterSpec("B_FP_MAX", "fp max", "Bevel: max. single pitch deviation", "Konik: en büyük tekil hatve sapması",
                   _M, DIN3965),

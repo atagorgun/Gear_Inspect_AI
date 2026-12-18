@@ -1,11 +1,14 @@
-"""Vendor adapters that are BLOCKED until their layout is implemented and validated.
+"""Vendor adapter routing and the honest template lists.
 
-Gleason: no layout is implemented yet (Task 04B), so none is guessed. A document
-that mentions the vendor name is routed to this adapter only to give an explicit,
-honest outcome: VENDOR_TEMPLATE_NOT_VALIDATED. No values are extracted.
+Gleason (Task 04B): GAMA reports are recognised by LAYOUT in :mod:`.gleason_gama`; a
+mere mention of the name (article, catalogue) is UNKNOWN_LAYOUT. The frozen registry
+(``registry.py``, part of the Klingelnberg freeze, docs/KLN_READER_FREEZE.md) imports the
+name ``GleasonAdapter`` from this module, so the name now refers to the GAMA reader.
 
 Klingelnberg is no longer name-matched (Task 04A): its sheets are recognised by
 layout in :mod:`.klingelnberg`, and a mere mention of the name is UNKNOWN_LAYOUT.
+
+``BlockedVendorAdapter`` stays available for vendors that are named but not readable.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from .base import Extraction, ProbeResult, UnsupportedCode, UnsupportedDocument, VendorAdapter
+from .gleason_gama import TEMPLATE_STANDARD, TEMPLATE_WAVINESS_ONLY, GleasonGamaAdapter
 from .pdf_text import PdfText
 
 
@@ -33,15 +37,11 @@ class BlockedVendorAdapter(VendorAdapter):
         )
 
 
-class GleasonAdapter(BlockedVendorAdapter):
-    """Gleason (GINA/GAMA report candidates, versions unknown) - BLOCKED."""
+GleasonAdapter = GleasonGamaAdapter  # name imported by the frozen registry
 
-    adapter_id = "gleason"
-    vendor_name = "Gleason"
-
-
-# Vendor templates validated for production use: none. The Klingelnberg templates of
-# Task 04A are CANDIDATE readers (independent validation not met), never listed here.
+# Vendor templates validated for production use: none. The Klingelnberg (04A) and Gleason
+# GAMA (04B) templates are CANDIDATE readers (independent validation not met).
 SUPPORTED_VENDOR_TEMPLATES: tuple[str, ...] = ()
-CANDIDATE_VENDOR_TEMPLATES: tuple[str, ...] = ("KLN-DIN3962-CYL", "KLN-DIN3965-BEVEL-T2T")
-BLOCKED_VENDORS: tuple[str, ...] = (GleasonAdapter.vendor_name,)
+CANDIDATE_VENDOR_TEMPLATES: tuple[str, ...] = ("KLN-DIN3962-CYL", "KLN-DIN3965-BEVEL-T2T", TEMPLATE_STANDARD,
+                                               TEMPLATE_WAVINESS_ONLY)
+BLOCKED_VENDORS: tuple[str, ...] = ()

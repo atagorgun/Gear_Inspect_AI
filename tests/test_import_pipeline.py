@@ -105,7 +105,7 @@ def test_missing_and_oversized_files(s2_context, tmp_path):
     [
         ([TextItem(40, 40, "Unknown gear report"), TextItem(40, 60, "fa 8 10")], "UNKNOWN_LAYOUT", True),
         ([TextItem(40, 40, "KLINGELNBERG measuring report")], "UNKNOWN_LAYOUT", True),  # name only (04A)
-        ([TextItem(40, 40, "GLEASON measuring report")], "VENDOR_TEMPLATE_NOT_VALIDATED", True),
+        ([TextItem(40, 40, "GLEASON measuring report")], "UNKNOWN_LAYOUT", True),  # name only (04B)
         ([], "OCR_UNAVAILABLE", True),  # no OCR engine configured in this service (S3)
     ],
 )

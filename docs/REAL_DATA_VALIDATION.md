@@ -295,3 +295,39 @@ after independent validation with references. Conflicting values stay for user r
 Development gate: improvements implemented and measured on real dev data, 0 critical
 errors, 0 false OK. **Not production-validated**; independent validation (pair 11 with
 the user's new references, 04D) is pending. 04B/04C/04D and Task 05 not started.
+
+# Task 04B — Gleason GAMA reader (development run, 2026-12-18)
+
+Reader: `gleason_gama.py` `04b0.1-candidate` (text layer, no OCR), see
+`docs/GLEASON_GAMA_READER.md`. Run on branch `claude/04b-gleason-gama` (from main `347939d`
+plus the 04B changes), Tesseract 5.3.4 for the OCR fixtures. Outputs stayed outside the
+repository (results.json SHA-256 `604b1a0a…9da7`, summary.md `c8bf8ded…50dc`).
+
+**Honesty limit:** the four GAMA reports come from one page of one manufacturer document;
+the reader was developed on that page. These are development results, not independent
+production validation. No value is recorded here.
+
+| Item | Result |
+|---|---|
+| Recognition | `GLN-GAMA-STD-INVOLUTE`; 4 reports on the page: 2 × standard involute, 2 × advanced waviness |
+| Reports kept apart | each with its own serial number, date and time; reference rows compared only with the report their case names |
+| Reference rows (48: fHα, Fα, ffα × 4 teeth × 2 flanks × 2 reports) | 48 read with value, **48 correct** |
+| Wrong value / flank / sign / unit | 0 / 0 / 0 / 0 |
+| Limits equal to the reference | 48 / 48 (two-sided fHα, upper-only Fα and ffα) |
+| Nominal verdict | 48 / 48 equal to the reference (all within tolerance, including the noisy part) |
+| False OK (nominal / final) | 0 / 0 |
+| Final program verdict | REVIEW_REQUIRED for every observation (candidate reader; harness counts these as STATUS_MISMATCH, by design) |
+| Withheld / not extracted | 0 / 0 |
+| Observations without a reference row (unverified) | 40: mean columns, fHαm, Cα, Vαf (Cα and Vαf meanings not confirmed, no printed tolerance) |
+| Waviness reports | recognised, 0 observations, `GLN_ADV_WAVINESS_NOT_EVALUATED` |
+
+Regression and safe rejection in the same run:
+
+| Fixture group | Result |
+|---|---|
+| Klingelnberg (frozen `04a1.0-candidate`) | unchanged from 04A.1: 36/44 correct (KTH 13/16, bevel 23/28), limits 31, NOK by nominal comparison 7/8, 0 critical, 0 false OK; pair-11 observation counts equal to the frozen blind output |
+| Secondary fixtures (7) | all `UNKNOWN_LAYOUT`, 0 observations. Torino grinding, previously `VENDOR_TEMPLATE_NOT_VALIDATED` by the Gleason name check, is now `UNKNOWN_LAYOUT` (the name check was removed). The Torino figures are scanned images of a different layout, not GAMA reports |
+| Drawings (4) | unchanged, `DRAWING_UNKNOWN_LAYOUT` (04C scope) |
+
+Gate status (04B): **development gate met on the one available document; production
+validation BLOCKED** until GAMA reports from independent sources are validated (Task 04D).

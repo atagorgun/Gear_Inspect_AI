@@ -260,11 +260,14 @@ class HistoryPage(QWidget):
             text = f"[{t('history.synthetic')}] " + text
         self.summary.setText(text)
         obs_by_id = {o["id"]: o for o in snap["observations"]}
+        # several reports in one document (Task 04B): show which report a value belongs to
+        sub_labels = {r["id"]: r["label"] for r in ((snap.get("report_info") or {}).get("sub_reports") or ())}
         self.results_table.setRowCount(len(snap["results"]))
         for i, r in enumerate(snap["results"]):
             o = obs_by_id[r["observation_id"]]
+            sub = sub_labels.get(o.get("report_id") or "")
             values = (
-                r["parameter_id"],
+                f"{r['parameter_id']} [{sub}]" if sub else r["parameter_id"],
                 "" if o["tooth"] is None else str(o["tooth"]),
                 t("flank." + o["flank"]),
                 f"{o['raw_value'] or '—'} {o['raw_unit'] or ''}".strip(),

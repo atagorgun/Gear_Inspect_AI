@@ -1,4 +1,4 @@
-"""S3: blocked vendor adapter (Gleason), Klingelnberg not recognised by name (04A), scoped TR/EN/DE vocabulary,
+"""S3: vendor names alone are never a layout (Klingelnberg 04A, Gleason 04B), scoped TR/EN/DE vocabulary,
 and strict number/unit parsing against look-alike characters (OCR confusions).
 
 All documents are synthetic. No vendor layout is assumed.
@@ -39,34 +39,34 @@ def _detect(lines):
 
 # -- vendors -------------------------------------------------------------------
 @pytest.mark.parametrize("text", ["GLEASON GAMA report", "gleason", "Gleason-Pfauter"])
-def test_gleason_is_detected_and_blocked(text):
+def test_gleason_name_alone_is_not_a_report(text):
+    # Task 04B: GAMA reports are recognised by their layout; a name in an article or
+    # catalogue is no measurement report.
     d = _detect([text, "fHa 8 12,4 OK"])
-    assert isinstance(d.adapter, GleasonAdapter)
-    assert d.probe.vendor == "Gleason" and d.probe.layout is None
+    assert d.adapter is None and d.unsupported is UnsupportedCode.UNKNOWN_LAYOUT
     with pytest.raises(UnsupportedDocument) as err:
-        d.adapter.extract(extract_text(build_pdf([[TextItem(40, 40, text)]])), DOC)
-    assert err.value.code is UnsupportedCode.VENDOR_TEMPLATE_NOT_VALIDATED
+        GleasonAdapter().extract(extract_text(build_pdf([[TextItem(40, 40, text)]])), DOC)
+    assert err.value.code is UnsupportedCode.UNKNOWN_LAYOUT
 
 
-def test_klingelnberg_name_next_to_gleason_name_does_not_create_a_second_match():
-    # Task 04A: the Klingelnberg reader recognises layouts, never the name; only the
-    # (still blocked) Gleason name probe matches here.
+def test_vendor_names_side_by_side_match_no_adapter():
     d = _detect(["Klingelnberg", "Gleason"])
-    assert isinstance(d.adapter, GleasonAdapter)
+    assert d.adapter is None and d.unsupported is UnsupportedCode.UNKNOWN_LAYOUT
 
 
-def test_synthetic_report_mentioning_gleason_is_ambiguous():
+def test_synthetic_report_mentioning_gleason_stays_synthetic():
     report = scenario("ok")
     report.extra_lines = ["Comparison note: Gleason"]
     d = detect(extract_text(render(report)))
-    assert d.unsupported is UnsupportedCode.AMBIGUOUS_LAYOUT
+    assert d.unsupported is None and d.adapter.synthetic
 
 
 def test_supported_template_list_is_honest():
     assert SUPPORTED_VENDOR_TEMPLATES == ()  # no real vendor template is production-validated
-    assert set(CANDIDATE_VENDOR_TEMPLATES) == {"KLN-DIN3962-CYL", "KLN-DIN3965-BEVEL-T2T"}
-    assert set(BLOCKED_VENDORS) == {"Gleason"}
-    assert not GleasonAdapter().synthetic and GleasonAdapter().version.endswith("blocked")
+    assert set(CANDIDATE_VENDOR_TEMPLATES) == {"KLN-DIN3962-CYL", "KLN-DIN3965-BEVEL-T2T",
+                                               "GLN-GAMA-STD-INVOLUTE", "GLN-GAMA-ADV-WAVINESS"}
+    assert BLOCKED_VENDORS == ()
+    assert not GleasonAdapter().synthetic and GleasonAdapter().version.endswith("candidate")
     assert not KlingelnbergAdapter().synthetic and KlingelnbergAdapter().version.endswith("candidate")
 
 

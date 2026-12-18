@@ -33,6 +33,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -80,6 +81,9 @@ _BEVEL = {
 }
 PARAMETER_MAPS: dict[str | None, dict[str, str]] = {"KLN-DIN3962-CYL": _CYL, "KLN-DIN3965-BEVEL-T2T": _BEVEL}
 PARAMETER_MAP: dict[str, str] = {"Falpha": "F_ALPHA", "fHalpha": "FH_ALPHA", "Fbeta": "F_BETA"}  # no layout read
+# Gleason GAMA standard involute table (Task 04B): own parameter ids, the sheet names no standard.
+_GAMA = {"fHalpha": "G_FH_ALPHA", "Falpha": "G_F_ALPHA", "ffalpha": "G_FF_ALPHA", "fHalpham": "G_FH_ALPHA_M"}
+PARAMETER_MAPS["GLN-GAMA-STD-INVOLUTE"] = _GAMA
 
 
 def unsupported_names(names: set[str], maps: list[dict[str, str]] | None = None) -> list[str]:
@@ -87,6 +91,8 @@ def unsupported_names(names: set[str], maps: list[dict[str, str]] | None = None)
     so that a naming gap is never silently counted as a missing measurement."""
     known = set().union(*(maps or list(PARAMETER_MAPS.values()) + [PARAMETER_MAP]))
     return sorted(n for n in names if n not in known)
+
+
 PREVIOUS_BASELINE = "0/92 reference rows matched (S4 real-data run before Task 04A)"
 FLANK_MAP = {"L": Flank.LEFT, "R": Flank.RIGHT, "": None}
 UNIT_FACTOR = {"um": MICRO, "µm": MICRO, "μm": MICRO, "mm": Decimal(1)}
@@ -167,6 +173,9 @@ class FixtureResult:
     nominal: dict[str, int] = field(default_factory=dict)
     final: dict[str, int] = field(default_factory=dict)
     drawing_fields: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Separate reports of one document (Task 04B): label, kind and counts only.
+    reports: list[dict[str, Any]] = field(default_factory=list)
+    unreferenced_observations: int = 0  # read, but no reference row checks them (unverified)
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
@@ -214,8 +223,27 @@ def _limits_match(row: ExpectedRow, bound: Any) -> bool | None:
     return lo_ok and got_hi == hi
 
 
+def case_reports(reports: Any, case: str, cases: set[str]) -> set[Any] | None:
+    """Ids of the separate reports a reference ``case`` names (None: the document is one report).
+
+    A report belongs to a case when its printed serial number or part name contains the case
+    word and no other case word of the same file. Harness bookkeeping only: the reader never
+    sees the reference cases.
+    """
+    if not reports or len(reports) < 2:
+        return None
+
+    def words(r: Any) -> set[str]:
+        return set(re.findall(r"[a-z0-9]+", f"{r.serial_raw or ''} {r.part_name_raw or ''}".casefold()))
+
+    want = case.casefold()
+    others = {c.casefold() for c in cases} - {want}
+    return {r.id for r in reports if want in words(r) and not (others & words(r))}
+
+
 def compare_row(row: ExpectedRow, observations: list[Any], results: dict[Any, Any],
-                pdf: PdfText | None, layout: str | None = None, used: set[Any] | None = None) -> RowResult:
+                pdf: PdfText | None, layout: str | None = None, used: set[Any] | None = None,
+                report_ids: set[Any] | None = None) -> RowResult:
     """Classify one reference row against the pipeline's observations (never guesses a match).
 
     Candidates: same parameter id (per detected layout), same page, same tooth when the
@@ -230,6 +258,7 @@ def compare_row(row: ExpectedRow, observations: list[Any], results: dict[Any, An
     want_flank = FLANK_MAP.get(row.flank)
     tooth = int(row.tooth) if row.tooth else None
     cands = [o for o in observations if o.parameter_id == param and o.id not in used
+             and (report_ids is None or getattr(o, "report_id", None) in report_ids)
              and (not getattr(o, "evidence", ()) or o.evidence[0].page_index == row.page - 1)
              and (o.tooth == tooth if tooth is not None
                   else str(getattr(o, "scope", "")) not in ("TOOTH", "MEAN"))]
@@ -330,6 +359,7 @@ def run_fixture(root: Path, entry: dict[str, str], expected: list[ExpectedRow], 
     document_id = None
     observations: list[Any] = []
     results: dict[Any, Any] = {}
+    sub_reports: list[Any] = []
     if kind == "drawing":
         try:
             extraction = import_drawing(path, repository=ctx.repository, store=store, ocr=ocr,
@@ -348,6 +378,8 @@ def run_fixture(root: Path, entry: dict[str, str], expected: list[ExpectedRow], 
             results = {r.observation_id: r for r in outcome.run.results}
             res.observations = len(observations)
             res.review_required = outcome.run.scoped_verdict.verdict is not Verdict.OK
+            info = outcome.run.report_info
+            sub_reports = list(getattr(info, "sub_reports", None) or ())
     res.seconds = round(time.monotonic() - started, 2)
     if document_id is None:
         doc = ctx.repository.find_document_by_sha256(_sha(path))
@@ -364,8 +396,20 @@ def run_fixture(root: Path, entry: dict[str, str], expected: list[ExpectedRow], 
         probe = detect(pdf).probe
         res.vendor = probe.vendor if probe else None
     used: set[Any] = set()
-    for row in (r for r in expected if r.file == rel):
-        res.rows.append(compare_row(row, observations, results, pdf, res.layout, used))
+    mine = [r for r in expected if r.file == rel]
+    cases = {r.case for r in mine}
+    for row in mine:
+        ids = case_reports(sub_reports, row.case, cases)
+        if ids is not None and not ids:
+            res.warnings.append(f"HARNESS_CASE_NOT_MAPPED_TO_A_REPORT:{row.case}")
+        res.rows.append(compare_row(row, observations, results, pdf, res.layout, used, ids))
+    res.warnings = list(dict.fromkeys(res.warnings))
+    res.unreferenced_observations = sum(1 for o in observations if o.id not in used)
+    for r in sub_reports:
+        own = [o for o in observations if o.report_id == r.id]
+        res.reports.append({"label": r.label, "kind": r.kind, "observations": len(own),
+                            "withheld": sum(1 for o in own if o.value is None),
+                            "used_by_reference": sum(1 for o in own if o.id in used)})
     res.read_states = dict(Counter(getattr(o, "read_state", None) or "-" for o in observations))
     confs = [e.confidence for o in observations for e in o.evidence if e.confidence is not None]
     res.cell_confidence_mean = str(sum(confs) / len(confs))[:5] if confs else None
@@ -484,6 +528,14 @@ def summarize(results: list[FixtureResult], ocr_status: Any, groups: list[tuple[
               f"- NOK rows caught by the nominal comparison: {m['ref_nok'] - m['missed_nok_nominal']}/{m['ref_nok']}",
               f"- false OK: final {m['false_ok_final']}, nominal {m['false_ok_nominal']}",
               f"- weak token presence: {sum(1 for x in rows if x.token_seen)}/{len(rows)}"]
+    lines += [f"- observations read but not checked by any reference row (unverified): "
+              f"{sum(r.unreferenced_observations for r in results)}"]
+    sep = [(r.fixture, x) for r in results for x in r.reports]
+    if sep:
+        lines += ["", "## Separate reports in one document", "",
+                  "| fixture | report | kind | observations | withheld | checked by reference |", "|---|---|---|---|---|---|"]
+        lines += [f"| {f} | {x['label']} | {x['kind']} | {x['observations']} | {x['withheld']} | "
+                  f"{x['used_by_reference']} |" for f, x in sep]
     dr = [(r.fixture, f) for r in results for f in r.drawing_fields.values()]
     if dr:
         lines += ["", "## Drawing fields", "",

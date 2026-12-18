@@ -66,7 +66,8 @@ Senaryolar: `ok`, `nok`, `disagreement` (cihaz ile program farklı), `missing` (
 - **Yeni analiz**: "Ölçüm PDF'i seç" veya PDF'i sürükleyip bırakın, "Analizi başlat". İşlem arka planda çalışır; aşama gösterilir, "İptal" ile durdurulabilir (iptalde analiz kaydedilmez).
 - **Geçmiş**: Bir analiz ve satır seçin. Sağda kaynak kanıtı (sayfa, bölge, ham metin) ve PDF sayfasında kırmızı çerçeveli bölge görünür. "Değeri onayla…" / "Değeri düzelt…" yeni bir analiz sürümü oluşturur; önceki analiz değişmez. Ad beyana dayalıdır.
 - **Excel'e aktar…**: Rapor dilini (TR/EN) seçip XLSX kaydedin. Dosya kaydedildikten sonra karar kodları analizle karşılaştırılarak doğrulanır.
-- Desteklenmeyen dosyalar açık bir neden ile reddedilir: bilinmeyen biçim, Klingelnberg ve Gleason (henüz doğrulanmış şablon yok), OCR ile de okunamayan veya OCR kurulu değilken taranmış PDF (`OCR kullanılamıyor`), şifreli/bozuk PDF.
+- Desteklenmeyen dosyalar açık bir neden ile reddedilir: bilinmeyen biçim, yalnızca üretici adının geçtiği belgeler (makale, katalog), OCR ile de okunamayan veya OCR kurulu değilken taranmış PDF (`OCR kullanılamıyor`), şifreli/bozuk PDF.
+- Gerçek Klingelnberg sayfaları (04A) ve Gleason GAMA raporları (04B) düzenlerinden tanınır; bu okuyucular **aday** durumdadır (üretimde doğrulanmadı), sonuçlar her zaman incelemeye kalır. Aynı sayfadaki birden fazla GAMA raporu ayrı tutulur.
 - Sentetik PDF'ler Türkçe harfleri (ğ, ş, ı, İ) doğru çizen gömülü bir yazı tipi (Liberation Sans, SIL OFL 1.1) kullanır.
 
 ### S3: Taranmış PDF (OCR) ve isteğe bağlı yerel yapay zekâ

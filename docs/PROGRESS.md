@@ -432,3 +432,13 @@ Real data (development tests; pair 11 not run): Klingelnberg correct values 28/4
 - Klingelnberg development paused; reader stays `04a1.0-candidate`, frozen; open items for 04D in
   `docs/KLN_OPEN_ITEMS_04D.md`. Pair 11 is now development/regression data.
 - Next: 04B Gleason GAMA reader (user-initiated).
+
+## 2026-12-18 — Task 04B Gleason GAMA reader (`tasks/04b_gleason_gama_reader.md`)
+- New: `parsers/gleason_gama.py` (layout recognition, several reports per page, coordinate
+  columns, one/two-sided tolerances, fail-closed units/cells/symbols), `SubReport` model,
+  `G_*` parameters, harness GAMA map and report separation by reference case, report column in
+  Excel/history. Docs: `docs/GLEASON_GAMA_READER.md`, REAL_DATA_VALIDATION 04B section.
+- Real data (development, one document): 48/48 Gleason rows correct, limits 48/48, 0 critical,
+  0 false OK; Klingelnberg unchanged (36/44); secondary fixtures all UNKNOWN_LAYOUT.
+- Tests: `.venv` 708 passed, 1 skipped; `.venv313` 709 passed (before the final doc commit).
+- Gate: development gate met; production validation open (04D). 04C, 04D, Task 05 not started.

@@ -50,6 +50,13 @@ class DocumentRef:
     source_kind: str | None
 
 
+def report_label(sub: object | None) -> str:
+    """Separate report of a multi-report document: label and printed serial (Task 04B)."""
+    if sub is None:
+        return ""
+    label, serial = getattr(sub, "label", ""), getattr(sub, "serial_raw", None)
+    return f"{label} {serial}" if serial else str(label)
+
 def is_formula_like(text: str) -> bool:
     return text.lstrip("  ").startswith(_FORMULA_PREFIXES) or text.startswith(_FORMULA_PREFIXES)
 
@@ -170,7 +177,9 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
                                 "results.col.nominal", "xlsx.col.policy", "results.col.verdict")]
     headers += [VERDICT_CODE_HEADER] + [t.t(k) for k in ("xlsx.col.margin", "results.col.reasons",
                                                          "xlsx.col.verification", "xlsx.col.page",
-                                                         "xlsx.col.bbox", "xlsx.col.source_text")]
+                                                         "xlsx.col.bbox", "xlsx.col.source_text",
+                                                         "xlsx.col.report")]
+    reports = {r.id: r for r in ((run.report_info.sub_reports if run.report_info else None) or ())}
     rows = []
     for r in run.results:
         o = obs_by_id[r.observation_id]
@@ -191,6 +200,7 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
             ev.page_number if ev else None,
             f"{ev.bbox.x0},{ev.bbox.y0},{ev.bbox.x1},{ev.bbox.y1}" if ev and ev.bbox else "",
             ev.original_text if ev else "",
+            report_label(reports.get(o.report_id)),
         ])
     d = run.drawing
     if d is not None:
@@ -215,7 +225,7 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
                 v(r.policy_verdict) if r.policy_verdict else ("—" if r.nominal_only else ""),
                 v(r.verdict), r.verdict.value, margin,
                 "; ".join(t.t("reason." + c.value) for c in r.reason_codes),
-                o.verification_state.value, None, "", "",
+                o.verification_state.value, None, "", "", report_label(reports.get(o.report_id)),
                 t.t("scope.DRAWING_REQUIREMENTS"), _requirement_raw(req) if req else "",
                 rev.page_number if rev else None, req.verification_state.value if req else "",
             ])

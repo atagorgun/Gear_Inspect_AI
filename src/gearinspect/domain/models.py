@@ -307,6 +307,32 @@ class ScopedVerdict:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SubReport:
+    """One measurement report inside a document that holds several (Task 04B).
+
+    All fields are printed text as read; none is a confirmed identity. ``kind`` names the
+    recognised section type; observations refer to it through ``Observation.report_id``.
+    """
+
+    id: UUID
+    page_index: int
+    kind: str
+    label: str
+    part_number_raw: str | None = None
+    part_name_raw: str | None = None
+    serial_raw: str | None = None
+    date_raw: str | None = None
+    time_raw: str | None = None
+    operator_raw: str | None = None
+    units_raw: str | None = None
+    software_version_raw: str | None = None
+    bbox: BBox | None = None
+
+    def __post_init__(self) -> None:
+        _check_uuid(self.id, "id")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ReportInfo:
     """What the reader recognised about the source report.
 
@@ -324,6 +350,8 @@ class ReportInfo:
     coverage_notes: tuple[str, ...] = ()
     # Drawing revision the report says the part was measured against (S4); None = not stated.
     drawing_revision_raw: str | None = field(default=None, metadata=OMIT_NONE)
+    # Separate reports found in one document (Task 04B); None = the document is one report.
+    sub_reports: tuple[SubReport, ...] | None = field(default=None, metadata=OMIT_NONE)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -575,5 +603,6 @@ __all__ = [
     "NOMINAL_ONLY_POLICY",
     "Observation",
     "ReportInfo",
+    "SubReport",
     "ScopedVerdict",
 ]

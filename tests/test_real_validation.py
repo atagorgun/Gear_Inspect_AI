@@ -440,6 +440,40 @@ def test_row_metrics_count_false_ok_and_missed_nok():
     assert m["nominal_verdict_correct"] == 1 and m["read_with_value"] == 2
 
 
+# -- Task 04B: several reports in one document ----------------------------------------
+def _sub(serial, name="Demo"):
+    return SimpleNamespace(id=object(), serial_raw=serial, part_name_raw=name)
+
+
+def test_reference_case_selects_only_its_own_report():
+    a, b = _sub("Alpha piece index"), _sub("beta piece removed")
+    assert rdv.case_reports([a, b], "alpha", {"alpha", "beta"}) == {a.id}
+    assert rdv.case_reports([a, b], "beta", {"alpha", "beta"}) == {b.id}
+    assert rdv.case_reports([a], "alpha", {"alpha"}) is None  # one report: no restriction
+    both = _sub("alpha and beta")
+    assert rdv.case_reports([a, both], "beta", {"alpha", "beta"}) == set()  # names both cases: never used
+
+
+def test_value_of_the_other_report_is_never_a_match():
+    a, b = _sub("alpha"), _sub("beta")
+    other = _obs(param="G_FH_ALPHA")
+    other.report_id = b.id
+    row = _row(case="alpha")
+    ids = rdv.case_reports([a, b], "alpha", {"alpha", "beta"})
+    r = rdv.compare_row(row, [other], _res(other, Verdict.NOK), None, "GLN-GAMA-STD-INVOLUTE", None, ids)
+    assert r.outcome is rdv.RowOutcome.NOT_EXTRACTED
+    own = _obs(param="G_FH_ALPHA")
+    own.report_id = a.id
+    r = rdv.compare_row(row, [other, own], _res(own, Verdict.NOK), None, "GLN-GAMA-STD-INVOLUTE", None, ids)
+    assert r.outcome is rdv.RowOutcome.MATCHED
+
+
+def test_gama_reference_names_have_their_own_parameter_ids():
+    gama = rdv.PARAMETER_MAPS["GLN-GAMA-STD-INVOLUTE"]
+    assert gama["fHalpha"] == "G_FH_ALPHA" and gama["Falpha"] == "G_F_ALPHA" and gama["ffalpha"] == "G_FF_ALPHA"
+    assert rdv.PARAMETER_MAPS["KLN-DIN3962-CYL"]["fHalpha"] == "FH_ALPHA"  # same symbol, other sheet
+
+
 def test_crowning_reference_names_are_mapped_and_unknown_names_are_listed():
     assert rdv._CYL["Calpha"] == "C_ALPHA" and rdv._CYL["Cbeta"] == "C_BETA"
     assert rdv.unsupported_names({"Calpha", "Cbeta", "fHalpha", "NoSuchName"}) == ["NoSuchName"]

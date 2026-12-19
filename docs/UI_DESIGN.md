@@ -83,3 +83,13 @@ Sidebar group PARTS: "Parts library" (Ctrl+4), then "Drawings" (Ctrl+5). Loaded 
   "Enter / change…", "Verify", "Set unknown…". Comparison and statistics are not offered as tabs
   before 05H/05J; a muted line says so. No verdict is shown or computed on this page.
 
+
+## Analyses list (05E, 2026-12-19)
+- Every run is listed (light index, no snapshot parsed); search box, collapsible "Filters" panel
+  (date, part / not linked, vendor, program / device / human verdict, drawing, real/synthetic, label,
+  archived hide/show/only, latest of each correction chain), sortable column headers, pages of 200.
+- Detail: three separate verdict cards Device | Program | Human (text plus colour; the drawing verdict
+  is a separate line in the program card), then the existing tabs and "Record history".
+- "Labels…" and "Archive…/Restore…" next to the cards. Archive asks for name and reason, hides the
+  whole correction chain and deletes nothing. Parts library and drawings page have the same archive
+  action and a "Show archived too" check box.

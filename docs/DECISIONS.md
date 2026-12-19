@@ -235,3 +235,17 @@ Record date, affected requirements, proposed change, reason, validation implicat
   suite must pass before the next starts. One PR for the whole batch; Windows CI checked; no merge
   without the user's approval. Stop after 05J (no 06A). Stop and ask on a critical error, a data-loss
   risk or a new significant design decision. Per-subtask manual test guides are kept.
+
+## 2026-12-19 — 05E analysis list (implementation decisions)
+- The list shows every run, newest first, from a light index (no snapshot parsed); filtering, sorting
+  and paging run in Python on the loaded rows (10 000 runs filter in well under one second, T45). The
+  default still lists every run of a correction chain (as before); "latest of each chain only" is a filter.
+- Date filter uses the UTC date shown in the list.
+- Labels and archive state of a run belong to its correction chain (root run id), like part links
+  (05B). Label names are matched case-insensitively; every change is an append-only ADD/REMOVE record.
+- Archive is "hide": an append-only record with self-reported name and mandatory reason; restorable;
+  no run, result, document, link or reading is changed. Added for parts and drawings too (05C/05D gaps).
+- Human disposition: only PENDING exists; the human card states that no human decision is recorded.
+  Recording dispositions is not part of 05E (not in the 05 task table).
+- The drawing verdict stays a separate scope and is shown as a line of the program card, not as a fourth
+  combined verdict.

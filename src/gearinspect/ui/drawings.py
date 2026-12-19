@@ -16,6 +16,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -44,8 +45,10 @@ from gearinspect.domain.models import GearDataField, GearDataReview, Requirement
 from gearinspect.domain.serialization import to_jsonable
 from gearinspect.localization import Translator
 from gearinspect.persistence.drawing_repository import DrawingRow
+from gearinspect.domain.parts import ObjectType
 from gearinspect.persistence.parts_repository import PartRecordError
 
+from .analysis_filters import ArchiveDialog
 from .common import heading, item, requirement_text
 from .dialogs import GearValueDialog, ReviewDialog
 from .gear_view import (
@@ -265,6 +268,12 @@ class DrawingsPage(QWidget):
         right.setChildrenCollapsible(False)
         right.setSizes([420, 260])  # evidence image gets a usable height from the start
         self._evidence_scroll.setMinimumHeight(120)
+        # 05E: archive (hide; logged, never deleted)
+        self._archived: set[str] = set()
+        self.archive_button = QPushButton()
+        self.archive_button.clicked.connect(self._archive_clicked)
+        self.show_archived = QCheckBox()
+        self.show_archived.toggled.connect(lambda _on: self.refresh())
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self.list_table)
         split.addWidget(right)
@@ -278,6 +287,8 @@ class DrawingsPage(QWidget):
         top.addWidget(self.upload_button)
         top.addWidget(self.reread_button)
         top.addWidget(self.refresh_button)
+        top.addWidget(self.archive_button)
+        top.addWidget(self.show_archived)
         layout = QVBoxLayout(self)
         layout.addLayout(top)
         layout.addWidget(self.scope_note)
@@ -287,7 +298,9 @@ class DrawingsPage(QWidget):
 
     # -- data ------------------------------------------------------------------------------------
     def refresh(self) -> None:
-        self._rows = self._service.list_drawings()
+        self._archived = self._service.archived_ids(ObjectType.DRAWING)
+        show = self.show_archived.isChecked()
+        self._rows = [r for r in self._service.list_drawings() if show or r.document_id not in self._archived]
         self._links = self._service.drawing_links([r.document_id for r in self._rows])
         self._render_list()
         self._render_selected()
@@ -328,6 +341,8 @@ class DrawingsPage(QWidget):
         for i, r in enumerate(self._rows):
             info = r.reading.info if r.reading else None
             name = r.original_name + (f" · {t('drawings.synthetic')}" if r.synthetic else "")
+            if r.document_id in self._archived:
+                name += " · " + t("history.archived_tag")
             if r.reading is None:
                 state = t("drawings.not_read")
             else:
@@ -344,6 +359,9 @@ class DrawingsPage(QWidget):
 
     def _render_selected(self) -> None:
         row = self._row()
+        self.archive_button.setEnabled(row is not None)
+        self.archive_button.setText(self._tr.t("archive.restore_button" if row is not None
+                                               and row.document_id in self._archived else "archive.button"))
         self._view = self._service.drawing_view(row.document_id) if row is not None and row.reading else None
         self._render_summary(row)
         self._render_gear()
@@ -752,6 +770,35 @@ class DrawingsPage(QWidget):
         self.refresh()
         return True
 
+    # -- archive (05E) ------------------------------------------------------------------------------
+    def _archive_clicked(self) -> None:
+        if self._selected is None:
+            return
+        archive = self._selected not in self._archived
+        dialog = ArchiveDialog(self._tr, archive=archive, author=self._author(), parent=self)
+        dialog.info_label.setText(self._tr.t("drawings.archive_info" if archive else "archive.info_restore"))
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            v = dialog.values()
+            if v["author"] and not self._author():
+                self.author_edit.setText(v["author"])
+            self.set_archived(archive, v["reason"], author=v["author"])
+
+    def set_archived(self, archived: bool, reason: str, *, author: str | None = None) -> str | None:
+        """Archive (hide) or restore the selected drawing; readings, links and analyses are unchanged."""
+        if self._selected is None:
+            return "NO_DRAWING"
+        try:
+            self._service.set_object_archived(ObjectType.DRAWING, self._selected, archived=archived,
+                                              author=self._author() if author is None else author, reason=reason)
+        except PartRecordError as exc:
+            self._set_message(self._tr.t("parts.error." + exc.code, detail=exc.detail))
+            return exc.code
+        if archived:
+            self.show_archived.setChecked(True)
+        self._set_message(self._tr.t("archive.done_archive" if archived else "archive.done_restore"))
+        self.refresh()
+        return None
+
     # -- parts and revisions ----------------------------------------------------------------------
     def _author(self) -> str:
         return self.author_edit.text().strip()
@@ -865,6 +912,7 @@ class DrawingsPage(QWidget):
         self.reread_button.setText(t("drawings.reread"))
         self.reread_button.setToolTip(t("drawings.reread_tip"))
         self.refresh_button.setText(t("history.refresh"))
+        self.show_archived.setText(t("filter.archived_show"))
         self.scope_note.setText(t("drawings.scope_note"))
         for i, key in enumerate(("drawings.tab.summary", "drawings.tab.gear", "drawings.tab.requirements",
                                  "drawings.tab.history")):

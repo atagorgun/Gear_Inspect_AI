@@ -713,3 +713,43 @@ Gate: 05C delivered for review; 05D not started (waits for user approval).
 
 Gate: 05D delivered for review; 05E not started (waits for user approval).
 
+
+## 2026-12-19 — PR #18 merged; documentation fixes; batch 05E–05J started (user decision)
+
+### Decisions
+- User validated 05D on Windows and merged PR #18.
+- User asked for 05E, 05F, 05G, 05H, 05I and 05J in one batch: one commit per subtask, tests and
+  regression suite after each, one PR at the end, no merge without approval, stop after 05J
+  (`docs/DECISIONS.md`, 2026-12-19).
+- Documentation inconsistencies fixed: ROADMAP order (05C → 05D → 05E → 05F, dependencies unchanged),
+  05D tabs in UI_DESIGN, 06C dependencies in HANDOVER, CLAUDE.md start line; HANDOVER now on main.
+
+## 2026-12-19 — Task 05E analysis list (`tasks/05e_analysis_list.md`)
+
+### Implemented
+- `Repository.run_index_rows()` (light columns, grouped result counts, file name and vendor; no
+  snapshot), `app/analysis_list.py` (RunRow, RunFilter, filter, sort, paging), services
+  `analysis_index`, `set_run_archived`, `set_object_archived` (parts, drawings), `set_run_labels`,
+  `run_labels`, `label_names`, `run_record_history`, `archive_history`; parts repository
+  `all_labels`, `labels_by_object`, `label_history`, `archive_history`.
+- UI: Analyses page lists every run with search, collapsible filter panel (`ui/analysis_filters.py`),
+  sortable headers, paging (200), three verdict cards (Device | Program | Human), "Record history"
+  tab, "Labels…" and "Archive…/Restore…"; vertical splitter between list and detail. Parts library
+  and drawings page: "Archive…/Restore…" and "Show archived too". Theme: verdict tones (text + colour).
+- ~80 TR/EN texts. No migration (05B tables `labels`, `label_assignments`, `archive_records` are used).
+- No reader, OCR or evaluation change; frozen hashes unchanged.
+
+### Tests
+- New `tests/test_05e_analysis_list.py` (14 cases, incl. T45 10 000 runs and T47 archive).
+- `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.12):
+  882 passed, 1 skipped (PyInstaller not installed in that venv).
+- `QT_QPA_PLATFORM=offscreen .venv313/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.13):
+  883 passed.
+- `--smoke-test` OK, `--self-test` OK (no blocked network attempts).
+
+### Known gaps
+- Human disposition cannot be recorded (only PENDING exists); notes cannot be archived (append-only).
+- The page is dense at 1366×768 with the filter panel open (noted for 05L).
+- Manual Windows test: `docs/MANUAL_TEST_05E.md`.
+
+Gate: 05E done; 05F follows in the same batch.

@@ -28,6 +28,7 @@ from gearinspect.persistence.repository import OpenItems, Repository, RunSummary
 from gearinspect.domain.parts import (
     PART_FIELD_BY_KEY,
     FieldScope,
+    ObjectType,
     ValueSource,
     normalize_part_code,
     normalize_revision,
@@ -43,7 +44,7 @@ from gearinspect.persistence.parts_repository import (
     RunLink,
 )
 
-from . import backup, corrections, library, part_card, synthetic_demo
+from . import analysis_list, backup, corrections, library, part_card, synthetic_demo
 from .config import DataPaths
 from .importer import DocumentStore
 from .drawings import (
@@ -334,6 +335,102 @@ class AnalysisService:
     def run_part_links(self, run_ids: list[str]) -> dict[str, RunLink]:
         """Current part link per run (absent = not linked to a part)."""
         return self._parts.run_links(run_ids)
+
+    # -- analyses list (05E): filters, labels, archive (logged; never deleted) ----------------------
+    def analysis_index(self, run_ids: list[str] | None = None) -> list[analysis_list.RunRow]:
+        """Every run (or the given ones) as a light list row, newest first. Reads no snapshot."""
+        index = self._repo.run_index_rows()
+        if run_ids is not None:
+            wanted = {str(r) for r in run_ids}
+            index = [r for r in index if r["id"] in wanted]
+        return analysis_list.build_rows(
+            index, roots=self._parts.chain_roots(), links=self._parts.run_links([r["id"] for r in index]),
+            labels=self._parts.labels_by_object(ObjectType.RUN), archived=self._parts.archived_ids(ObjectType.RUN))
+
+    def _root(self, run_id: str) -> str:
+        return self._parts.chain_roots().get(str(run_id), str(run_id))
+
+    def set_run_archived(self, run_id: str, *, archived: bool, author: str, reason: str) -> None:
+        """Hide (or show again) a run's whole correction chain. Logged with name and reason; the run,
+        its results and its document are never changed or deleted."""
+        if self._repo.get_run_snapshot(run_id) is None:
+            raise PartRecordError("RUN_NOT_FOUND", str(run_id))
+        root = self._root(run_id)
+        if (root in self._parts.archived_ids(ObjectType.RUN)) == archived:
+            raise PartRecordError("ALREADY_ARCHIVED" if archived else "NOT_ARCHIVED", root)
+        self._parts.set_archived(ObjectType.RUN, root, archived=archived, author=author, reason=reason)
+
+    def set_object_archived(self, object_type: ObjectType, object_id: str, *, archived: bool, author: str,
+                            reason: str) -> None:
+        """Hide (or show again) a part or a drawing (05E). Logged with name and reason; links, readings and
+        analyses that use it are not changed; nothing is deleted."""
+        if object_type is ObjectType.RUN:
+            self.set_run_archived(object_id, archived=archived, author=author, reason=reason)
+            return
+        if object_type is ObjectType.PART and self._parts.get_part(object_id) is None:
+            raise PartRecordError("PART_NOT_FOUND", object_id)
+        if object_type is ObjectType.DRAWING and self._repo.get_document(object_id) is None:
+            raise PartRecordError("DRAWING_NOT_FOUND", object_id)
+        if (str(object_id) in self._parts.archived_ids(object_type)) == archived:
+            raise PartRecordError("ALREADY_ARCHIVED" if archived else "NOT_ARCHIVED", str(object_id))
+        self._parts.set_archived(object_type, str(object_id), archived=archived, author=author, reason=reason)
+
+    def archived_ids(self, object_type: ObjectType) -> set[str]:
+        return self._parts.archived_ids(object_type)
+
+    def archive_history(self, object_type: ObjectType, object_id: str) -> list[dict[str, Any]]:
+        return self._parts.archive_history(object_type, str(object_id))
+
+    def label_names(self) -> list[str]:
+        return [name for _id, name in self._parts.all_labels()]
+
+    def run_labels(self, run_id: str) -> list[str]:
+        return self._parts.labels_of(ObjectType.RUN, self._root(run_id))
+
+    def set_run_labels(self, run_id: str, names: list[str], *, author: str) -> tuple[list[str], list[str]]:
+        """Make the chain's labels exactly `names` (new names create labels). Returns (added, removed).
+        Every change is an append-only ADD/REMOVE record with the self-reported name."""
+        if not author.strip():
+            raise PartRecordError("AUTHOR_REQUIRED")
+        root = self._root(run_id)
+        wanted = {" ".join(n.split()) for n in names if n.strip()}
+        current = set(self._parts.labels_of(ObjectType.RUN, root))
+        by_norm = {name.casefold(): (label_id, name) for label_id, name in self._parts.all_labels()}
+        cur_norm = {c.casefold() for c in current}
+        want_norm = {w.casefold(): w for w in wanted}
+        added, removed = [], []
+        for norm, name in sorted(want_norm.items()):
+            if norm not in cur_norm:
+                label_id = by_norm[norm][0] if norm in by_norm else self._parts.create_label(name, created_by=author)
+                self._parts.set_label(label_id, ObjectType.RUN, root, on=True, author=author)
+                added.append(by_norm[norm][1] if norm in by_norm else name)
+        for name in sorted(current, key=str.casefold):
+            if name.casefold() not in want_norm:
+                self._parts.set_label(by_norm[name.casefold()][0], ObjectType.RUN, root, on=False, author=author)
+                removed.append(name)
+        return sorted(added, key=str.casefold), sorted(removed, key=str.casefold)
+
+    def run_record_history(self, run_id: str) -> list[dict[str, Any]]:
+        """Runs of the correction chain, part links, labels and archive records, oldest first (05E)."""
+        root = self._root(run_id)
+        roots = self._parts.chain_roots()
+        chain = [rid for rid, rt in roots.items() if rt == root] or [str(run_id)]
+        events: list[dict[str, Any]] = []
+        for summary in self._repo.runs_by_ids(chain):
+            events.append({"kind": "RUN", "created_at": summary.created_at, "run_id": summary.id,
+                           "program_verdict": summary.program_verdict})
+        for c in self._repo.corrections_for_runs(chain):
+            events.append({"kind": "CORRECTION", "created_at": c.created_at.isoformat(), "author": c.author,
+                           "reason": c.reason, "correction": c.kind.value})
+        for rec in self._parts.link_history(root):
+            events.append({"kind": "LINK", "created_at": rec["created_at"], "author": rec["author"],
+                           "reason": rec.get("reason") or "", "action": rec["action"],
+                           "part_id": rec.get("part_id")})
+        for rec in self._parts.label_history(ObjectType.RUN, root):
+            events.append(dict(rec, kind="LABEL"))
+        for rec in self._parts.archive_history(ObjectType.RUN, root):
+            events.append(dict(rec, kind="ARCHIVE"))
+        return sorted(events, key=lambda e: str(e["created_at"]))
 
     # -- drawings page (05C): no run, no verdict ------------------------------------------------
     def read_drawing(self, path: Path, *, cancel: CancelToken | None = None,

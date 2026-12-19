@@ -264,6 +264,28 @@ class Repository:
             for row in rows
         ]
 
+    def run_index_rows(self) -> list[dict[str, Any]]:
+        """Light columns of every run for the Analyses list (05E): no snapshot is read.
+
+        Report-limit result counts come from one grouped query; file name and vendor from the
+        report document. Newest first."""
+        cols = (analysis_runs.c.id, analysis_runs.c.parent_run_id, analysis_runs.c.document_id,
+                analysis_runs.c.created_at, analysis_runs.c.program_verdict, analysis_runs.c.device_verdict,
+                analysis_runs.c.human_disposition, analysis_runs.c.drawing_verdict,
+                analysis_runs.c.drawing_document_id, analysis_runs.c.requirement_scope,
+                analysis_runs.c.policy_id, analysis_runs.c.is_synthetic,
+                documents.c.original_name, documents.c.vendor)
+        query = (select(*cols).select_from(analysis_runs.outerjoin(documents,
+                                                                    documents.c.id == analysis_runs.c.document_id))
+                 .order_by(analysis_runs.c.created_at.desc()))
+        counts_q = (select(analysis_results.c.run_id, func.count())
+                    .where(analysis_results.c.requirement_scope == "REPORT_LIMITS")
+                    .group_by(analysis_results.c.run_id))
+        with self._engine.connect() as conn:
+            rows = conn.execute(query).mappings().all()
+            counts = dict(conn.execute(counts_q).all())
+        return [dict(r, result_count=int(counts.get(r["id"], 0))) for r in rows]
+
     def runs_by_ids(self, run_ids: list[str]) -> list[RunSummary]:
         """Summaries of the given runs, newest first (05D part card)."""
         if not run_ids:

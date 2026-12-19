@@ -111,6 +111,11 @@ QStackedWidget#pageStack > QWidget {{ background: {t.window}; }}
 QFrame#card {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r + 2}px; }}
 QLabel#cardTitle {{ font-weight: bold; font-size: {t.font_size + 1}pt; }}
 QLabel#muted {{ color: {t.text_muted}; }}
+QLabel#verdictValue {{ font-weight: bold; font-size: {t.font_size + 1}pt; border-radius: {r}px; padding: 1px 6px; }}
+QLabel#verdictValue[tone="ok"] {{ color: {t.ok_text}; background: {t.ok_bg}; }}
+QLabel#verdictValue[tone="danger"] {{ color: {t.danger_text}; background: {t.danger_bg}; }}
+QLabel#verdictValue[tone="warning"] {{ color: {t.warning_text}; background: {t.warning_bg}; }}
+QLabel#verdictValue[tone="muted"] {{ color: {t.text_muted}; background: {t.surface_alt}; }}
 QLabel#warningBanner {{ color: {t.warning_text}; background: {t.warning_bg}; border: 1px solid #f0c98a;
     border-radius: {r}px; padding: {s}px; font-weight: bold; }}
 QLabel#infoBanner {{ color: {t.text}; background: {t.accent_soft}; border: 1px solid #b9cfe8;

@@ -23,4 +23,7 @@ approval; safety rules, verdict separation and reader statuses unchanged.
 
 ## Collected observations (input only, not decisions)
 Earlier subtasks add short notes here when they notice a usability gap they do not fix themselves.
-- (none yet)
+- 05E: the Analyses page is dense at 1366×768 with the filter panel open (list, three cards, tabs and the
+  evidence buttons share the height); the evidence action buttons are cramped. Consider a separate
+  detail view or a collapsible evidence pane.
+- 05D/05E: numbers are shown with a decimal point also in Turkish.

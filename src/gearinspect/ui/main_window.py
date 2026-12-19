@@ -951,7 +951,7 @@ class MainWindow(QMainWindow):
         runs = self._service.recent_runs()
         self.home.set_runs(runs)
         self.home.set_open_items(self._service.open_items())
-        self.history.set_runs(runs)
+        self.history.reload()  # 05E: every run, filtered and paged on the page
 
     def _on_job_finished(self, outcome: Any) -> None:
         if outcome.run is not None:

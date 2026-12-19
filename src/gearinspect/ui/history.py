@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gearinspect.ai.provider import AICancelled
 from gearinspect.app import analysis_list
 from gearinspect.app.analysis_list import RunFilter, RunRow
 from gearinspect.app.corrections import CorrectionError
@@ -123,6 +124,7 @@ class HistoryPage(QWidget):
         self._all: list[RunRow] = []  # every row loaded (05E)
         self._filtered: list[RunRow] = []
         self._filter = RunFilter()
+        self._explain_task: BackgroundTask | None = None
         self._sort = ("date", True)
         self._page = 0
         self._links: dict[str, Any] = {}
@@ -799,7 +801,7 @@ class HistoryPage(QWidget):
         o = self._observation()
         has_run = self._snapshot is not None
         self.export_button.setEnabled(has_run)
-        self.explain_button.setEnabled(has_run and not self._busy())
+        self.explain_button.setEnabled((has_run and not self._busy()) or self._explain_task is not None)
         ai = self._service.ai_settings() if o is not None else None  # small local file
         self.cross_check_button.setEnabled(o is not None and o["value"] is not None and not self._busy()
                                            and ai is not None and ai.enabled and bool(ai.vision_model.strip()))
@@ -1063,6 +1065,10 @@ class HistoryPage(QWidget):
 
     def explain_selected(self) -> BackgroundTask | None:
         """Explanation of the selected run in the background (advisory, never stored)."""
+        if self._explain_task is not None:  # 06A: the same button stops a running explanation
+            self._explain_task.cancel()
+            self._show_message(self._tr.t("explain.cancelling"))
+            return self._explain_task
         if self._selected_id is None:
             return None
         run_id, language = self._selected_id, self._tr.language
@@ -1071,9 +1077,17 @@ class HistoryPage(QWidget):
         task = self._run(lambda: self._service.explain(run_id, language, cancel=lambda: holder[0].cancelled),
                          self._explain_done)
         holder.append(task)
+        self._explain_task = task
+        self.explain_button.setText(self._tr.t("explain.stop"))
+        self.explain_button.setEnabled(True)
         return task
 
     def _explain_done(self, result: Any, error: Any) -> None:
+        self._explain_task = None
+        self.explain_button.setText(self._tr.t("explain.button"))
+        if isinstance(error, AICancelled):
+            self._show_message(self._tr.t("explain.cancelled"))
+            return
         if error is not None:
             self._show_message(self._tr.t("explain.failed", detail=type(error).__name__))
             return
@@ -1183,7 +1197,7 @@ class HistoryPage(QWidget):
         self.export_button.setText(t("export.button"))
         self.export_list_button.setText(t("lbook.button"))
         self.export_list_button.setToolTip(t("lbook.button_tip"))
-        self.explain_button.setText(t("explain.button"))
+        self.explain_button.setText(t("explain.stop" if self._explain_task is not None else "explain.button"))
         self.cross_check_button.setText(t("crosscheck.button"))
         self.confirm_requirement_button.setText(t("drawing.confirm_button"))
         self.attach_drawing_button.setText(t("drawing.attach"))

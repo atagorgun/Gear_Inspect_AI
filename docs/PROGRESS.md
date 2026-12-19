@@ -893,3 +893,77 @@ Gate: 05J done. Batch 05E–05J complete; stop here (06A not started).
   unchanged since 05D).
 - Windows CI run 43 on de78572: all 3 jobs passed (Python 3.12 and 3.13: 924 tests, 913 passed,
   11 skipped, 0 failures each; EXE build and smoke test OK). Artifact: `GearInspect-0.3.0-build43-windows-x64`.
+
+## 2026-12-19 — PR #19 merged; batch 06A–06B started (user decision)
+- User validated 05E–05J on Windows, approved the two design decisions (comparison and statistics as part
+  card tabs only) and merged PR #19. Asked for 06A and 06B: one commit per task, one PR, no merge
+  without approval, stop after 06B (no 05L, 05K, 04D or 06C).
+
+## 2026-12-19 — Task 06A Ollama integration (`tasks/06a_ollama.md`)
+
+### Implemented
+- `ai/settings.py`: bounded time limit (10–600 s) and idle unload (`0`, `5m`, `15m`, `30m`); malformed
+  files fall back to defaults; service refuses out-of-range values.
+- Settings page: models chosen from the installed local models (cloud models never listed), time limit,
+  idle unload, resource note of the chosen model; lazy background check on first opening when AI is on;
+  the page scrolls vertically.
+- Analyses page: "Stop explanation" while an explanation runs (cancels the request; nothing changes).
+- ~14 TR/EN texts.
+
+### Tests
+- New `tests/test_06a_ollama.py` (6 cases incl. T15 slow/missing/cloud model, T30 no request at startup,
+  cancellation). `tests/test_ui_s3.py` settings test follows the new model list flow (assertions kept,
+  plus: cloud model not listed, model note).
+- Python 3.12: 929 passed, 1 skipped (PyInstaller not installed). Python 3.13: 930 passed.
+
+### Known gaps
+- Not tested with a real Ollama runtime or model in this environment (fake runtime on 127.0.0.1 only).
+- Manual Windows test: `docs/MANUAL_TEST_06A.md`.
+
+Gate: 06A done; 06B follows in the same batch.
+
+## 2026-12-19 — Task 06B read-only assistant (`tasks/06b_assistant.md`)
+
+### Implemented
+- `ai/tools.py`: tool contract with six allowlisted, typed tools. Arguments are validated; unknown tools
+  and arguments are refused. A source book hands out ids S1, S2, ...
+- `app/assistant_data.py`: the tools run on a read-only SQLite connection (`mode=ro`, `query_only`).
+  They reuse stored verdicts, `explanation.build_input` and the 05J statistics.
+- `ai/assistant.py`: question loop (scope fetched first, then at most 4 model tool calls, JSON schema).
+  - Answer checks: sources, numbers, verdict words, approval language.
+  - Templated fallback in TR and EN.
+  - Nothing is stored.
+- `service.ask_assistant` and `service.assistant_available`.
+- Sidebar page "Assistant" (`ui/assistant_page.py`):
+  - scope, question, Ask/Stop;
+  - answer, origin line;
+  - sources that open the analysis, part or drawing;
+  - query log.
+- About 47 TR/EN texts; PyInstaller hidden imports for the lazily imported modules.
+
+### Tests
+- New `tests/test_06b_assistant.py` (34 cases). It covers malicious tool calls, a read-only DB with an
+  unchanged file hash, T22, T25–T28, T15/T30, cancellation, the tool budget, an end-to-end run against a
+  local fake runtime, and the page.
+- `test_ui_smoke` nav lists include Assistant.
+- Python 3.12: 963 passed, 1 skipped (PyInstaller not installed). Python 3.13: 964 passed.
+- `--smoke-test`, `--self-test` and the Linux trial build: OK.
+- Page checked at 1366×768: minimum width 234 px (TR) / 224 px (EN).
+
+### Known gaps
+- Not tested with a real Ollama model here (scripted provider and fake runtime on 127.0.0.1 only).
+  Answer quality of small local models is unknown; the checks may reject many answers (template shown).
+- The number check accepts any number that occurs in the data or the question. It does not check that
+  the number is used for the right thing.
+- Manual Windows test: `docs/MANUAL_TEST_06B.md`.
+
+Gate: 06B done. Batch 06A–06B complete; stop here (05L, 05K, 04D and 06C not started).
+
+
+## 2026-12-19 — Batch PR 06A–06B
+- Delivered as PR #20 (`claude/optimistic-meitner-a0r9nm` → main). Not merged; waiting for the user's
+  Windows manual tests (`docs/MANUAL_TEST_06A.md`, `docs/MANUAL_TEST_06B.md`) and approval.
+- Windows CI run 46 on 4789d22: all 3 jobs passed.
+  - Python 3.12: 964 tests, 953 passed, 11 skipped, 0 failures.
+  - Python 3.13: 964 tests, 953 passed, 11 skipped, 0 failures.
+  - EXE build and smoke test OK. Artifact: `GearInspect-0.3.0-build46-windows-x64`.

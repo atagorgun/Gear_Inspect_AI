@@ -68,6 +68,17 @@ Use configurable writable user directory, not app install folder. Backup DB usin
 - Drawing links (05C): `part_links` with object type `DRAWING`, object id = the drawing's document id;
   the drawing must have a reading (`drawing_documents` row) first.
 
+- `0007_part_card` (05D): additive only. `part_value_checks` (append-only): a person verified exactly
+  one `part_values` row (value id, self-reported author, optional note); a later value of the same
+  field is not verified. `part_notes` (append-only): free notes of a part, optionally about one
+  revision. Downgrade to 0006 drops only these two tables.
+- Part values (05D): `part_values` holds every entry; the latest row per (part, revision, field) is
+  the current value, a row without a value means "unknown again" (reason required). Part-level
+  fields (name, customer) have no revision; technical fields are stored with their revision, or
+  without one in the separate "revision unknown" group. `source` READ (with the source document)
+  or ENTERED; a value typed on the drawing page and taken over is ENTERED with that drawing as
+  source. Changing a known value needs a reason.
+
 ## Backup and restore (05B, `app/backup.py`)
 - Backup (Settings → "Back up now"): `backups/full_<stamp>/` with `database/inspection.db` (SQLite
   backup API, consistent while the app runs), `documents/` (originals, `.staging` skipped) and

@@ -12,6 +12,7 @@ from gearinspect.app import runtime
 from gearinspect.app.pipeline import JobOutcome, JobStatus
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
+from gearinspect.persistence.parts_repository import PartRecordError
 
 from .common import heading
 from .jobs import AnalysisJob
@@ -37,6 +38,9 @@ class NewAnalysisPage(QWidget):
         self._stage: str | None = None
         self._outcome: JobOutcome | None = None
         self._message_key: str | None = None
+        # 05D: started from a part card -> the new run is linked to that part after it is stored
+        self._part_context: tuple[str, str | None, str, str] | None = None
+        self._link_text: tuple[str, dict[str, str]] | None = None
         self.setAcceptDrops(True)
 
         self.heading = heading(QLabel())
@@ -59,6 +63,13 @@ class NewAnalysisPage(QWidget):
         drawing_row.addWidget(self.add_drawing)
         drawing_row.addWidget(self.clear_drawing)
         drawing_row.addStretch(1)
+        self.part_label = QLabel()
+        self.part_label.setWordWrap(True)
+        self.clear_part = QPushButton()
+        self.clear_part.clicked.connect(lambda: self.set_part_context(None))
+        part_row = QHBoxLayout()
+        part_row.addWidget(self.part_label, 1)
+        part_row.addWidget(self.clear_part)
         self.start = QPushButton()
         self.start.setObjectName("primary")
         self.start.clicked.connect(self._start_clicked)
@@ -73,7 +84,10 @@ class NewAnalysisPage(QWidget):
         buttons.addWidget(self.start)
         buttons.addWidget(self.cancel)
         layout = QVBoxLayout(self)
-        for w in (self.heading, self.notice, self.drop_area, self.select_pdf, self.file_label):
+        for w in (self.heading, self.notice):
+            layout.addWidget(w)
+        layout.addLayout(part_row)
+        for w in (self.drop_area, self.select_pdf, self.file_label):
             layout.addWidget(w)
         layout.addLayout(drawing_row)
         layout.addWidget(self.drawing_label)
@@ -121,6 +135,18 @@ class NewAnalysisPage(QWidget):
                 self._message_key = "new.one_file_only"
                 self.retranslate()
             event.acceptProposedAction()
+
+    def set_part_context(self, context: tuple[str, str | None, str, str] | None) -> None:
+        """(part id, revision id or None, author, label) from a part card; None: no part."""
+        if self.running:
+            return
+        self._part_context = context
+        self._link_text = None
+        self.retranslate()
+
+    @property
+    def part_context(self) -> tuple[str, str | None, str, str] | None:
+        return self._part_context
 
     def show_note(self, key: str) -> None:
         self._message_key = key
@@ -177,12 +203,26 @@ class NewAnalysisPage(QWidget):
         self._job = None
         self._stage = None
         self._outcome = outcome
+        self._link_text = None
+        if self._part_context is not None and outcome.status is JobStatus.DONE and outcome.run is not None:
+            part_id, revision_id, author, label = self._part_context
+            try:
+                # A differing part number or revision in the report is never accepted silently.
+                self._service.link_report(str(outcome.run.id), part_id, author=author, revision_id=revision_id)
+                self._link_text = ("new.part_linked", {"part": label})
+            except PartRecordError as exc:
+                self._link_text = ("new.part_not_linked", {"part": label, "reason": self._tr.t(
+                    "parts.error." + exc.code, detail=exc.detail)})
+            self._part_context = None
         self.retranslate()
         self.job_state_changed.emit()
         self.job_finished.emit(outcome)
 
     # -- rendering ---------------------------------------------------------------
     def _update_state(self) -> None:
+        self.part_label.setVisible(self._part_context is not None)
+        self.clear_part.setVisible(self._part_context is not None)
+        self.clear_part.setEnabled(not self.running)
         self.select_pdf.setEnabled(not self.running)
         self.add_drawing.setEnabled(not self.running)
         self.clear_drawing.setEnabled(self._drawing is not None and not self.running)
@@ -202,6 +242,9 @@ class NewAnalysisPage(QWidget):
         self.clear_drawing.setText(t("new.clear_drawing"))
         self.drawing_label.setText(t("new.drawing_selected", name=self._drawing.name) if self._drawing
                                    else t("new.no_drawing"))
+        if self._part_context is not None:
+            self.part_label.setText(t("new.part_context", part=self._part_context[3]))
+        self.clear_part.setText(t("new.part_clear"))
         self.start.setText(t("new.start"))
         self.cancel.setText(t("new.cancel"))
         self.open_history.setText(t("new.open_history"))
@@ -227,6 +270,8 @@ class NewAnalysisPage(QWidget):
                 text = f"[{t('history.synthetic')}] " + text
             if o.reused_document:
                 text += " " + t("new.reused")
+            if self._link_text is not None:
+                text += "\n" + t(self._link_text[0], **self._link_text[1])
             return text
         if o.status is JobStatus.CANCELED:
             return t("new.canceled")

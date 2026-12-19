@@ -61,3 +61,6 @@ Validation metrics: exact numeric/unit extraction and provenance, mapping accura
 | T48 | declared OK/NOK label on a reference document | no effect on device, program or human verdict |
 | T49 | drawing read on the Drawings page, value corrected or requirement confirmed there | no run and no verdict created; reading kept unchanged; decision applied to a later analysis of the same drawing |
 | T50 | drawing linked to a part whose number/revision differs from what was read | refused unless a person confirms with a reason; revision never chosen automatically |
+| T51 | part created by hand without documents; technical values entered for two revisions and for "revision unknown" | only the code is required; unknown fields stay empty; each revision shows only its own values; nothing is zero-filled |
+| T52 | value entered, verified, then changed; value taken from a linked drawing | entered / read / verified shown apart; a change needs a reason and is no longer verified; a drawing value never replaces an existing different value |
+| T53 | analysis started from a part card with a report of another part number | run stored, not linked; the person is told and can link it only with confirmation and a reason |

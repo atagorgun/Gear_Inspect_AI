@@ -264,8 +264,10 @@ def test_migration_0006_is_additive_and_downgradable(s2_context, tmp_path):
     doc = service.read_drawing(UNVERIFIED).document_id
     cand = next(r for r in service.drawing_view(doc).requirements if r.verification_state is VerificationState.CANDIDATE)
     service.confirm_drawing_requirement(doc, cand.id, author="Synthetic Tester", reason="checked")
-    assert current_revision(ctx.engine) == head_revision() == "0006_drawing_reviews"
-    before = {k: v for k, v in db_digest(ctx.paths.database_file).items() if k != "drawing_reviews"}
+    assert current_revision(ctx.engine) == head_revision() == "0007_part_card"
+    # Downgrading below 0006 also removes the (here empty) 0007 tables; every older table must be unchanged.
+    newer = {"drawing_reviews", "part_value_checks", "part_notes"}
+    before = {k: v for k, v in db_digest(ctx.paths.database_file).items() if k not in newer}
     _alembic(ctx.engine, "downgrade", "0005_parts_foundation")
     after = db_digest(ctx.paths.database_file)
     assert "drawing_reviews" not in after

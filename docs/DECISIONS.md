@@ -201,3 +201,25 @@ User decisions: OCR = Tesseract 5 (install of packages and tur/deu/eng data in t
 
 ## Change procedure
 Record date, affected requirements, proposed change, reason, validation implications and user decision. Never loosen requirements to fit a failing test. If blocked, implement independent tasks only with explicit user agreement and keep status visible.
+
+## 2026-12-19 — 05D parts library (implementation decisions)
+- User additions to the 05D plan (2026-12-19): manual part creation without documents; the basic
+  field list (code, name, customer, gear type, internal/external, straight/helical, module, number of
+  teeth, pressure angle, helix angle, profile shift, face width, material, quality grade); geometry
+  and requirements per revision; every field optional; entered / read / verified distinguishable;
+  one part card for drawings, reports, revisions and notes; start an analysis or upload a drawing
+  from the card; unfinished comparison/statistics not shown; simple UI with tabs.
+- Module and pressure angle are stored as **normal-plane** values (labelled mn, αn). A drawing value
+  in the transverse plane is not taken; an unstated plane is taken only when the drawing itself
+  states straight teeth (normal = transverse). No conversion between planes is done.
+- Values that belong to no known revision are kept in a separate "revision unknown" group, never
+  shown as a revision's values.
+- Verification is a separate append-only record of one value row (migration 0007,
+  `part_value_checks`); the source (entered/read) is never rewritten. A changed value needs a reason
+  and is unverified. Notes are append-only (`part_notes`).
+- An analysis started from a part card is linked after it is stored, with the same mismatch rule as
+  manual links: a differing report part number or revision is not linked automatically.
+- Gear-type choices are generic categories (cylindrical, bevel, worm, involute spline, other); no
+  standard is implied. Plausibility limits are geometric only.
+- Icon `package` from the approved local lucide-static 1.94.0 copy (no new download).
+

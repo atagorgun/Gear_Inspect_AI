@@ -50,7 +50,7 @@ def _run(parent=None):
 
 
 def test_migration_creates_schema_matching_metadata(engine):
-    assert current_revision(engine) == head_revision() == "0006_drawing_reviews"
+    assert current_revision(engine) == head_revision() == "0007_part_card"
     insp = inspect(engine)
     for table in metadata.tables.values():
         assert table.name in insp.get_table_names()

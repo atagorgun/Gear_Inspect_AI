@@ -264,6 +264,12 @@ class Repository:
             for row in rows
         ]
 
+    def runs_by_ids(self, run_ids: list[str]) -> list[RunSummary]:
+        """Summaries of the given runs, newest first (05D part card)."""
+        if not run_ids:
+            return []
+        return self._run_summaries(analysis_runs.c.id.in_([str(r) for r in run_ids]))
+
     def open_items(self, limit: int = 10) -> OpenItems:
         """Runs that still wait for a person: latest in their chain, human disposition PENDING and a
         program or drawing verdict of REVIEW_REQUIRED / INSUFFICIENT_DATA. Read-only."""

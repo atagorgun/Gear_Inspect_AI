@@ -778,3 +778,35 @@ Gate: 05E done; 05F follows in the same batch.
 - Manual Windows test: `docs/MANUAL_TEST_05F.md`.
 
 Gate: 05F done; 05G follows in the same batch.
+
+## 2026-12-19 — Task 05G Reference Data Archive (`tasks/05g_reference_archive.md`)
+
+### Implemented
+- Migration `0008_reference_archive` (additive, downgradable): eight append-only tables (items, metadata,
+  groups, memberships, links, split log, values, seals).
+- `domain/reference.py` (pure): splits and their change rules, joins, blind entry, value validation
+  (Decimal text, no comma guessing), seal manifest and comparison.
+- `persistence/reference_repository.py`, `app/reference.py`: registration (one entry per document hash),
+  optional metadata with history, groups/joins, split changes, three value layers (reader import from the
+  original run or the latest drawing reading), seals and checks, "possibly the same document" hints,
+  ZIP export (`.part` then rename) in the validation tool's layout, thumbnails in `derived/thumbnails`
+  with a 50 MB cap. Service attribute `service.reference`.
+- `run_queue(after=...)` and `BatchJob(after=...)`: the archive registers stored files in the worker.
+- UI: `ui/reference_page.py` (sidebar DATA → "Reference data"); the archive upload and New analysis block
+  each other (one job at a time); header shows the archive queue.
+- `tools/real_data_validation.py`: software parameter ids accepted as reference names (export packages).
+- ~125 TR/EN texts. Existing tests updated: head revision 0008, sidebar entries in `test_ui_smoke`,
+  older migration tests exclude the 0008 tables dropped by the same downgrade.
+
+### Tests
+- New `tests/test_05g_reference_archive.py` (15 cases: T41, T42, T48, layers, blind display, seals,
+  export read by the validation tool, thumbnails, queue registration, UI, migration).
+- Python 3.12: 905 passed, 1 skipped (PyInstaller not installed). Python 3.13: 906 passed.
+- `--smoke-test` OK. Frozen reader modules unchanged (SHA-256 prefixes as before).
+
+### Known gaps
+- No reading/OCR started from the archive page (use "store and read", New analysis or Drawings first).
+- Archive entries cannot be hidden (no archive-of-archive); the page is dense (noted for 05L).
+- Manual Windows test: `docs/MANUAL_TEST_05G.md`.
+
+Gate: 05G done; 05H follows in the same batch.

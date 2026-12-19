@@ -52,6 +52,7 @@ from gearinspect.app.importer import DocumentStore  # noqa: E402
 from gearinspect.app.pipeline import CancelToken, DrawingError, JobStatus, analyze_pdf, import_drawing  # noqa: E402
 from gearinspect.app.services import create_context  # noqa: E402
 from gearinspect.domain.enums import Flank, Verdict  # noqa: E402
+from gearinspect.domain.parameters import BY_ID  # noqa: E402
 from gearinspect.ocr.tesseract import OcrProvider  # noqa: E402
 from gearinspect.parsers.ocr_fallback import OCR_METHOD, page_from_ocr, settings_key  # noqa: E402
 from gearinspect.ocr.tesseract import OcrPage, parse_tsv  # noqa: E402
@@ -90,8 +91,10 @@ def unsupported_names(names: set[str], maps: list[dict[str, str]] | None = None)
     """Reference parameter names that no parameter map knows: reported at the start of a run
     so that a naming gap is never silently counted as a missing measurement."""
     known = set().union(*(maps or list(PARAMETER_MAPS.values()) + [PARAMETER_MAP]))
-    return sorted(n for n in names if n not in known)
+    return sorted(n for n in names if n not in known and n not in PARAMETER_IDS)
 
+
+PARAMETER_IDS = frozenset(BY_ID)  # software parameter ids (05G exports use them as reference names)
 
 PREVIOUS_BASELINE = "0/92 reference rows matched (S4 real-data run before Task 04A)"
 FLANK_MAP = {"L": Flank.LEFT, "R": Flank.RIGHT, "": None}
@@ -258,7 +261,11 @@ def compare_row(row: ExpectedRow, observations: list[Any], results: dict[Any, An
     """
     used = used if used is not None else set()
     seen = token_seen(pdf, row)
+    # A reference name is either a printed name (mapped per layout) or, in packages exported from the
+    # Reference Data Archive (05G), the software parameter id itself.
     param = PARAMETER_MAPS.get(layout, PARAMETER_MAP).get(row.parameter)
+    if param is None and row.parameter in PARAMETER_IDS:
+        param = row.parameter
     if param is None:
         return RowResult(row, RowOutcome.UNMAPPED_PARAMETER, seen)
     want_flank = FLANK_MAP.get(row.flank)

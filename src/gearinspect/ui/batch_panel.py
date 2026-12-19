@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import Signal
@@ -41,6 +42,9 @@ class BatchPanel(QGroupBox):
         self._job: BatchJob | None = None
         self._note: tuple[str, dict[str, object]] | None = None
         self.blocked = False  # True while a single analysis runs (jobs are sequential)
+        # 05G: returns the step run after each stored file (None: do not start; the page says why)
+        self.after_factory: Callable[[], Callable[[QueueItem], QueueItem] | None] | None = None
+        self.title_key = "batch.title"
 
         self.add_files = QPushButton()
         self.add_files.clicked.connect(self._choose_files)
@@ -132,9 +136,14 @@ class BatchPanel(QGroupBox):
     def start(self) -> BatchJob | None:
         if self.running or self.blocked or not self.queue.pending():
             return None
+        after = None
+        if self.after_factory is not None:
+            after = self.after_factory()
+            if after is None:
+                return None
         mode = BatchMode(self.mode.currentData())
         self._note = None
-        self._job = BatchJob(self._service, list(self.queue.items), mode)
+        self._job = BatchJob(self._service, list(self.queue.items), mode, after)
         self._job.updated.connect(self._on_update)
         self._job.finished.connect(self._on_finished)
         self._job.start()
@@ -190,6 +199,8 @@ class BatchPanel(QGroupBox):
         t = self._tr.t
         if it.status is ItemStatus.RUNNING:
             return t("stage." + it.stage) if it.stage else t("status.job.starting")
+        if it.note:
+            return t("batch.note." + it.note)
         if it.status is ItemStatus.STORED:
             return t("batch.result.stored_reused" if it.reused_document else "batch.result.stored")
         if it.status is ItemStatus.DONE:
@@ -245,7 +256,7 @@ class BatchPanel(QGroupBox):
 
     def retranslate(self) -> None:
         t = self._tr.t
-        self.setTitle(t("batch.title"))
+        self.setTitle(t(self.title_key))
         self.add_files.setText(t("batch.add_files"))
         self.add_folder.setText(t("batch.add_folder"))
         for i in range(self.mode.count()):

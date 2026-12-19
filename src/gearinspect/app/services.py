@@ -45,6 +45,7 @@ from gearinspect.persistence.parts_repository import (
 )
 
 from . import analysis_list, backup, batch, corrections, library, part_card, synthetic_demo
+from .reference import ReferenceArchive
 from .config import DataPaths
 from .importer import DocumentStore
 from .drawings import (
@@ -117,6 +118,7 @@ class AnalysisService:
         self._ocr = ocr  # None: OCR disabled (scanned pages -> OCR_UNAVAILABLE)
         self._parts = PartsRepository(repository.engine)
         self._drawings = DrawingRepository(repository.engine)
+        self.reference = ReferenceArchive(repository, self._store, paths.root if paths else None)  # 05G
         if isinstance(ocr, OcrProvider) and paths is not None and ocr.configured_program is None:
             ocr.set_configured_program(user_settings.load_program(paths.root))
 

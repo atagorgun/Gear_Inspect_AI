@@ -88,6 +88,7 @@ class QueueItem:
     run_id: str | None = None
     program_verdict: str | None = None
     stage: str | None = None
+    note: str | None = None  # result of the ``after`` step (e.g. 05G: already in the reference archive)
 
 
 def collect_pdfs(paths: Iterable[Path]) -> tuple[list[Path], list[Path]]:
@@ -259,9 +260,13 @@ def process_item(item: QueueItem, mode: BatchMode, service: Any, token: CancelTo
 
 
 def run_queue(items: list[QueueItem], mode: BatchMode, service: Any, control: BatchControl,
-              on_update: Callable[[int, QueueItem], None] = lambda _i, _it: None) -> list[QueueItem]:
+              on_update: Callable[[int, QueueItem], None] = lambda _i, _it: None,
+              after: Callable[[QueueItem], QueueItem] | None = None) -> list[QueueItem]:
     """Process every QUEUED item in order; returns the final list. Never raises for one file: an
-    unexpected error marks that file FAILED (INTERNAL_ERROR) and the queue continues."""
+    unexpected error marks that file FAILED (INTERNAL_ERROR) and the queue continues.
+
+    ``after`` runs in the same worker for every stored or finished file (05G: register it in the
+    reference archive)."""
     result = list(items)
     for index, item in enumerate(result):
         if item.status is not ItemStatus.QUEUED:
@@ -280,6 +285,9 @@ def run_queue(items: list[QueueItem], mode: BatchMode, service: Any, control: Ba
 
         try:
             result[index] = process_item(result[index], mode, service, token, progress)
+            if after is not None and result[index].document_id and result[index].status in (
+                    ItemStatus.STORED, ItemStatus.DONE):
+                result[index] = after(result[index])
         except Exception:  # noqa: BLE001 - one broken file never stops the queue
             import logging
 

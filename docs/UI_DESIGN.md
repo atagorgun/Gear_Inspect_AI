@@ -100,3 +100,10 @@ Sidebar group PARTS: "Parts library" (Ctrl+4), then "Drawings" (Ctrl+5). Loaded 
   table File / Detected kind (layout, not verified) / Status / Result. One dropped PDF is still a single
   analysis; several files or a folder go to the queue (never started automatically).
 - Header shows "Batch n/N: stage" while the queue runs; single analysis and queue never run together.
+
+## Reference data archive (05G, 2026-12-19)
+- Sidebar DATA → "Reference data". Top: short note and the name field; upload box (05F queue, store and
+  classify by default, kept small). Below, list (search; set, type and declared-label filters; export of
+  the listed documents) and detail tabs Document (thumbnail, details, optional metadata, declared label
+  note), Group and set (set rules, possible duplicates, join), Values (three layers, blind note, one
+  entry form), Seals (seal a set, check a seal).

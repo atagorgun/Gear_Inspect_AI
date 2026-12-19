@@ -80,6 +80,7 @@ def verify_layout() -> None:
         "migration 0005": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0005_parts_foundation.py",
         "migration 0006": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0006_drawing_reviews.py",
         "migration 0007": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0007_part_card.py",
+        "migration 0008": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0008_reference_archive.py",
         "font": internal / "gearinspect" / "synthetic" / "fonts" / "LiberationSans-Regular.ttf",
         "build info": internal / "gearinspect" / "_build_info.json",
         "icons (Lucide)": internal / "gearinspect" / "ui" / "icons" / "house.svg",

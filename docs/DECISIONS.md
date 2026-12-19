@@ -261,3 +261,23 @@ Record date, affected requirements, proposed change, reason, validation implicat
 - Batch runs are not linked to parts automatically.
 - No persistent queue and no migration: the queue is a working list; stored documents and analyses
   are the persistent result.
+
+## 2026-12-19 — 05G Reference Data Archive (implementation decisions)
+- Own sidebar entry DATA → "Reference data" with the existing `hard-drive` icon (already shipped, no new
+  asset). Upload reuses the 05F queue ("store and classify" by default); registration runs in the queue
+  worker through a small `after` hook of `run_queue`; the archive upload and New analysis never run at
+  the same time.
+- One archive entry per stored document (content hash). The self-reported name is the only required
+  input (as everywhere records are written); every metadata field is optional.
+- Split rules (interpretation of the task text, no new policy): a group starts UNASSIGNED and its first
+  assignment is free; Independent/Hold-out → Development needs a reason, is logged and irreversible;
+  Development → Independent/Hold-out is refused; Independent ↔ Hold-out and any → Unassigned are refused;
+  groups in different sets cannot be joined (joining an unassigned group takes the other's set).
+- "Possibly the same document" = same normalised file name or same size with another hash; a hint only.
+- Reader layer = copy of the latest ORIGINAL analysis run of a report (never a correction) or the latest
+  drawing reading (read fields mapped to the validation tool's drawing columns); parameter = software
+  parameter id. The validation tool accepts these ids as reference names (printed-name maps unchanged).
+- Blind entry = the reader layer is hidden while a group is in Independent or Hold-out.
+- Seals record a manifest; they do not lock values (changes stay possible and are detected by "Check").
+- Export: one ZIP into a person-chosen local folder, `.part` then rename; verified values only in the
+  reference CSVs; report rows without a page are skipped and listed (a page is never guessed).

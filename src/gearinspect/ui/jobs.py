@@ -91,9 +91,11 @@ class _BatchWorker(QObject):
     updated = Signal(int, object)  # index, QueueItem
     finished = Signal(object)  # final list of QueueItem
 
-    def __init__(self, service: AnalysisService, items: list, mode: object, control: object) -> None:
+    def __init__(self, service: AnalysisService, items: list, mode: object, control: object,
+                 after: object = None) -> None:
         super().__init__()
         self._service, self._items, self._mode, self._control = service, items, mode, control
+        self._after = after
 
     @Slot()
     def run(self) -> None:
@@ -101,7 +103,7 @@ class _BatchWorker(QObject):
 
         try:
             result = run_queue(self._items, self._mode, self._service, self._control,  # type: ignore[arg-type]
-                               lambda i, item: self.updated.emit(i, item))
+                               lambda i, item: self.updated.emit(i, item), after=self._after)  # type: ignore[arg-type]
         except Exception:  # never let a worker die silently
             _log.exception("batch job failed")
             result = self._items
@@ -114,13 +116,13 @@ class BatchJob(QObject):
     updated = Signal(int, object)
     finished = Signal(object)
 
-    def __init__(self, service: AnalysisService, items: list, mode: object) -> None:
+    def __init__(self, service: AnalysisService, items: list, mode: object, after: object = None) -> None:
         super().__init__()
         from gearinspect.app.batch import BatchControl
 
         self.control = BatchControl()
         self._thread = QThread()
-        self._worker = _BatchWorker(service, items, mode, self.control)
+        self._worker = _BatchWorker(service, items, mode, self.control, after)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.updated.connect(self.updated)

@@ -94,6 +94,7 @@ class NewAnalysisPage(QWidget):
         buttons.addStretch(1)
         # 05F: several files or folders go to the batch queue below (processed one after another)
         self.batch = BatchPanel(tr, service)
+        self.external_busy = False  # 05G: the reference archive upload is running (one job at a time)
         self.batch.state_changed.connect(self._batch_state)
         self.batch.finished.connect(self.batch_finished)
         self.batch.open_run_requested.connect(self.open_run_requested)
@@ -196,7 +197,7 @@ class NewAnalysisPage(QWidget):
             self.start_analysis(self._file)
 
     def start_analysis(self, path: Path) -> None:
-        if self.running or self.batch.running:  # jobs run one after another
+        if self.running or self.batch.running or self.external_busy:  # jobs run one after another
             return
         self._file = path
         self._outcome = None
@@ -252,9 +253,10 @@ class NewAnalysisPage(QWidget):
         self.select_pdf.setEnabled(not self.running)
         self.add_drawing.setEnabled(not self.running)
         self.clear_drawing.setEnabled(self._drawing is not None and not self.running)
-        self.start.setEnabled(self._file is not None and not self.running and not self.batch.running)
+        self.start.setEnabled(self._file is not None and not self.running and not self.batch.running
+                              and not self.external_busy)
         self.select_pdf.setEnabled(not self.running and not self.batch.running)
-        self.batch.blocked = self.running
+        self.batch.blocked = self.running or self.external_busy
         self.batch._update_state()
         self.cancel.setEnabled(self.running)
         self.open_history.setVisible(self._outcome is not None and self._outcome.status is JobStatus.DONE)

@@ -79,6 +79,8 @@ Use configurable writable user directory, not app install folder. Backup DB usin
   or ENTERED; a value typed on the drawing page and taken over is ENTERED with that drawing as
   source. Changing a known value needs a reason.
 
+- `0008_reference_archive` (05G): additive only; eight append-only reference archive tables (see
+  "Reference Data Archive" below). Downgrade drops only these tables.
 ## Backup and restore (05B, `app/backup.py`)
 - Backup (Settings → "Back up now"): `backups/full_<stamp>/` with `database/inspection.db` (SQLite
   backup API, consistent while the app runs), `documents/` (originals, `.staging` skipped) and
@@ -99,9 +101,18 @@ Use configurable writable user directory, not app install folder. Backup DB usin
   > pointer file > default. The previous folder stays untouched; "Use the default folder" removes
   the pointer.
 
-## Planned for later S5 subtasks (not implemented yet)
-- Reference Data Archive (05G): `reference_items` (document, optional metadata, declared label as
-  metadata only), `reference_groups` (related documents, repeat measurements, copies) with the split
-  assigned per group, `reference_values` in three layers (reader output with reader version / user
-  correction / verified reference with verifier, date, reason), `reference_split_log` append-only,
-  seal manifests (hash list).
+## Reference Data Archive (05G, migration 0008, 2026-12-19)
+All tables append-only (triggers); current state = latest row.
+- `reference_items`: one entry per stored document (`document_id` unique, i.e. per content hash),
+  `created_by` (self-reported).
+- `reference_item_meta`: optional metadata per change: doc_type (REPORT/DRAWING/OTHER), vendor,
+  part_code, part_revision, source_note, licence_note, declared_label (OK/NOK; metadata only, never used
+  by any verdict), author.
+- `reference_groups`, `reference_memberships` (item → group, latest row per item), `reference_links`
+  (why two items were joined: RELATED / REPEAT / POSSIBLE_COPY).
+- `reference_split_log`: split per group (old → new, author, reason); no row = UNASSIGNED.
+- `reference_values`: layer READER / CORRECTION / VERIFIED, action SET / CLEAR, slot (parameter, page
+  from 1, case, flank L/R/"", tooth), value/lower/upper as Decimal text, unit, expected row status,
+  reader_version and source_run_id (reader layer), author, reason (required for VERIFIED).
+- `reference_seals`: split, author, note, canonical manifest JSON and its SHA-256.
+- Thumbnails are derived files in `derived/thumbnails/` (not in the database; capped at 50 MB).

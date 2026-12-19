@@ -27,3 +27,5 @@ Earlier subtasks add short notes here when they notice a usability gap they do n
   evidence buttons share the height); the evidence action buttons are cramped. Consider a separate
   detail view or a collapsible evidence pane.
 - 05D/05E: numbers are shown with a decimal point also in Turkish.
+- 05G: the Reference data page is dense (upload box, list and four detail tabs on one page; value table
+  columns are narrow at 1366×768). Consider a separate upload dialog and a wider value editor.

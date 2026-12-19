@@ -30,7 +30,7 @@ Read UI_DESIGN, DATABASE, ARCHITECTURE, DECISION_ENGINE, SECURITY and TEST_PLAN 
 | 05D | Parts library (`tasks/05d_parts_library.md`): searchable list; manual part creation; part card tabs (Summary / Revisions and technical data / Drawings / Reports / Notes / History; Comparison and Statistics only after 05H/05J); gear type and basic gear geometry with manual entry, unknown allowed and never required; link/unlink reports (append-only); uncertain identity separate (T25); no automatic merge without serial. | 05B, 05C |
 | 05E | Analysis list (`tasks/05e_analysis_list.md`): filters (date, part, vendor, three verdicts, real/synthetic, drawing, labels), search, sort, paging on table models; detail with three verdict cards and tabs; archive (logged). | 05A, 05B |
 | 05F | Batch import queue (`tasks/05f_batch_import.md`): multi-file/folder drop, sequential, per-file status, cancel/retry; modes "store and classify (no reading)" and "store and read"; T11, T31. | 05B |
-| 05G | Reference Data Archive (see below). | 05B, 05C, 05F |
+| 05G | Reference Data Archive (`tasks/05g_reference_archive.md`; see below). | 05B, 05C, 05F |
 | 05H | Drawing↔report comparison for user-confirmed same-part pairs: part number and revision compatibility, linked quantities, drawing requirements vs report limits, differences as conflicts; parameters with different definitions are not compared directly; no verdict. | 05C, 05D |
 | 05I | Excel: summary formatting, part workbook, filtered-list export, gear-data and comparison sheets; sheet IDs unchanged; T29. | 05D, 05E |
 | 05J | Statistics: counts, NOK distribution and trends per part/parameter (QPainter); explicit cohort and denominator; repeats, unknown identity and revisions separated; computed in Python; T25, T26. | 05D, 05E |

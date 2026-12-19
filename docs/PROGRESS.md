@@ -881,3 +881,7 @@ Gate: 05I done; 05J follows in the same batch.
 - Manual Windows test: `docs/MANUAL_TEST_05J.md`.
 
 Gate: 05J done. Batch 05E–05J complete; stop here (06A not started).
+
+## 2026-12-19 — Batch PR
+- Batch 05E–05J delivered as PR #19 (`claude/optimistic-meitner-a0r9nm` → main); not merged, waiting for
+  the user's Windows manual tests (`docs/MANUAL_TEST_05E.md` … `docs/MANUAL_TEST_05J.md`) and approval.

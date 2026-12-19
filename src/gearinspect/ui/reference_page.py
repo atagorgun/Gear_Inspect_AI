@@ -16,11 +16,13 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
     QSpinBox,
+    QScrollArea,
     QSplitter,
     QTableWidget,
     QTabWidget,
@@ -273,7 +275,12 @@ class ReferencePage(QWidget):
         list_layout.addWidget(self.table, 1)
         lower = QSplitter(Qt.Orientation.Horizontal)
         lower.addWidget(list_box)
-        lower.addWidget(self.detail)
+        # The detail tabs scroll instead of widening the page on narrow screens (1366 px, Windows fonts).
+        detail_scroll = QScrollArea()
+        detail_scroll.setWidgetResizable(True)
+        detail_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        detail_scroll.setWidget(self.detail)
+        lower.addWidget(detail_scroll)
         lower.setChildrenCollapsible(False)
         lower.setStretchFactor(0, 3)
         lower.setStretchFactor(1, 4)

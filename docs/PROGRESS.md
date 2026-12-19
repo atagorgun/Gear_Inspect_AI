@@ -885,3 +885,9 @@ Gate: 05J done. Batch 05E–05J complete; stop here (06A not started).
 ## 2026-12-19 — Batch PR
 - Batch 05E–05J delivered as PR #19 (`claude/optimistic-meitner-a0r9nm` → main); not merged, waiting for
   the user's Windows manual tests (`docs/MANUAL_TEST_05E.md` … `docs/MANUAL_TEST_05J.md`) and approval.
+- First Windows CI run of PR #19 failed one test on both Python versions:
+  `test_05a_shell::test_every_page_fits_common_screens[size0]`. With Windows font metrics the New analysis
+  page was 1453 px wide at 1366 px (05F queue buttons in one row, long drop text). Fix: the drop text
+  wraps, the queue buttons use two rows, and the Reference page detail tabs scroll horizontally instead
+  of widening the page. Local widths afterwards: every page ≤ 600 px (TR), Analyses 644 px (EN,
+  unchanged since 05D).

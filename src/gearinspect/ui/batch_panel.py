@@ -81,14 +81,18 @@ class BatchPanel(QGroupBox):
         for w in (self.add_files, self.add_folder, self.mode):
             row1.addWidget(w)
         row1.addStretch(1)
-        row2 = QHBoxLayout()
-        for w in (self.start_button, self.cancel_button, self.retry_button, self.clear_button):
-            row2.addWidget(w)
-        row2.addStretch(1)
+        # Two short rows so the panel fits 1366-pixel screens with Windows font metrics.
+        row2, row3 = QHBoxLayout(), QHBoxLayout()
+        for row, buttons in ((row2, (self.start_button, self.cancel_button)),
+                             (row3, (self.retry_button, self.clear_button))):
+            for w in buttons:
+                row.addWidget(w)
+            row.addStretch(1)
         layout = QVBoxLayout(self)
         layout.addLayout(row1)
         layout.addWidget(self.mode_note)
         layout.addLayout(row2)
+        layout.addLayout(row3)
         layout.addWidget(self.count_label)
         layout.addWidget(self.table, 1)
         self.retranslate()

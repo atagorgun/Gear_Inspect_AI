@@ -58,6 +58,7 @@ class NewAnalysisPage(QWidget):
         self.drop_area.setFrameShape(QFrame.Shape.StyledPanel)
         self.drop_area.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.drop_area.setMinimumHeight(70)
+        self.drop_area.setWordWrap(True)  # long TR text on wide Windows fonts must not widen the page
         self.select_pdf = QPushButton()
         self.select_pdf.clicked.connect(self._choose_file)
         self.file_label = QLabel()

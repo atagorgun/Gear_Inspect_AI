@@ -959,3 +959,11 @@ Gate: 06A done; 06B follows in the same batch.
 
 Gate: 06B done. Batch 06A–06B complete; stop here (05L, 05K, 04D and 06C not started).
 
+
+## 2026-12-19 — Batch PR 06A–06B
+- Delivered as PR #20 (`claude/optimistic-meitner-a0r9nm` → main). Not merged; waiting for the user's
+  Windows manual tests (`docs/MANUAL_TEST_06A.md`, `docs/MANUAL_TEST_06B.md`) and approval.
+- Windows CI run 46 on 4789d22: all 3 jobs passed.
+  - Python 3.12: 964 tests, 953 passed, 11 skipped, 0 failures.
+  - Python 3.13: 964 tests, 953 passed, 11 skipped, 0 failures.
+  - EXE build and smoke test OK. Artifact: `GearInspect-0.3.0-build46-windows-x64`.

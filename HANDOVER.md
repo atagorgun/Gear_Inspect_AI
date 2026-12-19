@@ -100,7 +100,7 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 
 ## 6. PRs, branches and CI
 - **Open PR:** batch 06A–06B from `claude/optimistic-meitner-a0r9nm` → main (number in `docs/PROGRESS.md`
-  under "Batch PR 06A–06B"). One commit per subtask (06A, 06B), then docs.
+  under "Batch PR 06A–06B": PR #20). One commit per subtask (06A, 06B), then docs.
 - **main:** merge of PR #19 (05E–05J).
 - **Other remote branches:** older task branches, already merged or historical:
   - `claude/04b…`, `04c…`, `04c1…`, `05a…`, `05b…`, `05c…`, `05d…`;

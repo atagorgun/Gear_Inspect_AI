@@ -10,6 +10,7 @@ linked automatically. The Comparison tab (05H) compares one linked drawing with 
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,8 @@ from .analysis_filters import ArchiveDialog
 from .comparison_tab import ComparisonTab
 from .common import heading, item
 from .tasks import BackgroundTask
+
+_log = logging.getLogger(__name__)
 
 LIST_COLUMNS = ("parts.col.code", "parts.col.name", "parts.col.customer", "parts.col.revisions",
                 "parts.col.drawings", "parts.col.reports")
@@ -369,6 +372,9 @@ class PartsPage(QWidget):
         actions.addWidget(self.analysis_button)
         actions.addWidget(self.upload_button)
         actions.addStretch(1)
+        self.book_button = QPushButton()  # 05I: part workbook in the interface language
+        self.book_button.clicked.connect(self._book_clicked)
+        actions.addWidget(self.book_button)
         self.archive_button = QPushButton()
         self.archive_button.clicked.connect(self._archive_clicked)
         actions.addWidget(self.archive_button)
@@ -788,6 +794,32 @@ class PartsPage(QWidget):
         self._set_message(self._tr.t("parts.error." + exc.code, detail=exc.detail))
         return exc.code
 
+    def _book_clicked(self) -> None:
+        part = self._service.parts.get_part(self._selected) if self._selected else None
+        if part is None:
+            return
+        language = self._tr.language
+        default = self._service.default_book_path(f"GearInspect_part_{part.raw_code}_{language}")
+        name, _ = QFileDialog.getSaveFileName(self, self._tr.t("pbook.title"), str(default), "Excel (*.xlsx)")
+        if name:
+            self.export_part(Path(name), overwrite=True)
+
+    def export_part(self, path: Path, *, overwrite: bool = False) -> Path | None:
+        """05I: the selected part's workbook (values, drawings, reports, gear data, comparison, notes)."""
+        if not self._selected:
+            return None
+        try:
+            out = self._service.export_part_workbook(self._selected, path, self._tr.language, overwrite=overwrite)
+        except PartRecordError as exc:
+            self._error(exc)
+            return None
+        except Exception as exc:
+            _log.exception("part workbook export failed")
+            self._set_message(self._tr.t("export.failed", detail=type(exc).__name__))
+            return None
+        self._set_message(self._tr.t("export.done", path=str(out)))
+        return out
+
     def _set_message(self, text: str) -> None:
         self.message.setText(text)
 
@@ -1205,6 +1237,8 @@ class PartsPage(QWidget):
         self.archive_button.setText(t("archive.restore_button" if self._selected in self._archived
                                       else "archive.button"))
         self.upload_button.setToolTip(t("parts.upload_drawing_tip"))
+        self.book_button.setText(t("pbook.button"))
+        self.book_button.setToolTip(t("pbook.button_tip"))
         for i, key in enumerate(TAB_KEYS):
             self.tabs.setTabText(i, t(key))
         self.part_values.retranslate(self._tr)

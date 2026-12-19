@@ -291,3 +291,12 @@ Record date, affected requirements, proposed change, reason, validation implicat
 - Requirements and report values are matched only by identical parameter id and compatible flank;
   the same printed symbol under different ids is listed as not comparable (DIFFERENT_DEFINITION).
 - Nothing is stored; no verdict is computed; existing drawing evaluation of runs is unchanged.
+
+## 2026-12-19 — 05I Excel extensions (implementation decisions)
+- "Summary formatting" = styling only. No cell of the analysis workbook changes, so earlier exports and
+  the snapshot check stay comparable. Colour is chosen from the verdict code already in the text.
+- Part and list workbooks are separate files with their own sheet IDs (P01–P07, L01–L02); the analysis
+  workbook keeps 01–08. They copy stored verdicts and compute none; a part workbook is not a part verdict.
+- The list export writes every filtered row (all pages), not only the visible page, and states that rows
+  are analyses, not parts.
+- The part workbook uses the interface language (no extra selector on the card, to keep it uncluttered).

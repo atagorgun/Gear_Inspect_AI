@@ -831,3 +831,28 @@ Gate: 05G done; 05H follows in the same batch.
 - Manual Windows test: `docs/MANUAL_TEST_05H.md`.
 
 Gate: 05H done; 05I follows in the same batch.
+
+## 2026-12-19 — Task 05I Excel extensions (`tasks/05i_excel.md`)
+
+### Implemented
+- Analysis workbook: summary formatting only (shaded bold headers, print title row, landscape fit to
+  width, verdict cell background from the code in the text). Sheet IDs 01–08, contents and the snapshot
+  check unchanged; `gear_info_rows` factored out so the part workbook reuses sheet 02's columns.
+- `reporting/workbooks.py`: part workbook P01–P07 (values with unknown explicit, drawings, reports with
+  verdicts as stored, gear data, comparison of every linked pair, notes) and filtered-list workbook
+  L01–L02; temp file → check → rename.
+- `service.export_part_workbook`, `service.export_run_list`, `service.default_book_path`.
+- UI: part card button "Part workbook…" (interface language); Analyses list bar "Export list…" (language
+  of the export selector, disabled for an empty list). ~58 TR/EN texts.
+
+### Tests
+- New `tests/test_05i_excel.py` (7 cases: run workbook formatting + check, part workbook TR/EN, empty part
+  and refusals, T29 for part code/name/revision/note/label, list export = filtered list, part card button).
+- Python 3.12: 917 passed, 1 skipped (PyInstaller not installed). Python 3.13: 918 passed.
+- Both changed pages checked at 1366×768 (minimum size 1116×705).
+
+### Known gaps
+- No batch summary workbook; part workbook language follows the interface (no separate selector).
+- Manual Windows test: `docs/MANUAL_TEST_05I.md`.
+
+Gate: 05I done; 05J follows in the same batch.

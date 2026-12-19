@@ -245,6 +245,8 @@ class HistoryPage(QWidget):
             self.export_language.addItem(code, code)
         self.export_button = QPushButton()
         self.export_button.clicked.connect(self._export_clicked)
+        self.export_list_button = QPushButton()  # 05I: the list as filtered, one row per analysis
+        self.export_list_button.clicked.connect(self._export_list_clicked)
         self.explain_button = QPushButton()
         self.explain_button.clicked.connect(self.explain_selected)
         self.cross_check_button = QPushButton()
@@ -285,6 +287,7 @@ class HistoryPage(QWidget):
         list_bar.addWidget(self.search, 1)
         list_bar.addWidget(self.filter_toggle)
         list_bar.addWidget(self.count_label)
+        list_bar.addWidget(self.export_list_button)
         list_bar.addWidget(self.prev_page)
         list_bar.addWidget(self.page_label)
         list_bar.addWidget(self.next_page)
@@ -465,6 +468,7 @@ class HistoryPage(QWidget):
         self._runs = analysis_list.page(self._filtered, self._page)
         pages = analysis_list.page_count(len(self._filtered))
         self.count_label.setText(t("history.count", shown=len(self._filtered), total=len(self._all)))
+        self.export_list_button.setEnabled(bool(self._filtered))
         self.page_label.setText(t("history.page", page=self._page + 1, pages=pages))
         self.prev_page.setEnabled(self._page > 0)
         self.next_page.setEnabled(self._page < pages - 1)
@@ -1139,6 +1143,29 @@ class HistoryPage(QWidget):
         self._show_message(self._tr.t("export.done", path=str(out)))
         return out
 
+    def _export_list_clicked(self) -> None:
+        language = str(self.export_language.currentData())
+        default = self._service.default_book_path(f"GearInspect_list_{language}")
+        name, _ = QFileDialog.getSaveFileName(self, self._tr.t("lbook.title"), str(default), "Excel (*.xlsx)")
+        if name:
+            self.export_list(Path(name), language, overwrite=True)
+
+    def export_list(self, path: Path, language: str, *, overwrite: bool = False) -> Path | None:
+        """05I: every row of the filtered list (all pages), in list order, with the filter described."""
+        from gearinspect.reporting.workbooks import describe_filter
+
+        codes = {r.part_id: r.part_code for r in self._all if r.part_id and r.part_code}
+        lines = describe_filter(self._filter, Translator(language), codes)
+        try:
+            out = self._service.export_run_list(list(self._filtered), lines, len(self._all), path, language,
+                                                overwrite=overwrite)
+        except Exception as exc:
+            _log.exception("list export failed")
+            self._show_message(self._tr.t("export.failed", detail=type(exc).__name__))
+            return None
+        self._show_message(self._tr.t("export.done", path=str(out)))
+        return out
+
     def _show_message(self, text: str) -> None:
         self._message = text
         self.message.setText(text)
@@ -1154,6 +1181,8 @@ class HistoryPage(QWidget):
         self.confirm_button.setText(t("review.confirm_button"))
         self.correct_button.setText(t("review.correct_button"))
         self.export_button.setText(t("export.button"))
+        self.export_list_button.setText(t("lbook.button"))
+        self.export_list_button.setToolTip(t("lbook.button_tip"))
         self.explain_button.setText(t("explain.button"))
         self.cross_check_button.setText(t("crosscheck.button"))
         self.confirm_requirement_button.setText(t("drawing.confirm_button"))

@@ -112,3 +112,8 @@ Sidebar group PARTS: "Parts library" (Ctrl+4), then "Drawings" (Ctrl+5). Loaded 
 - Tab "Comparison" after "Measurement reports": a scope note (no verdict), drawing and report pickers
   (only documents linked to the part), a one-line count summary and one table Topic / Item / Flank /
   Drawing states / Report states / Result / Note. No separate sidebar page.
+
+## Excel buttons (05I, 2026-12-19)
+- Part card action row: "Part workbook…" beside "Archive…" (interface language).
+- Analyses list bar: "Export list…" after the count (language of the selector beside "Export to Excel…").
+  No other new controls.

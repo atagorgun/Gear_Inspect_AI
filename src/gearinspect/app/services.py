@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -601,6 +603,54 @@ class AnalysisService:
         return compare_pair(view.info, view.requirements, run.observations, run.report_info,
                             drawing_link_revision=drawing_link.revision.revision_raw if drawing_link.revision else None,
                             report_link_revision=report_link.revision.revision_raw if report_link.revision else None)
+
+    def export_part_workbook(self, part_id: str, path: Path, language: str, *, overwrite: bool = False) -> Path:
+        """05I part workbook: values, drawings, reports (verdicts as stored), gear data and the 05H
+        comparison of every linked drawing x report pair. Nothing is evaluated here."""
+        from gearinspect.reporting.workbooks import PairResult, PartBook, export_part_workbook
+
+        part = self._parts.get_part(part_id)
+        if part is None:
+            raise PartRecordError("PART_NOT_FOUND", part_id)
+        values = self.part_values(part_id)
+        doc_ids = {v.source_document_id for v in values.values() if v.source_document_id}
+        names: dict[str, str] = {}
+        for doc_id in doc_ids:
+            doc = self._repo.get_document(doc_id)
+            names[doc_id] = doc["original_name"] if doc else "—"
+        drawings = self.part_drawings(part_id)
+        reports = sorted(self.part_reports(part_id), key=lambda r: r.run.created_at)
+        gear, pairs = [], []
+        for row, _link in drawings:
+            view = self.drawing_view(row.document_id)
+            if view is not None and view.info.gear_data:
+                gear.append((row.original_name, view.info))
+            for rep in reports:
+                report_name = rep.file_name or rep.run.id[:8]
+                try:
+                    pairs.append(PairResult(row.original_name, report_name,
+                                            self.part_comparison(part_id, row.document_id, rep.run.id)))
+                except PartRecordError as exc:
+                    pairs.append(PairResult(row.original_name, report_name, None, exc.code))
+        book = PartBook(part=part, archived=part_id in self._parts.archived_ids(ObjectType.PART),
+                        revisions=self._parts.revisions(part_id), values=values, doc_names=names,
+                        drawings=drawings, reports=reports, gear=gear, pairs=pairs, notes=self.part_notes(part_id))
+        return export_part_workbook(book, path, Translator(language), overwrite=overwrite)
+
+    def export_run_list(self, rows: list[analysis_list.RunRow], filter_lines: list[tuple[str, str]], total: int,
+                        path: Path, language: str, *, overwrite: bool = False) -> Path:
+        """05I: the analyses list exactly as filtered (one row per run, not per part)."""
+        from gearinspect.reporting.workbooks import export_list_workbook
+
+        return export_list_workbook(rows, filter_lines, total, path, Translator(language), overwrite=overwrite)
+
+    def default_book_path(self, stem: str) -> Path:
+        from gearinspect.reporting.excel import unique_path
+
+        assert self.exports_dir is not None
+        safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("._") or "GearInspect"
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        return unique_path(self.exports_dir, f"{safe}_{stamp}.xlsx")
 
     def _part_report(self, run: RunSummary, link: RunLink | None) -> PartReport:
         snapshot = self._repo.get_run_snapshot(run.id)

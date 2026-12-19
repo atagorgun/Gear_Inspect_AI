@@ -66,6 +66,7 @@ hiddenimports = [
     "gearinspect.persistence.schema",
     # lazily imported on first use
     "gearinspect.reporting.excel",
+    "gearinspect.reporting.workbooks",
     "gearinspect.app.selftest",
     # SVG icons (Lucide) are rendered with QtSvg
     "PySide6.QtSvg",

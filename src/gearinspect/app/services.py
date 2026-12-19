@@ -25,13 +25,33 @@ from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
 from gearinspect.persistence.repository import OpenItems, Repository, RunSummary
-from gearinspect.persistence.parts_repository import PartsRepository, RunLink
+from gearinspect.domain.parts import ValueSource, normalize_part_code, normalize_revision
+from gearinspect.persistence.drawing_repository import DrawingRepository, DrawingRow
+from gearinspect.persistence.parts_repository import PartRecordError, PartsRepository, RevisionSummary, RunLink
 
 from . import backup, corrections, library, synthetic_demo
 from .config import DataPaths
 from .importer import DocumentStore
-from .drawings import confirm_gear_value, confirm_requirement, correct_gear_value
-from .pipeline import CancelToken, JobOutcome, Stage, analyze_pdf, attach_drawing
+from .drawings import (
+    DrawingView,
+    confirm_drawing_requirement,
+    confirm_drawing_value,
+    confirm_gear_value,
+    confirm_requirement,
+    correct_drawing_value,
+    correct_gear_value,
+    drawing_view,
+)
+from .pipeline import (
+    CancelToken,
+    DrawingOutcome,
+    JobOutcome,
+    JobStatus,
+    Stage,
+    analyze_pdf,
+    attach_drawing,
+    read_drawing,
+)
 
 
 @dataclass
@@ -56,6 +76,7 @@ class AnalysisService:
         self._store = DocumentStore(paths.root) if paths else None
         self._ocr = ocr  # None: OCR disabled (scanned pages -> OCR_UNAVAILABLE)
         self._parts = PartsRepository(repository.engine)
+        self._drawings = DrawingRepository(repository.engine)
         if isinstance(ocr, OcrProvider) and paths is not None and ocr.configured_program is None:
             ocr.set_configured_program(user_settings.load_program(paths.root))
 
@@ -274,6 +295,93 @@ class AnalysisService:
     def run_part_links(self, run_ids: list[str]) -> dict[str, RunLink]:
         """Current part link per run (absent = not linked to a part)."""
         return self._parts.run_links(run_ids)
+
+    # -- drawings page (05C): no run, no verdict ------------------------------------------------
+    def read_drawing(self, path: Path, *, cancel: CancelToken | None = None,
+                     progress: Callable[[Stage], None] = lambda _s: None, reread: bool = False) -> DrawingOutcome:
+        if self._store is None:
+            raise RuntimeError("document store not configured")
+        return read_drawing(path, repository=self._repo, store=self._store, ocr=self._ocr, cancel=cancel,
+                            progress=progress, reread=reread)
+
+    def reread_drawing(self, document_id: str | UUID, *, cancel: CancelToken | None = None,
+                       progress: Callable[[Stage], None] = lambda _s: None) -> DrawingOutcome:
+        """Read the stored original again (e.g. after OCR was installed); the new reading is added."""
+        doc = self._repo.get_document(document_id)
+        if doc is None or not doc["stored_path"] or self._store is None:
+            return DrawingOutcome(JobStatus.FAILED, "DOCUMENT_NOT_STORED")
+        return self.read_drawing(self._store.path_for(doc["stored_path"]), cancel=cancel, progress=progress,
+                                 reread=True)
+
+    def list_drawings(self) -> list[DrawingRow]:
+        return self._drawings.list_drawings()
+
+    def drawing_view(self, document_id: str | UUID) -> DrawingView | None:
+        return drawing_view(self._repo, self._drawings, document_id)
+
+    def drawing_readings(self, document_id: str | UUID) -> list[Any]:
+        return self._drawings.readings(document_id)
+
+    def drawing_decisions(self, document_id: str | UUID) -> list[Any]:
+        return self._repo.drawing_review_history(document_id)
+
+    def drawing_links(self, document_ids: list[str] | None = None) -> dict[str, RunLink]:
+        return self._parts.drawing_links(document_ids)
+
+    def confirm_drawing_requirement(self, document_id: str | UUID, requirement_id: UUID, *, author: str,
+                                    reason: str) -> RequirementReview:
+        return confirm_drawing_requirement(self._repo, self._drawings, document_id, requirement_id,
+                                           author=author, reason=reason)
+
+    def correct_drawing_value(self, document_id: str | UUID, **kwargs: Any) -> Any:
+        return correct_drawing_value(self._repo, self._drawings, document_id, **kwargs)
+
+    def confirm_drawing_value(self, document_id: str | UUID, field_id: UUID, *, author: str, reason: str) -> Any:
+        return confirm_drawing_value(self._repo, self._drawings, document_id, field_id, author=author,
+                                     reason=reason)
+
+    def add_drawing_revision(self, document_id: str | UUID, part_id: str, revision_text: str, *,
+                             author: str) -> RevisionSummary:
+        """Add a revision to a part from the drawings page. Exactly the text read from this drawing is
+        recorded as READ (source: this drawing); any other text as ENTERED by the person."""
+        view = self.drawing_view(document_id)
+        read = (view.info.revision_raw or "").strip() if view is not None else ""
+        text = revision_text.strip()
+        if read and text == read:
+            return self._parts.add_revision(part_id, text, author=author, source=ValueSource.READ,
+                                            source_document_id=str(document_id))
+        return self._parts.add_revision(part_id, text, author=author)
+
+    def link_drawing(self, document_id: str | UUID, part_id: str, *, author: str, revision_id: str | None = None,
+                     reason: str = "", accept_mismatch: bool = False) -> None:
+        """Link a drawing to a part (and optionally a revision; none is chosen automatically).
+
+        If the part number or revision read from the drawing differs from the chosen one, the link is
+        refused unless the person confirms the mismatch with a reason (the reading may be wrong, or the
+        drawing may belong elsewhere: a person decides, never the program)."""
+        view = self.drawing_view(document_id)
+        part = self._parts.get_part(part_id)
+        if part is None:
+            raise PartRecordError("PART_NOT_FOUND", part_id)
+        mismatch = []
+        if view is not None and (view.info.part_number_raw or "").strip():
+            if normalize_part_code(view.info.part_number_raw or "") != part.normalized_code:
+                mismatch.append("PART_DIFFERS_FROM_DRAWING")
+        if view is not None and revision_id is not None and (view.info.revision_raw or "").strip():
+            rev = next((r for r in self._parts.revisions(part_id) if r.id == revision_id), None)
+            if rev is not None and normalize_revision(rev.revision_raw) != normalize_revision(view.info.revision_raw or ""):
+                mismatch.append("REVISION_DIFFERS_FROM_DRAWING")
+        if mismatch and not accept_mismatch:
+            raise PartRecordError(mismatch[0], ", ".join(mismatch))
+        if mismatch and not reason.strip():
+            raise PartRecordError("MISMATCH_REASON_REQUIRED", ", ".join(mismatch))
+        self._parts.link_drawing(str(document_id), part_id, author=author, revision_id=revision_id, reason=reason)
+
+    def unlink_drawing(self, document_id: str | UUID, *, author: str, reason: str) -> None:
+        self._parts.unlink_drawing(str(document_id), author=author, reason=reason)
+
+    def drawing_link_history(self, document_id: str | UUID) -> list[dict[str, Any]]:
+        return self._parts.drawing_link_history(str(document_id))
 
     @property
     def data_root(self) -> Path | None:

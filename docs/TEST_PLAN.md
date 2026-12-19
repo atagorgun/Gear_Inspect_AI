@@ -43,7 +43,7 @@ Run pytest for domain, parser, integration, storage, export; UI smoke tests offs
 
 Validation metrics: exact numeric/unit extraction and provenance, mapping accuracy, false OK/NOK, abstention/coverage, grade correctness, citation validity, plot qualitative accuracy, processing time, memory/VRAM and UI responsiveness. Hard gates: all implemented deterministic reference tests pass, zero false OK in held-out validated corpus, zero ungrounded references accepted, no external runtime traffic, preserve audit history. Report sample counts and observed errors, not general guarantee. Engineer independently reviews applicable standards, decision policy, real vendor report labels and all known exceptions before operational pilot. No automatic acceptance ever.
 
-## S5 additions (05A–05K)
+## S5 additions (05A–05L)
 
 | ID | Case | Expected |
 |---|---|---|
@@ -59,3 +59,5 @@ Validation metrics: exact numeric/unit extraction and provenance, mapping accura
 | T46 | sidebar, shortcuts, TR/EN switch at 1366×768 | all pages reachable by keyboard, texts switch instantly, no clipped controls |
 | T47 | archive (hide) an item | hidden, logged, restorable; nothing physically deleted |
 | T48 | declared OK/NOK label on a reference document | no effect on device, program or human verdict |
+| T49 | drawing read on the Drawings page, value corrected or requirement confirmed there | no run and no verdict created; reading kept unchanged; decision applied to a later analysis of the same drawing |
+| T50 | drawing linked to a part whose number/revision differs from what was read | refused unless a person confirms with a reason; revision never chosen automatically |

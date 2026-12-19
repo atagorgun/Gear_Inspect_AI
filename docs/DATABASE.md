@@ -51,6 +51,23 @@ Use configurable writable user directory, not app install folder. Backup DB usin
   - `archive_records` (object, ARCHIVE / RESTORE, author, mandatory reason). No physical delete.
   - Downgrade to `0004_drawings_library` drops only these tables, triggers and the index.
 
+- `0006_drawing_reviews` (05C): additive only. `drawing_reviews` (append-only): decisions about a
+  drawing made on the Drawings page without an analysis run — requirement confirmations (`CONFIRM`)
+  and gear-data corrections/confirmations (`GEAR_DATA_*`), with drawing document, requirement key or
+  gear-data slot, the reading shown at the time, self-reported author, reason and the decision as
+  JSON. The same decisions made in an analysis stay in `requirement_reviews` (they create a new run).
+  Both logs are read together per drawing document, so a decision applies to every later reading
+  and analysis of exactly that drawing (gear-data entries only where the reading still says what the
+  replaced value said). Downgrade to 0005 drops only this table.
+- Drawing readings (05C): `drawing_readings.snapshot_json` keeps a reading exactly as the reader
+  produced it (`{"format": 1, "info", "requirements", "warnings"}`; no decision applied);
+  `reader_version` = reader id + version. The Drawings page keeps every explicit reading ("Read
+  again" adds one). An analysis with a drawing registers the drawing and keeps its first reading per
+  reader version. Drawings used by analyses before 05C are listed from `analysis_runs` and get a
+  reading when the user chooses "Read again".
+- Drawing links (05C): `part_links` with object type `DRAWING`, object id = the drawing's document id;
+  the drawing must have a reading (`drawing_documents` row) first.
+
 ## Backup and restore (05B, `app/backup.py`)
 - Backup (Settings → "Back up now"): `backups/full_<stamp>/` with `database/inspection.db` (SQLite
   backup API, consistent while the app runs), `documents/` (originals, `.staging` skipped) and

@@ -14,7 +14,7 @@ from PySide6.QtGui import QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 ICON_NAMES = (
-    "book-open", "clock", "file-plus", "file-up", "hard-drive", "house", "list", "loader",
+    "book-open", "clock", "drafting-compass", "file-plus", "file-up", "hard-drive", "house", "list", "loader",
     "panel-left-close", "panel-left-open", "play", "scan-text", "settings", "shield-alert",
     "triangle-alert", "wifi-off",
 )

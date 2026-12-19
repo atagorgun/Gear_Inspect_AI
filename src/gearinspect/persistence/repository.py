@@ -35,6 +35,7 @@ from .schema import (
     library_documents,
     library_pages,
     ocr_pages,
+    drawing_reviews,
     requirement_reviews,
 )
 
@@ -307,13 +308,47 @@ class Repository:
                 author=review.author, reason=review.reason, snapshot_json=to_json(review)))
 
     def confirmed_requirement_keys(self, drawing_document_id: UUID | str) -> frozenset[str]:
+        """Requirement keys a person confirmed for this drawing, in an analysis or on the drawings page."""
         with self._engine.connect() as conn:
             keys = conn.execute(
                 select(requirement_reviews.c.requirement_key)
                 .where(requirement_reviews.c.drawing_document_id == str(drawing_document_id))
                 .where(requirement_reviews.c.action == "CONFIRM")
             ).scalars().all()
-        return frozenset(keys)
+            page = conn.execute(
+                select(drawing_reviews.c.review_key)
+                .where(drawing_reviews.c.drawing_document_id == str(drawing_document_id))
+                .where(drawing_reviews.c.action == "CONFIRM")
+            ).scalars().all()
+        return frozenset(keys) | frozenset(page)
+
+    def save_drawing_review(self, review: RequirementReview | GearDataReview, *,
+                            reading_id: UUID | str | None) -> None:
+        """A decision made on the drawings page (05C): no run is created or changed."""
+        if review.source_run_id is not None or review.new_run_id is not None:
+            raise ValueError("a drawings-page decision has no run")
+        key = review.requirement_key if isinstance(review, RequirementReview) else review.slot
+        with self._engine.begin() as conn:
+            conn.execute(drawing_reviews.insert().values(
+                id=str(review.id), created_at=review.created_at.isoformat(),
+                drawing_document_id=str(review.drawing_document_id), review_key=key, action=review.action,
+                reading_id=str(reading_id) if reading_id else None, author=review.author, reason=review.reason,
+                snapshot_json=to_json(review)))
+
+    def drawing_review_history(self, drawing_document_id: UUID | str) -> list[RequirementReview | GearDataReview]:
+        """Every person's decision about this drawing (analyses and drawings page), oldest first."""
+        out: list[tuple[str, RequirementReview | GearDataReview]] = []
+        with self._engine.connect() as conn:
+            for table in (requirement_reviews, drawing_reviews):
+                rows = conn.execute(
+                    select(table.c.created_at, table.c.action, table.c.snapshot_json)
+                    .where(table.c.drawing_document_id == str(drawing_document_id))
+                ).all()
+                for created, action, snap in rows:
+                    cls = GearDataReview if action in GEAR_DATA_ACTIONS else RequirementReview
+                    out.append((created, from_jsonable(cls, json.loads(snap))))
+        out.sort(key=lambda x: x[0])
+        return [r for _c, r in out]
 
     def requirement_reviews_for_runs(self, run_ids: list[str]) -> list[RequirementReview]:
         with self._engine.connect() as conn:
@@ -340,14 +375,17 @@ class Repository:
                 author=review.author, reason=review.reason, snapshot_json=to_json(review)))
 
     def gear_data_reviews(self, drawing_document_id: UUID | str) -> list[GearDataReview]:
+        """Gear-data decisions about this drawing from analyses and the drawings page, oldest first."""
+        rows: list[tuple[str, str]] = []
         with self._engine.connect() as conn:
-            rows = conn.execute(
-                select(requirement_reviews.c.snapshot_json)
-                .where(requirement_reviews.c.drawing_document_id == str(drawing_document_id))
-                .where(requirement_reviews.c.action.in_(GEAR_DATA_ACTIONS))
-                .order_by(requirement_reviews.c.created_at)
-            ).scalars().all()
-        return [from_jsonable(GearDataReview, json.loads(r)) for r in rows]
+            for table in (requirement_reviews, drawing_reviews):
+                rows += conn.execute(
+                    select(table.c.created_at, table.c.snapshot_json)
+                    .where(table.c.drawing_document_id == str(drawing_document_id))
+                    .where(table.c.action.in_(GEAR_DATA_ACTIONS))
+                ).all()
+        rows.sort(key=lambda r: r[0])
+        return [from_jsonable(GearDataReview, json.loads(snap)) for _c, snap in rows]
 
     def gear_data_corrections(self, drawing_document_id: UUID | str
                               ) -> list[tuple[str, GearDataField, str | None]]:

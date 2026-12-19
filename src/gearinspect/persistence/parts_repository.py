@@ -28,6 +28,7 @@ from gearinspect.domain.parts import (
 from .schema import (
     analysis_runs,
     archive_records,
+    drawing_documents,
     label_assignments,
     labels,
     part_links,
@@ -206,14 +207,62 @@ class PartsRepository:
         self._insert_link(run_id, LinkAction.UNLINK, None, None, who, why)
 
     def _insert_link(self, run_id: str, action: LinkAction, part_id: str | None, revision_id: str | None,
-                     author: str, reason: str | None) -> None:
+                     author: str, reason: str | None, object_type: ObjectType = ObjectType.RUN) -> None:
         with self._engine.begin() as conn:
-            exists = conn.execute(select(analysis_runs.c.id).where(analysis_runs.c.id == str(run_id))).first()
-            if not exists:
-                raise PartRecordError("RUN_NOT_FOUND", str(run_id))
+            if object_type is ObjectType.RUN:
+                exists = conn.execute(select(analysis_runs.c.id).where(analysis_runs.c.id == str(run_id))).first()
+                if not exists:
+                    raise PartRecordError("RUN_NOT_FOUND", str(run_id))
+            else:
+                exists = conn.execute(select(drawing_documents.c.id)
+                                      .where(drawing_documents.c.document_id == str(run_id))).first()
+                if not exists:
+                    raise PartRecordError("DRAWING_NOT_FOUND", str(run_id))
             conn.execute(part_links.insert().values(
-                id=str(uuid4()), created_at=_now(), object_type=ObjectType.RUN.value, object_id=str(run_id),
+                id=str(uuid4()), created_at=_now(), object_type=object_type.value, object_id=str(run_id),
                 action=action.value, part_id=part_id, revision_id=revision_id, author=author, reason=reason))
+
+    # -- drawings (05C): object id = the drawing's document id --------------------------------------
+    def link_drawing(self, document_id: str, part_id: str, *, author: str, revision_id: str | None = None,
+                     reason: str | None = None) -> None:
+        who = _required(author, "AUTHOR_REQUIRED")
+        if self.get_part(part_id) is None:
+            raise PartRecordError("PART_NOT_FOUND", part_id)
+        if revision_id is not None and revision_id not in {r.id for r in self.revisions(part_id)}:
+            raise PartRecordError("REVISION_NOT_OF_PART", revision_id)
+        self._insert_link(document_id, LinkAction.LINK, part_id, revision_id, who, (reason or "").strip() or None,
+                          ObjectType.DRAWING)
+
+    def unlink_drawing(self, document_id: str, *, author: str, reason: str) -> None:
+        who = _required(author, "AUTHOR_REQUIRED")
+        why = _required(reason, "REASON_REQUIRED")
+        self._insert_link(document_id, LinkAction.UNLINK, None, None, who, why, ObjectType.DRAWING)
+
+    def drawing_links(self, document_ids: list[str] | None = None) -> dict[str, RunLink]:
+        """Current link per drawing document (absent = not linked to a part)."""
+        with self._engine.connect() as conn:
+            query = (select(part_links).where(part_links.c.object_type == ObjectType.DRAWING.value)
+                     .order_by(part_links.c.created_at, literal_column("part_links.rowid")))
+            if document_ids is not None:
+                query = query.where(part_links.c.object_id.in_([str(d) for d in document_ids]))
+            rows = conn.execute(query).all()
+            part_rows = {r.id: _part(r) for r in conn.execute(select(parts)).all()}
+            rev_rows = {r.id: _revision(r) for r in conn.execute(select(part_revisions)).all()}
+        latest: dict[str, Any] = {}
+        for row in rows:
+            latest[row.object_id] = row
+        return {doc: RunLink(part=part_rows.get(row.part_id) if row.action == LinkAction.LINK.value else None,
+                             revision=rev_rows.get(row.revision_id) if row.revision_id else None,
+                             linked_run_id=doc, author=row.author, created_at=row.created_at)
+                for doc, row in latest.items()}
+
+    def drawing_link_history(self, document_id: str) -> list[dict[str, Any]]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(select(part_links).where(part_links.c.object_type == ObjectType.DRAWING.value)
+                                .where(part_links.c.object_id == str(document_id))
+                                .order_by(part_links.c.created_at, literal_column("part_links.rowid"))
+                                ).mappings().all()
+        return [dict(r) for r in rows]
 
     def run_links(self, run_ids: list[str] | None = None) -> dict[str, RunLink]:
         """Current link per run (runs without any link record are absent = not linked)."""

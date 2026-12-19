@@ -1,6 +1,6 @@
 # Measurement report readers — open items for Task 04D
 
-> **Suspended (2026-12-18, user decision).** 04D is on hold while 05A–05K run. All items below stay open (not done, not deleted). Reader code is not changed and statuses stay candidate.
+> **Suspended (2026-12-18, user decision).** 04D is on hold while 05A–05L run. All items below stay open (not done, not deleted). Reader code is not changed and statuses stay candidate.
 
 ## Klingelnberg reader
 

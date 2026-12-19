@@ -8,7 +8,7 @@ drawing scope -> achieved grade for the drawing's tolerance basis.
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -28,6 +28,7 @@ from gearinspect.domain.enums import (
 from gearinspect.domain.gear_data import (
     KEY_BY_ID,
     add_user_entry,
+    apply_corrections,
     effective_fields,
     field_signature,
     field_slot,
@@ -45,6 +46,7 @@ from gearinspect.domain.models import (
     RequirementReview,
 )
 from gearinspect.parsers.gear_values import parse_value
+from gearinspect.persistence.drawing_repository import DrawingRepository, StoredReading
 from gearinspect.persistence.repository import Repository
 from gearinspect.domain.validation import Issue
 from gearinspect.rules.grades import achieved_grades
@@ -136,6 +138,22 @@ def rerun(repo: Repository, run: AnalysisRun, observations: tuple[Observation, .
     return new_run
 
 
+def _confirmable_requirement(requirements: tuple[Requirement, ...], requirement_id: UUID) -> Requirement:
+    req = next((r for r in requirements if r.id == requirement_id), None)
+    if req is None:
+        raise RequirementReviewError("requirement not found")
+    if req.verification_state is VerificationState.CONFLICT:
+        raise RequirementReviewError("conflicting requirement cannot be confirmed")
+    if req.verification_state is VerificationState.HUMAN_VERIFIED:
+        raise RequirementReviewError("requirement already confirmed")
+    if req.verification_state is not VerificationState.CANDIDATE:
+        # VERIFIED needs no confirmation; UNREADABLE has no reading to confirm.
+        raise RequirementReviewError(f"only candidate requirements can be confirmed ({req.verification_state})")
+    if not req.evidence:
+        raise RequirementReviewError("requirement has no source evidence")
+    return req
+
+
 def confirm_requirement(repo: Repository, run_id: UUID | str, requirement_id: UUID, *, author: str,
                         reason: str) -> tuple[AnalysisRun, RequirementReview]:
     """Human confirms one drawing requirement as read from the drawing -> a NEW run.
@@ -151,19 +169,7 @@ def confirm_requirement(repo: Repository, run_id: UUID | str, requirement_id: UU
         raise RequirementReviewError("run not found")
     if run.drawing is None:
         raise RequirementReviewError("run has no drawing")
-    try:
-        req = run.drawing.requirement(requirement_id)
-    except KeyError:
-        raise RequirementReviewError("requirement not found") from None
-    if req.verification_state is VerificationState.CONFLICT:
-        raise RequirementReviewError("conflicting requirement cannot be confirmed")
-    if req.verification_state is VerificationState.HUMAN_VERIFIED:
-        raise RequirementReviewError("requirement already confirmed")
-    if req.verification_state is not VerificationState.CANDIDATE:
-        # VERIFIED needs no confirmation; UNREADABLE has no reading to confirm.
-        raise RequirementReviewError(f"only candidate requirements can be confirmed ({req.verification_state})")
-    if not req.evidence:
-        raise RequirementReviewError("requirement has no source evidence")
+    req = _confirmable_requirement(run.drawing.requirements, requirement_id)
     info = run.drawing.drawing
     review_time = datetime.now(timezone.utc)
     original = original_requirements(run.drawing)
@@ -219,19 +225,13 @@ def _save_gear_review(repo: Repository, run: AnalysisRun, info: DrawingInfo, new
     return new_run, review
 
 
-def correct_gear_value(repo: Repository, run_id: UUID | str, *, raw_value: str, author: str, reason: str,
-                       field_id: UUID | None = None, sheet_id: UUID | None = None, key: str | None = None,
-                       plane: ReferencePlane = ReferencePlane.UNSPECIFIED) -> tuple[AnalysisRun, GearDataReview]:
-    """A person enters the value of one drawing gear parameter -> a NEW run.
-
-    With ``field_id`` the entry replaces that field (it stays in the snapshot as read); with
-    ``sheet_id`` and ``key`` it adds a value the reader did not find. The text is parsed with
-    the same rules as a printed value (unit required unless the drawing's units row or the
-    parameter defines it); text that cannot be parsed is refused, never guessed.
-    """
+def build_gear_correction(info: DrawingInfo, *, raw_value: str, author: str, reason: str,
+                          field_id: UUID | None = None, sheet_id: UUID | None = None, key: str | None = None,
+                          plane: ReferencePlane = ReferencePlane.UNSPECIFIED
+                          ) -> tuple[GearDataField, str, GearDataField | None, DrawingInfo]:
+    """Check and build a person's entry for one gear value (entry, slot, replaced field, new info)."""
     if not author.strip() or not reason.strip():
         raise GearDataReviewError("author and reason are required")
-    run, info = _drawing_run(repo, run_id)
     target: GearDataField | None = None
     section = DrawingSection.GEAR_TABLE
     if field_id is not None:
@@ -266,6 +266,24 @@ def correct_gear_value(repo: Repository, run_id: UUID | str, *, raw_value: str, 
     slot = field_slot(info, target) if target else (
         f"p{sheet.page_index}s{sheet.index_on_page}|{section.value}|{key}|{plane.value}")
     new_info = add_user_entry(info, entry)
+    return entry, slot, target, new_info
+
+
+def correct_gear_value(repo: Repository, run_id: UUID | str, *, raw_value: str, author: str, reason: str,
+                       field_id: UUID | None = None, sheet_id: UUID | None = None, key: str | None = None,
+                       plane: ReferencePlane = ReferencePlane.UNSPECIFIED) -> tuple[AnalysisRun, GearDataReview]:
+    """A person enters the value of one drawing gear parameter -> a NEW run.
+
+    With ``field_id`` the entry replaces that field (it stays in the snapshot as read); with
+    ``sheet_id`` and ``key`` it adds a value the reader did not find. The text is parsed with
+    the same rules as a printed value (unit required unless the drawing's units row or the
+    parameter defines it); text that cannot be parsed is refused, never guessed.
+    """
+    if not author.strip() or not reason.strip():
+        raise GearDataReviewError("author and reason are required")
+    run, info = _drawing_run(repo, run_id)
+    entry, slot, target, new_info = build_gear_correction(info, raw_value=raw_value, author=author, reason=reason,
+                                                          field_id=field_id, sheet_id=sheet_id, key=key, plane=plane)
     return _save_gear_review(repo, run, info, new_info, entry, slot, target, "GEAR_DATA_CORRECTION")
 
 
@@ -275,6 +293,15 @@ def confirm_gear_value(repo: Repository, run_id: UUID | str, field_id: UUID, *, 
     if not author.strip() or not reason.strip():
         raise GearDataReviewError("author and reason are required")
     run, info = _drawing_run(repo, run_id)
+    entry, slot, target, new_info = build_gear_confirmation(info, field_id, author=author, reason=reason)
+    return _save_gear_review(repo, run, info, new_info, entry, slot, target, "GEAR_DATA_CONFIRMATION")
+
+
+def build_gear_confirmation(info: DrawingInfo, field_id: UUID, *, author: str, reason: str
+                            ) -> tuple[GearDataField, str, GearDataField, DrawingInfo]:
+    """Check and build a person's confirmation of one read value (entry, slot, field, new info)."""
+    if not author.strip() or not reason.strip():
+        raise GearDataReviewError("author and reason are required")
     target = _effective(info, field_id)
     if target.origin is ValueOrigin.CALCULATED:
         raise GearDataReviewError("a calculated value is not on the drawing and cannot be confirmed as read")
@@ -285,6 +312,101 @@ def confirm_gear_value(repo: Repository, run_id: UUID | str, field_id: UUID, *, 
         raise GearDataReviewError("value already confirmed")
     entry = replace(target, id=uuid4(), verification_state=VerificationState.HUMAN_VERIFIED, supersedes=target.id,
                     author=author.strip(), reason=reason.strip(), created_at=datetime.now(timezone.utc))
-    new_info = add_user_entry(info, entry)
-    return _save_gear_review(repo, run, info, new_info, entry, field_slot(info, target), target,
-                             "GEAR_DATA_CONFIRMATION")
+    return entry, field_slot(info, target), target, add_user_entry(info, entry)
+
+
+# -- standalone drawings page (05C): decisions without an analysis run ---------------------------
+@dataclass(frozen=True)
+class DrawingView:
+    """The latest reading of a drawing with every person's decision about it applied.
+
+    Nothing here is a verdict: a drawing alone is never evaluated. ``reading`` is kept as read.
+    """
+
+    document_id: UUID
+    reading: StoredReading
+    info: DrawingInfo
+    requirements: tuple[Requirement, ...]
+    reading_count: int
+
+
+def drawing_view(repo: Repository, drawings: DrawingRepository, document_id: UUID | str) -> DrawingView | None:
+    readings = drawings.readings(document_id)
+    if not readings:
+        return None
+    reading = readings[-1]
+    info = reading.info
+    if info.gear_data is not None:
+        corrections = repo.gear_data_corrections(document_id)
+        if corrections:
+            info = apply_corrections(info, corrections)
+    confirmed = repo.confirmed_requirement_keys(document_id)
+    requirements = tuple(
+        replace(r, verification_state=VerificationState.HUMAN_VERIFIED)
+        if r.key in confirmed and r.verification_state is not VerificationState.CONFLICT else r
+        for r in reading.requirements)
+    return DrawingView(document_id=UUID(str(document_id)), reading=reading, info=info,
+                       requirements=requirements, reading_count=len(readings))
+
+
+def _view(repo: Repository, drawings: DrawingRepository, document_id: UUID | str,
+          error: type[ValueError]) -> DrawingView:
+    view = drawing_view(repo, drawings, document_id)
+    if view is None:
+        raise error("drawing has no reading")
+    return view
+
+
+def confirm_drawing_requirement(repo: Repository, drawings: DrawingRepository, document_id: UUID | str,
+                                requirement_id: UUID, *, author: str, reason: str) -> RequirementReview:
+    """Confirm one requirement as read, on the drawings page: logged for this exact drawing, no run."""
+    if not author.strip() or not reason.strip():
+        raise RequirementReviewError("author and reason are required")
+    view = _view(repo, drawings, document_id, RequirementReviewError)
+    req = _confirmable_requirement(view.requirements, requirement_id)
+    review = RequirementReview(created_at=datetime.now(timezone.utc), drawing_document_id=view.document_id,
+                               requirement_key=req.key, source_run_id=None, new_run_id=None, requirement=req,
+                               author=author.strip(), reason=reason.strip())
+    repo.save_drawing_review(review, reading_id=view.reading.id)
+    return review
+
+
+def _gear_view(repo: Repository, drawings: DrawingRepository, document_id: UUID | str) -> DrawingView:
+    view = _view(repo, drawings, document_id, GearDataReviewError)
+    if view.info.gear_data is None:
+        raise GearDataReviewError("drawing has no gear data")
+    return view
+
+
+def _save_page_gear_review(repo: Repository, view: DrawingView, entry: GearDataField, slot: str,
+                           replaced: GearDataField | None, action: str) -> GearDataReview:
+    review = GearDataReview(created_at=entry.created_at or datetime.now(timezone.utc),
+                            drawing_document_id=view.document_id, slot=slot, source_run_id=None, new_run_id=None,
+                            entry=entry, author=entry.author or "", reason=entry.reason or "", action=action,
+                            replaced_signature=field_signature(replaced))
+    repo.save_drawing_review(review, reading_id=view.reading.id)
+    return review
+
+
+def correct_drawing_value(repo: Repository, drawings: DrawingRepository, document_id: UUID | str, *,
+                          raw_value: str, author: str, reason: str, field_id: UUID | None = None,
+                          sheet_id: UUID | None = None, key: str | None = None,
+                          plane: ReferencePlane = ReferencePlane.UNSPECIFIED) -> GearDataReview:
+    """Enter one gear value on the drawings page (same rules as in an analysis; no run is created)."""
+    if not author.strip() or not reason.strip():
+        raise GearDataReviewError("author and reason are required")
+    view = _gear_view(repo, drawings, document_id)
+    entry, slot, target, _info = build_gear_correction(view.info, raw_value=raw_value, author=author,
+                                                       reason=reason, field_id=field_id, sheet_id=sheet_id,
+                                                       key=key, plane=plane)
+    return _save_page_gear_review(repo, view, entry, slot, target, "GEAR_DATA_CORRECTION")
+
+
+def confirm_drawing_value(repo: Repository, drawings: DrawingRepository, document_id: UUID | str,
+                          field_id: UUID, *, author: str, reason: str) -> GearDataReview:
+    """Confirm one read gear value on the drawings page (no run is created)."""
+    if not author.strip() or not reason.strip():
+        raise GearDataReviewError("author and reason are required")
+    view = _gear_view(repo, drawings, document_id)
+    entry, slot, target, _info = build_gear_confirmation(view.info, field_id, author=author, reason=reason)
+    return _save_page_gear_review(repo, view, entry, slot, target, "GEAR_DATA_CONFIRMATION")

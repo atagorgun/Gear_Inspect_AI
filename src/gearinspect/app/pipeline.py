@@ -39,6 +39,7 @@ from gearinspect.parsers.drawing_synthetic import (
 )
 from gearinspect.parsers.pdf_text import PdfError, PdfText, extract_text
 from gearinspect.parsers.registry import detect
+from gearinspect.persistence.drawing_repository import DrawingRepository, reader_version
 from gearinspect.persistence.repository import Repository
 from gearinspect.synthetic import drawing_format as drawing_fmt
 
@@ -177,9 +178,9 @@ class DrawingError(Exception):
         self.code = code
 
 
-def import_drawing(path: Path, *, repository: Repository, store: DocumentStore, ocr: OcrProvider | None,
-                   cancel: CancelToken, step: Callable[[Stage], None]) -> DrawingExtraction:
-    """Store a drawing PDF and read its requirements (raises DrawingError with a stable code)."""
+def _read_drawing(path: Path, *, repository: Repository, store: DocumentStore, ocr: OcrProvider | None,
+                  cancel: CancelToken, step: Callable[[Stage], None]) -> tuple[_Imported, DrawingExtraction]:
+    """Store a drawing PDF and read it: the reading exactly as the reader produced it (no decisions)."""
     imported = _import_pdf(path, repository=repository, store=store, ocr=ocr, cancel=cancel, step=step,
                            synthetic_marker=is_synthetic_drawing,
                            probe=lambda pdf: (None, drawing_fmt.FORMAT_ID if detect_drawing(pdf) else None),
@@ -189,37 +190,101 @@ def import_drawing(path: Path, *, repository: Repository, store: DocumentStore, 
                            else DrawingErrorCode.DRAWING_OCR_UNAVAILABLE)
     reader = detect_drawing(imported.pdf)
     if reader is None:
-        return _read_gear_drawing(imported, repository=repository, ocr=ocr, cancel=cancel)
+        return imported, _read_gear_drawing(imported, ocr=ocr, cancel=cancel)
     try:
         extraction = reader.extract(imported.pdf, imported.document_id)
     except UnsupportedDocument as exc:
         raise DrawingError(DrawingErrorCode.DRAWING_UNKNOWN_LAYOUT) from exc
     if imported.ocr_outcome is not None and imported.ocr_outcome.used_ocr:
         extraction = apply_drawing_ocr_policy(extraction)
+    return imported, extraction
+
+
+def _record_reading(repository: Repository, document_id: UUID, extraction: DrawingExtraction, *,
+                    always: bool) -> str | None:
+    """Keep the reading in the drawing's history (05C). From an analysis only the first reading of a
+    reader version is kept; an explicit read on the drawings page is always kept."""
+    drawings = DrawingRepository(repository.engine)
+    drawing_id = drawings.register(document_id)
+    if not always and drawings.has_reading_from(document_id, reader_version(extraction.info)):
+        return None
+    return drawings.save_reading(drawing_id, extraction.info, extraction.requirements, extraction.warnings)
+
+
+def import_drawing(path: Path, *, repository: Repository, store: DocumentStore, ocr: OcrProvider | None,
+                   cancel: CancelToken, step: Callable[[Stage], None]) -> DrawingExtraction:
+    """Store a drawing PDF and read its requirements (raises DrawingError with a stable code).
+
+    Earlier user corrections of the same drawing document (made in an analysis or on the drawings
+    page) are applied again as USER_ENTERED fields.
+    """
+    imported, extraction = _read_drawing(path, repository=repository, store=store, ocr=ocr, cancel=cancel,
+                                         step=step)
+    _record_reading(repository, imported.document_id, extraction, always=False)
+    if extraction.info.gear_data is not None:
+        corrections = repository.gear_data_corrections(imported.document_id)
+        if corrections:
+            info = apply_corrections(extraction.info, corrections)
+            extraction = DrawingExtraction(info, extraction.requirements, extraction.warnings)
     return extraction
 
 
-def _read_gear_drawing(imported: _Imported, *, repository: Repository, ocr: OcrProvider | None,
-                       cancel: CancelToken) -> DrawingExtraction:
+def _read_gear_drawing(imported: _Imported, *, ocr: OcrProvider | None, cancel: CancelToken) -> DrawingExtraction:
     """Real drawing with a gear data table (Task 04C reader, CANDIDATE values only).
 
     The reader works on the original bytes (its own text-layer words and its own
-    high-resolution OCR of drawing images); earlier user corrections of the same drawing
-    document are applied again as USER_ENTERED fields.
+    high-resolution OCR of drawing images).
     """
     source = _source(imported, ocr, cancel)
     try:
-        extraction = GearDrawingReader().extract(imported.data, imported.document_id, engine=source.engine,
-                                                 cancel=source.cancel)
+        return GearDrawingReader().extract(imported.data, imported.document_id, engine=source.engine,
+                                           cancel=source.cancel)
     except UnsupportedDocument as exc:
         if exc.code is UnsupportedCode.OCR_UNAVAILABLE or _image_left_unread(imported.pdf):
             raise DrawingError(DrawingErrorCode.DRAWING_OCR_UNAVAILABLE) from exc
         raise DrawingError(DrawingErrorCode.DRAWING_UNKNOWN_LAYOUT) from exc
-    corrections = repository.gear_data_corrections(imported.document_id)
-    if corrections:
-        info = apply_corrections(extraction.info, corrections)
-        extraction = DrawingExtraction(info, extraction.requirements, extraction.warnings)
-    return extraction
+
+
+@dataclass(frozen=True)
+class DrawingOutcome:
+    """Result of reading a drawing on the drawings page (no analysis run, no verdict)."""
+
+    status: JobStatus
+    code: str | None = None
+    document_id: UUID | None = None
+    reused_reading: bool = False  # the same file was read before: that reading is shown
+    warnings: tuple[str, ...] = ()
+
+
+def read_drawing(path: Path, *, repository: Repository, store: DocumentStore, ocr: OcrProvider | None = None,
+                 cancel: CancelToken | None = None, progress: Callable[[Stage], None] = lambda _stage: None,
+                 reread: bool = False) -> DrawingOutcome:
+    """Store a drawing and keep its reading (05C). A file read before is not read again unless
+    ``reread`` (e.g. after OCR was installed); every reading is kept."""
+    cancel = cancel or CancelToken()
+
+    def step(stage: Stage) -> None:
+        if cancel.cancelled:
+            raise _Cancelled
+        progress(stage)
+
+    try:
+        step(Stage.VALIDATING)
+        if not reread:
+            existing = repository.find_document_by_sha256(sha256_hex(read_source(Path(path))))
+            if existing is not None and DrawingRepository(repository.engine).latest_reading(existing["id"]):
+                return DrawingOutcome(JobStatus.DONE, document_id=UUID(existing["id"]), reused_reading=True)
+        imported, extraction = _read_drawing(path, repository=repository, store=store, ocr=ocr, cancel=cancel,
+                                             step=step)
+        step(Stage.SAVING)
+        _record_reading(repository, imported.document_id, extraction, always=True)
+        return DrawingOutcome(JobStatus.DONE, document_id=imported.document_id, warnings=extraction.warnings)
+    except DrawingError as exc:
+        return DrawingOutcome(JobStatus.FAILED, str(exc.code))
+    except (_Cancelled, OcrCancelled):
+        return DrawingOutcome(JobStatus.CANCELED, "CANCELED")
+    except (DocumentImportError, PdfError) as exc:
+        return DrawingOutcome(JobStatus.FAILED, str(exc.code))
 
 
 def analyze_pdf(

@@ -891,3 +891,5 @@ Gate: 05J done. Batch 05E–05J complete; stop here (06A not started).
   wraps, the queue buttons use two rows, and the Reference page detail tabs scroll horizontally instead
   of widening the page. Local widths afterwards: every page ≤ 600 px (TR), Analyses 644 px (EN,
   unchanged since 05D).
+- Windows CI run 43 on de78572: all 3 jobs passed (Python 3.12 and 3.13: 924 tests, 913 passed,
+  11 skipped, 0 failures each; EXE build and smoke test OK). Artifact: `GearInspect-0.3.0-build43-windows-x64`.

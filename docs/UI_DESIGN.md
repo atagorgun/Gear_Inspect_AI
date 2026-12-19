@@ -107,3 +107,8 @@ Sidebar group PARTS: "Parts library" (Ctrl+4), then "Drawings" (Ctrl+5). Loaded 
   the listed documents) and detail tabs Document (thumbnail, details, optional metadata, declared label
   note), Group and set (set rules, possible duplicates, join), Values (three layers, blind note, one
   entry form), Seals (seal a set, check a seal).
+
+## Part card comparison (05H, 2026-12-19)
+- Tab "Comparison" after "Measurement reports": a scope note (no verdict), drawing and report pickers
+  (only documents linked to the part), a one-line count summary and one table Topic / Item / Flank /
+  Drawing states / Report states / Result / Note. No separate sidebar page.

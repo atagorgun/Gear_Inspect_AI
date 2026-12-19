@@ -319,9 +319,9 @@ def test_page_creates_and_edits_a_part_without_documents(s2_context, qapp):
         assert page.list_table.rowCount() == 1 and page.card_stack.currentIndex() == 1
         assert page.card_title.text() == "SYN-0001 — Synthetic pinion"
         tabs = [page.tabs.tabText(i) for i in range(page.tabs.count())]
-        assert tabs == ["Summary", "Revisions and technical data", "Drawings", "Measurement reports", "Notes",
-                        "History"]
-        assert not any("omparison" in t or "tatistic" in t for t in tabs)  # not offered before 05H/05J
+        assert tabs == ["Summary", "Revisions and technical data", "Drawings", "Measurement reports", "Comparison",
+                        "Notes", "History"]  # Comparison since 05H
+        assert not any("tatistic" in t for t in tabs)  # not offered before 05J
         assert "not available in this version" in page.not_yet.text()
         rev = service.parts.revisions(page._selected)[0]
         assert page._revision == rev.id and page.revision_combo.currentData() == rev.id

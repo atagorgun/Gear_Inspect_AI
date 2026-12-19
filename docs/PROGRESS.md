@@ -810,3 +810,24 @@ Gate: 05F done; 05G follows in the same batch.
 - Manual Windows test: `docs/MANUAL_TEST_05G.md`.
 
 Gate: 05G done; 05H follows in the same batch.
+
+## 2026-12-19 — Task 05H drawing ↔ report comparison (`tasks/05h_comparison.md`)
+
+### Implemented
+- `domain/comparison.py` (pure, no verdict): identity rows (part number, printed revision, link
+  revisions), linked gear-data quantities, drawing requirements vs report limits per parameter id and
+  compatible flank, report-only limits, not-comparable cases (unknown identity T43, value kind, method,
+  no drawing limit, same symbol with different ids T44).
+- `service.part_comparison(part, drawing, run)`: only for a drawing and a report linked to the same part.
+- Part card tab "Comparison" (`ui/comparison_tab.py`); ~40 TR/EN texts; `parts.not_yet` now mentions
+  statistics only. `test_05d_parts_library` tab list updated (Comparison tab added by 05H).
+
+### Tests
+- New `tests/test_05h_comparison.py` (5 cases incl. T43, T44, same-part rule, UI tab).
+- Python 3.12: 910 passed, 1 skipped (PyInstaller not installed). Python 3.13: 911 passed.
+
+### Known gaps
+- Conflicts are shown, not resolved or stored; no Excel sheet yet (05I).
+- Manual Windows test: `docs/MANUAL_TEST_05H.md`.
+
+Gate: 05H done; 05I follows in the same batch.

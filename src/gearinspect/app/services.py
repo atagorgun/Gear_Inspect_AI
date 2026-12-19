@@ -10,6 +10,7 @@ from uuid import UUID
 
 from sqlalchemy import Engine
 
+from gearinspect.domain.comparison import PairComparison, compare_pair
 from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import DeviceVerdict
 from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, RequirementReview
@@ -582,6 +583,24 @@ class AnalysisService:
     def part_reports(self, part_id: str) -> list[PartReport]:
         links = self._parts.runs_of_part(part_id)
         return [self._part_report(run, links[run.id]) for run in self._repo.runs_by_ids(list(links))]
+
+    def part_comparison(self, part_id: str, drawing_document_id: str, run_id: str) -> PairComparison:
+        """05H: compare a drawing and a report that a person linked to the same part (no verdict).
+
+        Only pairs confirmed through part links are compared; anything else is refused
+        (``NOT_SAME_PART``), never guessed from part numbers."""
+        drawing_link = self._parts.drawings_of_part(part_id).get(str(drawing_document_id))
+        report_link = self._parts.run_links([str(run_id)]).get(str(run_id))
+        if drawing_link is None or report_link is None or report_link.part is None \
+                or report_link.part.id != part_id:
+            raise PartRecordError("NOT_SAME_PART")
+        view = self.drawing_view(drawing_document_id)
+        run = self._repo.get_run(run_id)
+        if view is None or run is None:
+            raise PartRecordError("NO_READING")
+        return compare_pair(view.info, view.requirements, run.observations, run.report_info,
+                            drawing_link_revision=drawing_link.revision.revision_raw if drawing_link.revision else None,
+                            report_link_revision=report_link.revision.revision_raw if report_link.revision else None)
 
     def _part_report(self, run: RunSummary, link: RunLink | None) -> PartReport:
         snapshot = self._repo.get_run_snapshot(run.id)

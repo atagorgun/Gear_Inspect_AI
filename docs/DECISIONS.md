@@ -281,3 +281,13 @@ Record date, affected requirements, proposed change, reason, validation implicat
 - Seals record a manifest; they do not lock values (changes stay possible and are detected by "Check").
 - Export: one ZIP into a person-chosen local folder, `.part` then rename; verified values only in the
   reference CSVs; report rows without a page are skipped and listed (a page is never guessed).
+
+## 2026-12-19 — 05H drawing ↔ report comparison (implementation decisions)
+- The comparison is a part card tab only. The separate PARTS sidebar entry "Comparison" mentioned in
+  the 05C UI notes is not added: a comparison needs a part and its links, so a second page would repeat
+  the card (keeps the sidebar small; can be revisited in 05L).
+- "Confirmed same-part pair" = the drawing and the report's correction chain are currently linked to the
+  same part. Nothing is compared otherwise.
+- Requirements and report values are matched only by identical parameter id and compatible flank;
+  the same printed symbol under different ids is listed as not comparable (DIFFERENT_DEFINITION).
+- Nothing is stored; no verdict is computed; existing drawing evaluation of runs is unchanged.

@@ -4,7 +4,8 @@ A part can be created by hand, without any document. Every field except the part
 and unknown stays empty. Geometry and technical data are kept per revision (a separate group holds
 values whose revision is unknown); values typed by a person, values taken from a document and values
 a person verified are shown apart. Nothing on this page is a verdict and nothing is merged or
-linked automatically. Comparison (05H) and statistics (05J) are not offered here yet.
+linked automatically. The Comparison tab (05H) compares one linked drawing with one linked report
+(no verdict); statistics (05J) are not offered here yet.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ from gearinspect.localization import Translator
 from gearinspect.persistence.parts_repository import PartRecordError, PartValue, RevisionSummary
 
 from .analysis_filters import ArchiveDialog
+from .comparison_tab import ComparisonTab
 from .common import heading, item
 from .tasks import BackgroundTask
 
@@ -64,7 +66,7 @@ REVISION_KEYS = tuple(f.key for f in PART_FIELDS if f.scope is FieldScope.REVISI
 UNKNOWN_REVISION = "__unknown__"
 UNIT_TEXT = {"mm": "mm", "deg": "°"}
 TAB_KEYS = ("parts.tab.summary", "parts.tab.revisions", "parts.tab.drawings", "parts.tab.reports",
-            "parts.tab.notes", "parts.tab.history")
+            "parts.tab.comparison", "parts.tab.notes", "parts.tab.history")
 
 
 def _date(text: str | None) -> str:
@@ -501,8 +503,10 @@ class PartsPage(QWidget):
         history_scroll.setWidgetResizable(True)
         history_scroll.setWidget(self.history_view)
 
+        self.comparison = ComparisonTab(tr, service)  # 05H
         self.tabs = QTabWidget()
-        for tab in (summary_tab, revisions_tab, drawings_tab, reports_tab, notes_tab, history_scroll):
+        for tab in (summary_tab, revisions_tab, drawings_tab, reports_tab, self.comparison, notes_tab,
+                    history_scroll):
             self.tabs.addTab(tab, "")
 
         card = QWidget()
@@ -640,6 +644,11 @@ class PartsPage(QWidget):
         self._render_revision()
         self._render_drawings()
         self._render_reports()
+        self.comparison.set_part(
+            part.id,
+            [(row.document_id, f"{row.original_name} ({self._revision_text(link.revision.id if link.revision else None)})")
+             for row, link in self._drawings if row.reading is not None],
+            [(r.run.id, f"{_date(r.run.created_at)} · {r.file_name or '—'}") for r in self._reports])
         self._render_notes(part.id)
         self._render_history(part.id)
         self._update_buttons()
@@ -1201,6 +1210,7 @@ class PartsPage(QWidget):
         self.part_values.retranslate(self._tr)
         self.revision_values.retranslate(self._tr)
         self.not_yet.setText(t("parts.not_yet"))
+        self.comparison.retranslate()
         self.revision_label.setText(t("drawings.revision"))
         self.add_revision_button.setText(t("drawings.new_revision"))
         self.drawings_note.setText(t("parts.drawings_note"))

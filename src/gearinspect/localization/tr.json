@@ -1222,5 +1222,19 @@
   "stats.refused.NO_VALUES": "Kapsamda bu parametrenin sayısal değeri yok.",
   "stats.nok_marker": "NOK satırı",
   "stats.axis": "{parameter} [{unit}] · x: analiz tarihine göre sıralı raporlar (üretim tarihi değil)",
-  "stats.chart_tip": "Her rapor ve yanak için bir nokta: mutlak değeri en büyük satır, işareti korunur. Çizgiler: o satırın rapor limitleri. Ortalama alınmaz, eğri uydurulmaz."
+  "stats.chart_tip": "Her rapor ve yanak için bir nokta: mutlak değeri en büyük satır, işareti korunur. Çizgiler: o satırın rapor limitleri. Ortalama alınmaz, eğri uydurulmaz.",
+  "settings.ai.limits": "Sınırlar",
+  "settings.ai.timeout": "Süre sınırı",
+  "settings.ai.timeout_tip": "Daha uzun süren bir yanıt durdurulur; program sabit şablonlarını kullanır.",
+  "settings.ai.unload": "Boşta kalınca modeli bellekten çıkar",
+  "settings.ai.unload.0": "her yanıttan hemen sonra",
+  "settings.ai.unload.5m": "5 dakika sonra",
+  "settings.ai.unload.15m": "15 dakika sonra",
+  "settings.ai.unload.30m": "30 dakika sonra",
+  "settings.ai.model_detail": "Seçili model (çalışma ortamının bildirdiği): {params} parametre, {quant}, diskte {size}, aile {family}.",
+  "settings.ai.model_unknown": "Seçili model son kontrolde bulunamadı; bağlantıyı test edin.",
+  "settings.ai.resource_note": "Modelleri siz kurar, lisanslarını siz kontrol edersiniz; GearInspect hiçbir şey indirmez. Tasarım notlarındaki donanım profilleri (tahmindir, hız sözü değildir): hafif 16 GB RAM (işlemci) veya 4 GB ekran kartı belleği; normal 32 GB RAM / 8–12 GB; ağır 64 GB RAM / 24 GB ve üzeri. Model yalnızca bir yapay zekâ işlevi kullanıldığında yüklenir ve seçilen boşta kalma süresinden sonra bellekten çıkarılır.",
+  "explain.stop": "Açıklamayı durdur",
+  "explain.cancelling": "Açıklama durduruluyor…",
+  "explain.cancelled": "Açıklama durduruldu; hiçbir şey değiştirilmedi."
 }

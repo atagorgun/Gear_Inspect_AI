@@ -91,3 +91,8 @@ No new dependency. Full-text search uses the FTS5 module of the SQLite library t
 
 ## Project license
 Not decided. No license file has been added for GearInspect AI itself; this is a user decision (see docs/DECISIONS.md).
+
+## 06A (2026-12-19)
+No new dependency. Ollama is still optional, installed by the user; GearInspect lists only the models it
+reports as installed and never pulls one. The user records the licence of each model they install (name,
+digest, licence, source) before using it with production data.

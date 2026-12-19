@@ -79,7 +79,13 @@ def test_ai_settings_save_and_connection_test(qapp, s2_context, ollama):
         assert "AI_ENDPOINT_NOT_LOCAL" in page.ai_status.text()
         assert service.ai_settings().enabled is False  # nothing saved
         page.ai_endpoint.setText(ollama.endpoint)
-        page.ai_model.setText("qwen-test:4b")
+        assert page.save_ai_settings() is True  # endpoint first; models come from the runtime (06A)
+        _wait(page.check_ai())
+        assert "AI_MODEL_NOT_SET" in page.ai_status.text()
+        listed = [page.ai_model.itemData(i) for i in range(page.ai_model.count())]
+        assert listed == ["", "qwen-test:4b"]  # installed local models only, never the cloud model
+        assert page.select_ai_model("qwen-test:4b")
+        assert "4B" in page.ai_model_note.text() and "Q4_K_M" in page.ai_model_note.text()
         assert page.save_ai_settings() is True
         assert service.ai_settings().model == "qwen-test:4b"
         _wait(page.check_ai())

@@ -1222,5 +1222,19 @@
   "stats.refused.NO_VALUES": "No numeric value of this parameter in the cohort.",
   "stats.nok_marker": "NOK row",
   "stats.axis": "{parameter} [{unit}] · x: reports in analysis-date order (not production date)",
-  "stats.chart_tip": "One point per report and flank: the row with the largest absolute value, sign kept. Dashes: the report limits of that row. Nothing is averaged or fitted."
+  "stats.chart_tip": "One point per report and flank: the row with the largest absolute value, sign kept. Dashes: the report limits of that row. Nothing is averaged or fitted.",
+  "settings.ai.limits": "Limits",
+  "settings.ai.timeout": "Time limit",
+  "settings.ai.timeout_tip": "An answer that takes longer is stopped; the program then uses its fixed templates.",
+  "settings.ai.unload": "Unload model when idle",
+  "settings.ai.unload.0": "right after each answer",
+  "settings.ai.unload.5m": "after 5 minutes",
+  "settings.ai.unload.15m": "after 15 minutes",
+  "settings.ai.unload.30m": "after 30 minutes",
+  "settings.ai.model_detail": "Chosen model (as reported by the runtime): {params} parameters, {quant}, {size} on disk, family {family}.",
+  "settings.ai.model_unknown": "The chosen model was not found in the last check; test the connection.",
+  "settings.ai.resource_note": "Models are installed and their licences checked by you; GearInspect downloads nothing. Hardware profiles from the design notes (estimates, no speed promise): light 16 GB RAM (CPU) or 4 GB VRAM; normal 32 GB RAM / 8–12 GB VRAM; heavy 64 GB RAM / 24 GB+ VRAM. The model is loaded only when an AI function is used and unloaded after the chosen idle time.",
+  "explain.stop": "Stop explanation",
+  "explain.cancelling": "Stopping the explanation…",
+  "explain.cancelled": "Explanation stopped; nothing was changed."
 }

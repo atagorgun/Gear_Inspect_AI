@@ -313,3 +313,19 @@ Record date, affected requirements, proposed change, reason, validation implicat
 - Statistics live in the part card only. The DATA → Statistics sidebar entry in the 05A target
   structure is not added (no cross-part cohort yet; keeps the sidebar small); 05L can revisit it.
 - New package `analytics/` as named in ARCHITECTURE.md; no new dependency (QPainter, plain Python).
+
+## 2026-12-19 — 05E–05J approved; batch 06A–06B (user decision)
+- User approved the 05E–05J Windows tests and the two design decisions: comparison and statistics stay
+  part card tabs (no sidebar pages). PR #19 merged by the user.
+- Working rule for this batch: 06A and 06B in order, one commit each, one PR, no merge without approval,
+  stop after 06B; no new dependency without approval.
+
+## 2026-12-19 — 06A Ollama integration (implementation decisions)
+- The model is chosen from the runtime's installed models (no free text): a typo cannot select a model
+  that is not there, and cloud models are not offered. The saved name stays listed while the runtime is off.
+- Health check is lazy: on the first opening of Settings when AI is on, and on request. No request at
+  program start, no status-bar indicator (keeps startup offline-quiet and the status bar short).
+- Idle unload uses Ollama `keep_alive` with four fixed choices; time limit 10–600 s. The resource note
+  quotes the hardware profiles already in ARCHITECTURE.md (estimates) and the runtime's own model data;
+  no new figures.
+- The Settings page became vertically scrollable so new groups never need a taller screen.

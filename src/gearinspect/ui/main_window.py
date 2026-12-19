@@ -36,6 +36,8 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
+    QSpinBox,
     QSplitter,
     QStackedWidget,
     QVBoxLayout,
@@ -45,8 +47,8 @@ from PySide6.QtWidgets import (
 from gearinspect import __version__
 from gearinspect.app import config, runtime
 from gearinspect.app.backup import BackupError
-from gearinspect.ai.provider import AIError, AIStatus
-from gearinspect.ai.settings import AISettings
+from gearinspect.ai.provider import AIError, AIStatus, ModelInfo
+from gearinspect.ai.settings import KEEP_ALIVE_CHOICES, TIMEOUT_RANGE_S, AISettings
 from gearinspect.app.disk_usage import FolderUsage, folder_usage, format_bytes
 from gearinspect.app.services import AnalysisService
 from gearinspect.domain.engine import ENGINE_VERSION
@@ -403,8 +405,26 @@ class SettingsPage(QWidget):
         self.ai_group = QGroupBox()
         self.ai_enabled = QCheckBox()
         self.ai_enabled.setMinimumWidth(120)  # long text must not widen the window (tooltip has it all)
-        self.ai_endpoint, self.ai_model, self.ai_vision_model = QLineEdit(), QLineEdit(), QLineEdit()
+        self.ai_endpoint = QLineEdit()
+        # 06A: models are chosen from the models installed in the local runtime (filled by the check);
+        # cloud models are never listed. The saved model stays listed even while the runtime is off.
+        self.ai_model, self.ai_vision_model = QComboBox(), QComboBox()
+        for combo in (self.ai_model, self.ai_vision_model):
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(16)
+            combo.currentIndexChanged.connect(lambda _i: self._render_model_note())
         self.ai_endpoint_label, self.ai_model_label, self.ai_vision_label = QLabel(), QLabel(), QLabel()
+        self.ai_limits_label, self.ai_timeout_label, self.ai_unload_label = QLabel(), QLabel(), QLabel()
+        self.ai_timeout = QSpinBox()
+        self.ai_timeout.setRange(int(TIMEOUT_RANGE_S[0]), int(TIMEOUT_RANGE_S[1]))
+        self.ai_timeout.setSuffix(" s")
+        self.ai_unload = QComboBox()
+        for value in KEEP_ALIVE_CHOICES:
+            self.ai_unload.addItem("", value)
+        self.ai_model_note = QLabel()
+        self.ai_model_note.setObjectName("muted")
+        self.ai_model_note.setWordWrap(True)
+        self._ai_models: tuple[ModelInfo, ...] = ()
         self.ai_note = QLabel()
         self.ai_note.setWordWrap(True)
         self.ai_save = QPushButton()
@@ -419,6 +439,12 @@ class SettingsPage(QWidget):
         ai_form.addRow(self.ai_endpoint_label, self.ai_endpoint)
         ai_form.addRow(self.ai_model_label, self.ai_model)
         ai_form.addRow(self.ai_vision_label, self.ai_vision_model)
+        limits = QHBoxLayout()
+        for w in (self.ai_timeout_label, self.ai_timeout, self.ai_unload_label, self.ai_unload):
+            limits.addWidget(w)
+        limits.addStretch(1)
+        ai_form.addRow(self.ai_limits_label, limits)
+        ai_form.addRow("", self.ai_model_note)
         ai_buttons = QHBoxLayout()
         ai_buttons.addWidget(self.ai_save)
         ai_buttons.addWidget(self.ai_test)
@@ -468,7 +494,9 @@ class SettingsPage(QWidget):
         self.ocr_group.setVisible(service is not None)
         self.ai_group.setVisible(service is not None)
         self.backup_group.setVisible(service is not None and service.data_root is not None)
-        layout = QVBoxLayout(self)
+        # 06A: the settings grow with each feature; they scroll instead of needing a tall screen.
+        content = QWidget()
+        layout = QVBoxLayout(content)
         layout.addWidget(self.heading)
         layout.addLayout(form)
         layout.addWidget(self.ocr_group)
@@ -476,7 +504,16 @@ class SettingsPage(QWidget):
         layout.addWidget(self.backup_group)
         layout.addWidget(self.versions)
         layout.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(content)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scroll)
         self._ocr_checked = False
+        self._ai_checked = False
         self._update_backup_buttons()
 
     # -- OCR -------------------------------------------------------------------
@@ -484,6 +521,9 @@ class SettingsPage(QWidget):
         super().showEvent(event)
         if not self._ocr_checked:
             self.check_ocr()
+        # 06A: one background health check on first show when AI is on (never at startup).
+        if not self._ai_checked and self._service is not None and self._service.ai_settings().enabled:
+            self.check_ai()
 
     def check_ocr(self) -> BackgroundTask | None:
         if self._service is None:
@@ -553,17 +593,54 @@ class SettingsPage(QWidget):
         s = self._service.ai_settings()
         self.ai_enabled.setChecked(s.enabled)
         self.ai_endpoint.setText(s.endpoint)
-        self.ai_model.setText(s.model)
-        self.ai_vision_model.setText(s.vision_model)
+        self.ai_timeout.setValue(int(s.timeout_s))
+        self.ai_unload.setCurrentIndex(max(self.ai_unload.findData(s.keep_alive), 0))
+        self._fill_models(s.model, s.vision_model)
+
+    def _fill_models(self, model: str, vision_model: str) -> None:
+        """Installed local models (after a check) plus the saved choice; never cloud models."""
+        names = [m.name for m in self._ai_models if not m.remote]
+        for combo, chosen, optional in ((self.ai_model, model, False), (self.ai_vision_model, vision_model, True)):
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItem("—", "")
+            for name in names + ([chosen] if chosen and chosen not in names else []):
+                combo.addItem(name, name)
+            combo.setCurrentIndex(max(combo.findData(chosen), 0))
+            combo.blockSignals(False)
+        self._render_model_note()
+
+    def select_ai_model(self, name: str, *, vision: bool = False) -> bool:
+        combo = self.ai_vision_model if vision else self.ai_model
+        index = combo.findData(name)
+        if index < 0:
+            return False
+        combo.setCurrentIndex(index)
+        return True
+
+    def _render_model_note(self) -> None:
+        """Resource note of the chosen model (as reported by the runtime) and the licence reminder."""
+        t = self._tr.t
+        name = self.ai_model.currentData() or ""
+        info = next((m for m in self._ai_models if m.name == name), None)
+        if info is None:
+            detail = t("settings.ai.model_unknown") if name else ""
+        else:
+            size = f"{info.size_bytes / 1e9:.1f} GB" if info.size_bytes else "?"
+            detail = t("settings.ai.model_detail", size=size, params=info.parameter_size or "?",
+                       quant=info.quantization or "?", family=info.family or "?")
+        self.ai_model_note.setText("\n".join(x for x in (detail, t("settings.ai.resource_note")) if x))
 
     def save_ai_settings(self) -> bool:
         if self._service is None:
             return False
         current = self._service.ai_settings()
+        del current
         settings = AISettings(enabled=self.ai_enabled.isChecked(), endpoint=self.ai_endpoint.text().strip(),
-                              model=self.ai_model.text().strip(),
-                              vision_model=self.ai_vision_model.text().strip(),
-                              timeout_s=current.timeout_s, keep_alive=current.keep_alive)
+                              model=str(self.ai_model.currentData() or ""),
+                              vision_model=str(self.ai_vision_model.currentData() or ""),
+                              timeout_s=float(self.ai_timeout.value()),
+                              keep_alive=str(self.ai_unload.currentData()))
         try:
             self._service.save_ai_settings(settings)
         except AIError as exc:
@@ -578,14 +655,18 @@ class SettingsPage(QWidget):
     def check_ai(self) -> BackgroundTask | None:
         if self._service is None:
             return None
+        self._ai_checked = True
         self._set_ai("settings.ai.checking")
         return self._run(self._service.ai_status, self._ai_done)
 
     def _ai_done(self, status: AIStatus | None, error: Any) -> None:
+        if status is not None and status.models:
+            self._ai_models = status.models
+            self._fill_models(str(self.ai_model.currentData() or ""), str(self.ai_vision_model.currentData() or ""))
         if error is not None or status is None:
             self._set_ai("settings.ai.unavailable", reason=type(error).__name__ if error else "?")
         elif status.available:
-            names = ", ".join(m.name for m in status.models) or "—"
+            names = ", ".join(m.name for m in status.models if not m.remote) or "—"
             self._set_ai("settings.ai.available", version=status.version or "?", models=names)
         else:
             self._set_ai("settings.ai.unavailable", reason=status.reason or "?")
@@ -749,6 +830,13 @@ class SettingsPage(QWidget):
         self.ai_endpoint_label.setText(t("settings.ai.endpoint"))
         self.ai_model_label.setText(t("settings.ai.model"))
         self.ai_vision_label.setText(t("settings.ai.vision_model"))
+        self.ai_limits_label.setText(t("settings.ai.limits"))
+        self.ai_timeout_label.setText(t("settings.ai.timeout"))
+        self.ai_timeout.setToolTip(t("settings.ai.timeout_tip"))
+        self.ai_unload_label.setText(t("settings.ai.unload"))
+        for i in range(self.ai_unload.count()):
+            self.ai_unload.setItemText(i, t("settings.ai.unload." + str(self.ai_unload.itemData(i))))
+        self._render_model_note()
         self.ai_save.setText(t("settings.ai.save"))
         self.ai_test.setText(t("settings.ai.test"))
         self.ai_note.setText(t("settings.ai.note"))

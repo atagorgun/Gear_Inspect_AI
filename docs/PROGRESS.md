@@ -893,3 +893,31 @@ Gate: 05J done. Batch 05E–05J complete; stop here (06A not started).
   unchanged since 05D).
 - Windows CI run 43 on de78572: all 3 jobs passed (Python 3.12 and 3.13: 924 tests, 913 passed,
   11 skipped, 0 failures each; EXE build and smoke test OK). Artifact: `GearInspect-0.3.0-build43-windows-x64`.
+
+## 2026-12-19 — PR #19 merged; batch 06A–06B started (user decision)
+- User validated 05E–05J on Windows, approved the two design decisions (comparison and statistics as part
+  card tabs only) and merged PR #19. Asked for 06A and 06B: one commit per task, one PR, no merge
+  without approval, stop after 06B (no 05L, 05K, 04D or 06C).
+
+## 2026-12-19 — Task 06A Ollama integration (`tasks/06a_ollama.md`)
+
+### Implemented
+- `ai/settings.py`: bounded time limit (10–600 s) and idle unload (`0`, `5m`, `15m`, `30m`); malformed
+  files fall back to defaults; service refuses out-of-range values.
+- Settings page: models chosen from the installed local models (cloud models never listed), time limit,
+  idle unload, resource note of the chosen model; lazy background check on first opening when AI is on;
+  the page scrolls vertically.
+- Analyses page: "Stop explanation" while an explanation runs (cancels the request; nothing changes).
+- ~14 TR/EN texts.
+
+### Tests
+- New `tests/test_06a_ollama.py` (6 cases incl. T15 slow/missing/cloud model, T30 no request at startup,
+  cancellation). `tests/test_ui_s3.py` settings test follows the new model list flow (assertions kept,
+  plus: cloud model not listed, model note).
+- Python 3.12: 929 passed, 1 skipped (PyInstaller not installed). Python 3.13: 930 passed.
+
+### Known gaps
+- Not tested with a real Ollama runtime or model in this environment (fake runtime on 127.0.0.1 only).
+- Manual Windows test: `docs/MANUAL_TEST_06A.md`.
+
+Gate: 06A done; 06B follows in the same batch.

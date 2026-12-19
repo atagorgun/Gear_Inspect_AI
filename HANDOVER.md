@@ -38,12 +38,20 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
 - **05B:** data foundation (parts, links, labels, archive, backup and restore). PR #16, merged.
 - **05C:** standalone Drawings page. PR #17, merged.
 - **05D:** Parts library and part card. PR #18, user-validated on Windows and merged (2026-12-19).
+- **Batch 05E–05J** (2026-12-19, user decision: one commit per subtask, one PR, no merge without approval):
+  - 05E analysis list: filters, search, paging, three verdict cards, labels, archive (logged).
+  - 05F batch import queue on New analysis.
+  - 05G Reference Data Archive (migration 0008; groups, splits, three value layers, seals, ZIP export).
+  - 05H drawing↔report comparison (part card tab, no verdict).
+  - 05I Excel: run-workbook formatting, part workbook (P01–P07), filtered-list workbook (L01–L02).
+  - 05J statistics (part card tab; `analytics/statistics.py`; T25, T26).
+  - Manual Windows guides: `docs/MANUAL_TEST_05E.md` … `docs/MANUAL_TEST_05J.md`.
 - Details, commands and test counts for every task are in `docs/PROGRESS.md`.
 
 ## 3. Roadmap and dependencies
 - 04D (further Klingelnberg work) is **suspended**. Open items K1–K7, G1–G7 and D1–D9 are listed in
   `docs/KLN_OPEN_ITEMS_04D.md`.
-- Order: 05A → 05B → 05C → 05D (done) → 05E → 05F → 05G → 05H → 05I → 05J → 06A → 06B → 05L → 05K → S7.
+- Order: 05A → 05B → 05C → 05D (done) → 05E → 05F → 05G → 05H → 05I → 05J (implemented, PR open) → 06A → 06B → 05L → 05K → S7.
   06C comes later, together with 04D (depends on 04D, 05G, 05K).
 - Dependency table: `tasks/05_ui_and_data_management.md`.
 
@@ -67,43 +75,32 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 - No model download and no AI development until the user starts 06A.
 
 ## 4. Not completed
-- 05D: merge only after user approval.
-- 05E–05L, 06A–06C, 05K, S7: not started.
-- 04D: suspended.
+- Batch 05E–05J: implemented and tested locally and in Windows CI; waiting for the user's Windows manual
+  test and merge approval (see §6).
+- 06A–06C, 05L, 05K, S7: not started. 04D: suspended.
 
 ## 5. Next task and how to start it
-1. Wait for the user's 05D Windows result. The checklist is `docs/MANUAL_TEST_05D.md`.
-2. Merge PR #18 only after the user's explicit approval:
-   `gh api -X PUT repos/atagorgun/Gear_Inspect_AI/pulls/18/merge -f merge_method=merge`.
-3. Next subtask: **05E**, and only when the user explicitly asks. Every subtask follows the same routine:
-   - its own branch from main and its own PR;
-   - a Windows CI run and the EXE artifact;
-   - a Turkish manual test guide `docs/MANUAL_TEST_05X.md`;
-   - a `tasks/05x_*.md` task file and a `docs/PROGRESS.md` entry;
-   - a final report in Turkish covering changes, tests, known gaps, manual check points and the EXE;
-   - **no next subtask without user approval.**
+1. Wait for the user's Windows result of the batch PR (`docs/MANUAL_TEST_05E.md` … `05J.md`).
+2. Merge only after the user's explicit approval:
+   `gh api -X PUT repos/atagorgun/Gear_Inspect_AI/pulls/<n>/merge -f merge_method=merge`.
+3. Next task: **06A** (offline local AI through Ollama), and only when the user explicitly asks.
+   Routine per task: branch from main, own PR, Windows CI + EXE artifact, Turkish manual guide
+   `docs/MANUAL_TEST_*.md`, task file and `docs/PROGRESS.md` entry, final report in Turkish;
+   no next task without user approval.
 
 ## 6. PRs, branches and CI
-- **Open PR:** #18 `claude/05d-parts-library` → main (05D).
-  - Head commit 83cab72; Windows CI run 38 passed all 3 jobs.
-  - 858 passed and 11 skipped on each of Python 3.12 and 3.13; EXE smoke test OK; BUILD OK.
-  - Artifact: `GearInspect-0.3.0-build38-windows-x64`.
-  - Local runs: Python 3.12 868 passed and 1 skipped; Python 3.13 869 passed.
-  - This handover file is committed on the same branch.
-- **main:** 74ebd59 (merge of PR #17).
+- **Open PR:** batch 05E–05J from `claude/optimistic-meitner-a0r9nm` → main (number in `docs/PROGRESS.md`
+  under "Batch PR"). One commit per subtask (doc fixes, 05E, 05F, 05G, 05H, 05I, 05J, handover).
+- **main:** merge of PR #18 (05D).
 - **Other remote branches:** older task branches, already merged or historical:
-  - `claude/04b…`, `04c…`, `04c1…`, `05a…`, `05b…`, `05c…`;
+  - `claude/04b…`, `04c…`, `04c1…`, `05a…`, `05b…`, `05c…`, `05d…`;
   - `task-04a…`, `blind-compare…`, `compare-fixes…`, `hopeful-bohr-6xaig7`.
   - Do not delete them without the user's approval.
 - **GitHub access:** only `gh api` REST works, no GraphQL. CI is polled with
   `gh api "repos/atagorgun/Gear_Inspect_AI/actions/runs?branch=<b>&per_page=3"`.
   PR builds use the merge ref, so the commit shown inside the app differs from the PR head.
-- **Commit footer:**
-  ```
-  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-  Claude-Session: https://claude.ai/code/session_01HGsyiizrTBsZ8vbxdozo3Y
-  ```
-  A new session gets its own session link from its system reminder.
+- **Commit footer:** `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and a `Claude-Session:`
+  line with the session link the new session gets from its system reminder.
 
 ## 7. Known issues and technical limits
 - **Frozen modules.** Their SHA-256 must not change:
@@ -126,9 +123,15 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 - **Parts library (05D):**
   - Numbers are shown with a decimal point even in Turkish (left to 05L).
   - "Take values into revision" does not copy drawing requirements into the part.
-  - Notes are append-only; parts, notes and drawings cannot be archived yet (05E).
+  - Notes are append-only (parts and drawings can be archived since 05E; notes cannot).
+- **Batch 05E–05J limits:**
+  - 05G: no reading/OCR started from the archive page; the page is dense (noted for 05L).
+  - 05H: conflicts are shown, not resolved or stored; comparison is a part card tab only.
+  - 05I: no batch summary workbook; the part workbook uses the interface language.
+  - 05J: statistics per part only (no sidebar page); trend in analysis-date order (printed dates are
+    not parsed); synthetic reports have no serial, so piece counts are exercised only by unit tests.
 - **Startup:** window construction is about 0.12 s (offscreen). Keep startup and disk use low.
-- **Migrations:** head is `0007_part_card`; 0001–0007 are all additive. Existing tests assert the head
+- **Migrations:** head is `0008_reference_archive`; 0001–0008 are all additive. Existing tests assert the head
   revision; update those assertions when a migration is added (never weaken other checks).
 - **Local environment:**
   - `.venv` is Python 3.12 without PyInstaller; `.venv313` is Python 3.13 with PyInstaller.
@@ -189,11 +192,14 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 - **Plan and status:** `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md` (latest entries at the end),
   `docs/TEST_PLAN.md`.
 - **Data and UI:** `docs/DATABASE.md`, `docs/UI_DESIGN.md`, `docs/DEPENDENCIES.md`.
-- **Tasks:** `tasks/05_ui_and_data_management.md`, `tasks/05d_parts_library.md`, `tasks/05l_ui_ux_review.md`,
+- **Tasks:** `tasks/05_ui_and_data_management.md`, `tasks/05d_parts_library.md` … `tasks/05j_statistics.md`, `tasks/05l_ui_ux_review.md`,
   `tasks/06_local_ai.md`, `docs/KLN_OPEN_ITEMS_04D.md`.
-- **Latest manual guide:** `docs/MANUAL_TEST_05D.md`.
+- **Latest manual guides:** `docs/MANUAL_TEST_05E.md` … `docs/MANUAL_TEST_05J.md`.
 - **Code entry points:**
-  - UI: `src/gearinspect/app/services.py`, `ui/main_window.py`, `ui/parts.py`, `ui/drawings.py`, `ui/history.py`.
-  - Data: `persistence/parts_repository.py`, `persistence/repository.py`, `persistence/migrations/versions/`.
+  - UI: `src/gearinspect/app/services.py`, `ui/main_window.py`, `ui/parts.py`, `ui/drawings.py`, `ui/history.py`,
+    `ui/reference_page.py`, `ui/batch_panel.py`, `ui/comparison_tab.py`, `ui/statistics_tab.py`.
+  - Analytics and reporting: `analytics/statistics.py`, `reporting/excel.py`, `reporting/workbooks.py`.
+  - Data: `persistence/parts_repository.py`, `persistence/repository.py`, `persistence/reference_repository.py`,
+    `persistence/migrations/versions/`.
   - Domain and pipeline: `domain/parts.py`, `app/pipeline.py`.
-- **Tests and build:** `tests/test_05[a-d]_*.py`, `.github/workflows/`, `packaging/build.py`.
+- **Tests and build:** `tests/test_05[a-j]_*.py`, `.github/workflows/`, `packaging/build.py`.

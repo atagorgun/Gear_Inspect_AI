@@ -60,6 +60,7 @@ from .common import heading
 from .history import HistoryPage
 from .svg_icons import icon
 from .drawings import DrawingsPage
+from .parts import PartsPage
 from .library import LibraryPage
 from .new_analysis import NewAnalysisPage
 from .shell import HeaderBar, NavEntry, Sidebar, card
@@ -78,13 +79,14 @@ NAV_ENTRIES = (
     NavEntry("nav.home", "house", None),
     NavEntry("nav.new_analysis", "file-plus", "nav.group.analysis"),
     NavEntry("nav.history", "list", "nav.group.analysis"),
+    NavEntry("nav.parts", "package", "nav.group.parts"),
     NavEntry("nav.drawings", "drafting-compass", "nav.group.parts"),
     NavEntry("nav.library", "book-open", "nav.group.data"),
     NavEntry("nav.settings", "settings", None),
 )
 PAGE_KEYS = tuple(e.key for e in NAV_ENTRIES)
 NAV_GROUPS = ("nav.group.analysis", "nav.group.parts", "nav.group.data")
-HOME, NEW_ANALYSIS, HISTORY, DRAWINGS, LIBRARY, SETTINGS = range(len(PAGE_KEYS))
+HOME, NEW_ANALYSIS, HISTORY, PARTS, DRAWINGS, LIBRARY, SETTINGS = range(len(PAGE_KEYS))
 
 
 def _pdf_paths(event: QDragEnterEvent | QDropEvent) -> list[Path]:
@@ -778,6 +780,7 @@ class MainWindow(QMainWindow):
         self.settings = SettingsPage(tr, data_dir, schema_version, service)
         self.library = LibraryPage(tr, service)
         self.drawings = DrawingsPage(tr, service)
+        self.parts = PartsPage(tr, service)
         self.stack = QStackedWidget()
         self.stack.setObjectName("pageStack")
         for page in self.pages:
@@ -797,6 +800,10 @@ class MainWindow(QMainWindow):
         self.new_analysis.job_finished.connect(self._on_job_finished)
         self.new_analysis.job_state_changed.connect(self._render_job)
         self.new_analysis.show_history_requested.connect(lambda: self.nav.setCurrentRow(HISTORY))
+        self.parts.start_analysis_requested.connect(self.start_analysis_for_part)
+        self.parts.open_run_requested.connect(self.open_run)
+        self.parts.open_drawing_requested.connect(self.open_drawing)
+        self.parts.parts_changed.connect(self.refresh_runs)
         self.settings.language_changed.connect(self.set_language)
         self.settings.ocr_state.connect(self._set_ocr_state)
 
@@ -850,7 +857,8 @@ class MainWindow(QMainWindow):
 
     @property
     def pages(self) -> tuple[QWidget, ...]:
-        return (self.home, self.new_analysis, self.history, self.drawings, self.library, self.settings)
+        return (self.home, self.new_analysis, self.history, self.parts, self.drawings, self.library,
+                self.settings)
 
     def _shortcut(self, keys: str, slot: Any) -> None:
         shortcut = QShortcut(QKeySequence(keys), self)
@@ -862,12 +870,24 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(row)
         if row == DRAWINGS:  # drawings read in analyses appear here too; the list query is small
             self.drawings.refresh()
+        elif row == PARTS:  # loaded when shown, not at startup
+            self.parts.refresh()
         self.header.title.setText(self._tr.t(PAGE_KEYS[row]))
 
     # -- navigation helpers ------------------------------------------------------------
     def open_run(self, run_id: str) -> None:
         self.nav.setCurrentRow(HISTORY)
         self.history.select_run(run_id)
+
+    def open_drawing(self, document_id: str) -> None:
+        self.nav.setCurrentRow(DRAWINGS)
+        self.drawings.select_drawing(document_id)
+
+    def start_analysis_for_part(self, part_id: str, revision_id: Any, author: str, label: str) -> None:
+        """From a part card: New analysis opens with the part shown; the person picks the PDF."""
+        self.nav.setCurrentRow(NEW_ANALYSIS)
+        if not self.new_analysis.running:
+            self.new_analysis.set_part_context((part_id, revision_id, author, label))
 
     def open_files(self, paths: list[Path]) -> None:
         """Dropped on Home: the first PDF is selected on New analysis (nothing starts by itself)."""
@@ -943,6 +963,7 @@ class MainWindow(QMainWindow):
         for task in list(self._tasks):
             task.wait(ms)
         self.drawings.wait_for_tasks()
+        self.parts.wait_for_tasks()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         # Do not leave a worker thread running: cancel and wait (saving is atomic).
@@ -951,6 +972,7 @@ class MainWindow(QMainWindow):
         self.settings.wait_for_tasks()
         self.history.wait_for_tasks()
         self.drawings.wait_for_tasks()
+        self.parts.wait_for_tasks()
         self.wait_for_tasks()
         super().closeEvent(event)
 

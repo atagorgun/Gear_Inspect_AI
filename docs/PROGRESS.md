@@ -2,7 +2,7 @@
 
 Status: S1, S2 and S3 **COMPLETE** (user-validated on Windows; S3: 12/12 checks on 2026-12-17). Windows packaging (EXE + CI) user-validated. S4 (`tasks/04_drawings_standards_grades.md`) implemented to its synthetic gate; awaiting user tests. Real vendor PDFs (Klingelnberg, Gleason), real drawings and real standard rules are NOT supported: no authorized samples or licensed, validated sources yet. No standards or AI weights are bundled; OCR (Tesseract) is optional and external.
 
-Active task: 05C (standalone drawings page) delivered for review; 05A and 05B user-validated and merged (PR #15, PR #16). 05D waits for user approval. 04D suspended (2026-12-18). Local AI (06A/06B/06C) planned after 05J; not started. Subtasks 05B–05K start only after the user approves the previous one (`tasks/05_ui_and_data_management.md`).
+Active task: 05D (parts library and part card) delivered for review; 05A, 05B and 05C user-validated and merged (PR #15, PR #16, PR #17). 05E waits for user approval. 04D suspended (2026-12-18). Local AI (06A/06B/06C) planned after 05J; not started. Subtasks 05E–05L start only after the user approves the previous one (`tasks/05_ui_and_data_management.md`).
 
 After every task, append:
 - Date and stage; implemented files and features.
@@ -660,3 +660,56 @@ Gate: 05B delivered for review; 05C/05E/05F not started (wait for user approval)
 - Manual Windows test: `docs/MANUAL_TEST_05C.md`.
 
 Gate: 05C delivered for review; 05D not started (waits for user approval).
+
+## 2026-12-19 — PR #17 merged; Task 05D parts library (`tasks/05d_parts_library.md`)
+
+### Decisions
+- User validated 05C on Windows; PR #17 merged into main.
+- User additions to the 05D plan recorded in DECISIONS ("05D parts library"): manual parts without
+  documents, the basic field list, values per revision, every field optional, entered / read /
+  verified distinguishable, one card for everything, analysis and drawing upload from the card,
+  no unfinished comparison/statistics, simple tabbed UI, no reader/OCR/engine change.
+
+### Implemented (05D)
+- `domain/parts.py`: part field catalogue (part level: name, customer; per revision: gear type,
+  internal/external, straight/helical, normal module, teeth, normal pressure angle, helix angle,
+  profile shift, face width, material, quality grade), `parse_part_value` (kept as written, decimal
+  comma accepted, geometric plausibility only), `same_part_value`.
+- Migration `0007_part_card` (additive, append-only, downgrade to 0006): `part_value_checks`,
+  `part_notes`.
+- `persistence/parts_repository.py`: current values per (revision, field), set (change needs a
+  reason), set unknown (reason), verify one value row, value history, notes, drawings/runs of a
+  part (latest run per correction chain), counts, link records of a part.
+- `app/part_card.py`: drawing → part value plan (ADD / SAME / DIFFERENT / SKIPPED with reason; planes
+  checked; never overwrite), report identity from a stored run.
+- `app/services.py`: part overview, manual create, values, notes, part drawings and reports,
+  linkable reports, `link_report` (report part number / revision mismatch needs confirmation and a
+  reason), unlink, drawing import plan/apply, part history.
+- UI: `ui/parts.py` (list + card with tabs Summary / Revisions and technical data / Drawings /
+  Measurement reports / Notes / History; dialogs for new part, value, report link); menu entry
+  "Parts library" (Ctrl+4, Drawings Ctrl+5), icon `package` from the approved local Lucide copy;
+  New analysis shows the part context and links the stored run (or says why not); ~190 TR/EN texts.
+- No reader, OCR or evaluation change (frozen hashes unchanged: e8bdfbd0b7fd, 421ab81e543b,
+  2310bc144e5c, 06c2bca267e4, 91f68475feb7). Reader statuses unchanged (candidate).
+
+### Tests
+- New `tests/test_05d_parts_library.py` (36 cases). Updated: head revision → `0007_part_card`
+  (test_persistence, test_drawings_pipeline, test_05c); the 05C migration test also excludes the
+  (empty) 0007 tables that a downgrade below 0006 removes; menu lists in `test_ui_smoke`.
+- `.venv/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.12): 868 passed, 1 skipped (PyInstaller not installed in that venv).
+- `.venv313/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.13): 869 passed.
+- `--smoke-test`, `--self-test` OK; `.venv313/bin/python packaging/build.py` → BUILD OK (Linux trial).
+- Startup (offscreen, 3 runs): window construction 0.121–0.122 s (same machine, main: 0.100 s);
+  the parts page is built at startup but loads its data only when shown.
+
+### Known gaps
+- Numbers are shown as stored (decimal point) also in Turkish; display formatting is left to 05L.
+- "Take values into revision" uses the drawing's linked revision; it takes no requirement into the
+  part (requirements stay on the drawing and are listed per revision).
+- Report link mismatch uses the part number / drawing revision printed in the report, as read
+  (candidate data); a report without them is linked without a check.
+- No archive of parts or notes yet (05E); notes cannot be edited (append-only).
+- Manual Windows test: `docs/MANUAL_TEST_05D.md`.
+
+Gate: 05D delivered for review; 05E not started (waits for user approval).
+

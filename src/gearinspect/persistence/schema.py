@@ -242,6 +242,29 @@ drawing_reviews = Table(
     Index("ix_drawing_reviews_document", "drawing_document_id"),
 )
 
+part_value_checks = Table(  # 0007
+    "part_value_checks",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("value_id", String(36), ForeignKey("part_values.id"), nullable=False),
+    Column("author", Text, nullable=False),
+    Column("note", Text, nullable=True),
+    Index("ix_part_value_checks_value", "value_id"),
+)
+
+part_notes = Table(  # 0007
+    "part_notes",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("part_id", String(36), ForeignKey("parts.id"), nullable=False),
+    Column("revision_id", String(36), ForeignKey("part_revisions.id"), nullable=True),
+    Column("text", Text, nullable=False),
+    Column("author", Text, nullable=False),
+    Index("ix_part_notes_part", "part_id"),
+)
+
 part_links = Table(
     "part_links",
     metadata,
@@ -297,4 +320,5 @@ archive_records = Table(
 APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results", "corrections", "ocr_pages",
                       "requirement_reviews", "library_documents", "library_pages",
                       "parts", "part_revisions", "part_values", "drawing_documents", "drawing_readings",
-                      "part_links", "labels", "label_assignments", "archive_records", "drawing_reviews")
+                      "part_links", "labels", "label_assignments", "archive_records", "drawing_reviews",
+                      "part_value_checks", "part_notes")

@@ -69,3 +69,17 @@ shows a verdict; a scope note says so.
   what was read, otherwise as entered). If the part number or revision read differs from the choice,
   the link needs an explicit confirmation and a reason. Unlink needs a reason. Name field is shared by
   the link actions; correction dialogs ask for name and reason as before.
+
+## Parts library (05D, 2026-12-19)
+Sidebar group PARTS: "Parts library" (Ctrl+4), then "Drawings" (Ctrl+5). Loaded when shown.
+- Top: search (code, name, customer), "New part" (dialog: code required; name, customer, first
+  revision optional), "Refresh", "Your name" (self-reported, used for every action on the page).
+- Left: part list (code, name, customer, revision / drawing / report counts). Right: part card or an
+  empty-state hint. Resizable splitter.
+- Card header: code and name, "Start new analysis" (primary), "Upload drawing", and the revision that
+  new analyses and drawings from the card are linked to.
+- Tabs: Summary / Revisions and technical data / Drawings / Measurement reports / Notes / History.
+  Values are shown in one table layout (field, value, source, verification, last change) with
+  "Enter / change…", "Verify", "Set unknown…". Comparison and statistics are not offered as tabs
+  before 05H/05J; a muted line says so. No verdict is shown or computed on this page.
+

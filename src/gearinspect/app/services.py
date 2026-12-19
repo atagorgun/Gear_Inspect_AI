@@ -25,11 +25,25 @@ from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
 from gearinspect.persistence.repository import OpenItems, Repository, RunSummary
-from gearinspect.domain.parts import ValueSource, normalize_part_code, normalize_revision
+from gearinspect.domain.parts import (
+    PART_FIELD_BY_KEY,
+    FieldScope,
+    ValueSource,
+    normalize_part_code,
+    normalize_revision,
+)
 from gearinspect.persistence.drawing_repository import DrawingRepository, DrawingRow
-from gearinspect.persistence.parts_repository import PartRecordError, PartsRepository, RevisionSummary, RunLink
+from gearinspect.persistence.parts_repository import (
+    PartNote,
+    PartRecordError,
+    PartsRepository,
+    PartSummary,
+    PartValue,
+    RevisionSummary,
+    RunLink,
+)
 
-from . import backup, corrections, library, synthetic_demo
+from . import backup, corrections, library, part_card, synthetic_demo
 from .config import DataPaths
 from .importer import DocumentStore
 from .drawings import (
@@ -52,6 +66,31 @@ from .pipeline import (
     attach_drawing,
     read_drawing,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class PartOverview:
+    """One row of the parts library list (05D)."""
+
+    part: PartSummary
+    name: str | None
+    customer: str | None
+    revisions: int
+    drawings: int
+    reports: int
+    notes: int
+
+
+@dataclass(frozen=True, slots=True)
+class PartReport:
+    """A measurement report (latest run of its correction chain) linked to a part (05D)."""
+
+    run: RunSummary
+    link: RunLink
+    file_name: str | None
+    report_part_number: str | None
+    report_revision: str | None
+    vendor: str | None
 
 
 @dataclass
@@ -382,6 +421,153 @@ class AnalysisService:
 
     def drawing_link_history(self, document_id: str | UUID) -> list[dict[str, Any]]:
         return self._parts.drawing_link_history(str(document_id))
+
+    # -- parts library (05D): manual part data, revisions, notes, links ---------------------------
+    def part_overview(self) -> list[PartOverview]:
+        counts = self._parts.part_counts()
+        values = self._parts.part_level_values()
+        out = []
+        for part in self._parts.list_parts():
+            c = counts.get(part.id, {})
+            v = values.get(part.id, {})
+            out.append(PartOverview(part=part, name=v.get("name"), customer=v.get("customer"),
+                                    revisions=c.get("revisions", 0), drawings=c.get("drawings", 0),
+                                    reports=c.get("reports", 0), notes=c.get("notes", 0)))
+        return out
+
+    def create_part(self, code: str, *, author: str, name: str = "", customer: str = "", revision: str = "",
+                    accept_similar: bool = False) -> PartSummary:
+        """New part typed by a person (no document needed). Every field but the code is optional."""
+        part = self._parts.create_part(code, created_by=author, accept_similar=accept_similar)
+        for key, text in (("name", name), ("customer", customer)):
+            if text.strip():
+                self._parts.set_value(part.id, key, text, author=author)
+        if revision.strip():
+            self._parts.add_revision(part.id, revision, author=author)
+        return part
+
+    def part_values(self, part_id: str) -> dict[tuple[str | None, str], PartValue]:
+        return self._parts.current_values(part_id)
+
+    def set_part_value(self, part_id: str, key: str, text: str, *, author: str, revision_id: str | None = None,
+                       reason: str = "") -> PartValue:
+        return self._parts.set_value(part_id, key, text, author=author, revision_id=revision_id, reason=reason)
+
+    def clear_part_value(self, part_id: str, key: str, *, author: str, reason: str,
+                         revision_id: str | None = None) -> PartValue:
+        return self._parts.clear_value(part_id, key, author=author, reason=reason, revision_id=revision_id)
+
+    def verify_part_value(self, value_id: str, *, author: str, note: str = "") -> None:
+        self._parts.verify_value(value_id, author=author, note=note)
+
+    def part_value_history(self, part_id: str) -> list[dict[str, Any]]:
+        return self._parts.value_history(part_id)
+
+    def add_part_note(self, part_id: str, text: str, *, author: str, revision_id: str | None = None) -> PartNote:
+        return self._parts.add_note(part_id, text, author=author, revision_id=revision_id)
+
+    def part_notes(self, part_id: str) -> list[PartNote]:
+        return self._parts.notes(part_id)
+
+    def part_drawings(self, part_id: str) -> list[tuple[DrawingRow, RunLink]]:
+        links = self._parts.drawings_of_part(part_id)
+        return [(row, links[row.document_id]) for row in self._drawings.list_drawings()
+                if row.document_id in links]
+
+    def part_reports(self, part_id: str) -> list[PartReport]:
+        links = self._parts.runs_of_part(part_id)
+        return [self._part_report(run, links[run.id]) for run in self._repo.runs_by_ids(list(links))]
+
+    def _part_report(self, run: RunSummary, link: RunLink | None) -> PartReport:
+        snapshot = self._repo.get_run_snapshot(run.id)
+        doc_id = (snapshot or {}).get("document_id")
+        doc = self._repo.get_document(doc_id) if doc_id else None
+        part_no, revision = part_card.report_identity(snapshot)
+        return PartReport(run=run, link=link, file_name=doc["original_name"] if doc else None,  # type: ignore[arg-type]
+                          report_part_number=part_no, report_revision=revision,
+                          vendor=part_card.report_vendor(snapshot))
+
+    def linkable_reports(self, limit: int = 200) -> list[PartReport]:
+        """Latest runs of correction chains that are not linked to any part (newest first)."""
+        latest = [r for r in self._repo.list_runs(limit * 3)]
+        roots = self._parts.chain_roots()
+        seen: set[str] = set()
+        chains = []
+        for run in latest:  # newest first: the first run seen of a chain is its latest
+            root = roots.get(run.id, run.id)
+            if root not in seen:
+                seen.add(root)
+                chains.append(run)
+        links = self._parts.run_links([r.id for r in chains])
+        free = [r for r in chains if links.get(r.id) is None or links[r.id].part is None]
+        return [self._part_report(r, None) for r in free[:limit]]
+
+    def link_report(self, run_id: str, part_id: str, *, author: str, revision_id: str | None = None,
+                    reason: str = "", accept_mismatch: bool = False) -> None:
+        """Link a report's correction chain to a part. A part number or drawing revision printed in the
+        report that differs from the chosen one needs the person's confirmation and a reason."""
+        part = self._parts.get_part(part_id)
+        if part is None:
+            raise PartRecordError("PART_NOT_FOUND", part_id)
+        part_no, report_rev = part_card.report_identity(self._repo.get_run_snapshot(run_id))
+        mismatch = []
+        if part_no and normalize_part_code(part_no) != part.normalized_code:
+            mismatch.append("PART_DIFFERS_FROM_REPORT")
+        if report_rev and revision_id is not None:
+            rev = next((r for r in self._parts.revisions(part_id) if r.id == revision_id), None)
+            if rev is not None and normalize_revision(rev.revision_raw) != normalize_revision(report_rev):
+                mismatch.append("REVISION_DIFFERS_FROM_REPORT")
+        if mismatch and not accept_mismatch:
+            raise PartRecordError(mismatch[0], ", ".join(mismatch))
+        if mismatch and not reason.strip():
+            raise PartRecordError("MISMATCH_REASON_REQUIRED", ", ".join(mismatch))
+        self._parts.link_run(run_id, part_id, author=author, revision_id=revision_id, reason=reason)
+
+    def unlink_report(self, run_id: str, *, author: str, reason: str) -> None:
+        self._parts.unlink_run(run_id, author=author, reason=reason)
+
+    def drawing_import_plan(self, document_id: str, part_id: str) -> tuple[str | None, list[part_card.ImportRow]]:
+        """(target revision id, offered values) for taking values from a drawing linked to the part."""
+        link = self._parts.drawings_of_part(part_id).get(str(document_id))
+        if link is None:
+            raise PartRecordError("DRAWING_NOT_OF_PART", str(document_id))
+        view = self.drawing_view(document_id)
+        if view is None:
+            raise PartRecordError("DRAWING_HAS_NO_READING", str(document_id))
+        revision_id = link.revision.id if link.revision else None
+        return revision_id, part_card.import_plan(view.info, self._parts.current_values(part_id), revision_id)
+
+    def apply_drawing_import(self, document_id: str, part_id: str, *, author: str) -> int:
+        """Record every ADD row of the plan (READ, source: the drawing; a value a person typed on the
+        drawing page stays ENTERED). Existing values are never replaced. Returns the number added."""
+        revision_id, rows = self.drawing_import_plan(document_id, part_id)
+        added = 0
+        for row in rows:
+            if row.action != "ADD" or row.value_text is None:
+                continue
+            scope_rev = revision_id if PART_FIELD_BY_KEY[row.key].scope is FieldScope.REVISION else None
+            self._parts.set_value(part_id, row.key, row.value_text, author=author, revision_id=scope_rev,
+                                  source=ValueSource.ENTERED if row.entered_on_drawing else ValueSource.READ,
+                                  source_document_id=str(document_id))
+            added += 1
+        return added
+
+    def part_history(self, part_id: str) -> list[dict[str, Any]]:
+        """Part, revision, value, verification, note and link records of the part, oldest first."""
+        part = self._parts.get_part(part_id)
+        if part is None:
+            return []
+        events: list[dict[str, Any]] = [{"kind": "PART", "created_at": part.created_at, "author": part.created_by,
+                                         "text": part.raw_code}]
+        for rev in self._parts.revisions(part_id):
+            events.append({"kind": "REVISION", "created_at": rev.created_at, "text": rev.revision_raw,
+                           "source": rev.source})
+        events += self._parts.value_history(part_id)
+        for note in self._parts.notes(part_id):
+            events.append({"kind": "NOTE", "created_at": note.created_at, "author": note.author,
+                           "text": note.text, "revision_id": note.revision_id})
+        events += [dict(e, kind="LINK") for e in self._parts.link_records_of_part(part_id)]
+        return sorted(events, key=lambda e: e["created_at"])
 
     @property
     def data_root(self) -> Path | None:

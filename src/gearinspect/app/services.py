@@ -44,7 +44,7 @@ from gearinspect.persistence.parts_repository import (
     RunLink,
 )
 
-from . import analysis_list, backup, corrections, library, part_card, synthetic_demo
+from . import analysis_list, backup, batch, corrections, library, part_card, synthetic_demo
 from .config import DataPaths
 from .importer import DocumentStore
 from .drawings import (
@@ -156,6 +156,12 @@ class AnalysisService:
             raise RuntimeError("document store not configured")
         return analyze_pdf(path, repository=self._repo, store=self._store, cancel=cancel, progress=progress,
                            ocr=self._ocr, drawing=drawing)
+
+    def store_document(self, path: Path, *, cancel: CancelToken | None = None) -> batch.StoreOutcome:
+        """05F "store and classify": keep the original once and detect its kind; nothing is read."""
+        if self._store is None:
+            raise RuntimeError("document store not configured")
+        return batch.store_and_classify(path, repository=self._repo, store=self._store, cancel=cancel)
 
     def attach_drawing(self, run_id: str | UUID, drawing: Path, *, cancel: CancelToken | None = None,
                        progress: Callable[[Stage], None] = lambda _s: None) -> JobOutcome:

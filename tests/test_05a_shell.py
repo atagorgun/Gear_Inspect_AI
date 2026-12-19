@@ -165,10 +165,15 @@ def test_open_items_count_only_the_latest_run_of_a_chain(s2_context, write_repor
 
 def test_dropped_pdf_is_selected_on_new_analysis_without_starting(window, write_report, tmp_path):
     first, second = write_report("ok", "tr"), write_report("nok", "tr")
-    window.open_files([first, second])
+    window.open_files([first])
     assert window.stack.currentIndex() == mw.NEW_ANALYSIS
     assert window.new_analysis.current_file == first and not window.new_analysis.running
-    assert window.new_analysis.result_label.text() == Translator("tr").t("new.one_file_only")
+    # 05F: several files go to the batch queue; nothing starts by itself
+    window.open_files([first, second])
+    assert window.new_analysis.current_file == first and not window.new_analysis.running
+    assert [i.path for i in window.new_analysis.batch.items] == [first, second]
+    assert not window.new_analysis.batch.running
+    assert window.new_analysis.result_label.text() == Translator("tr").t("new.added_to_queue")
 
 
 def test_header_follows_the_job(window, qapp, write_report):

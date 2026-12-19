@@ -249,3 +249,15 @@ Record date, affected requirements, proposed change, reason, validation implicat
   Recording dispositions is not part of 05E (not in the 05 task table).
 - The drawing verdict stays a separate scope and is shown as a line of the program card, not as a fourth
   combined verdict.
+
+## 2026-12-19 — 05F batch import (implementation decisions)
+- The queue lives on the New analysis page (no new sidebar page). Several dropped files or a folder go
+  to the queue; the S2 note "one file at a time" is replaced (it pointed to S5 for batch).
+- "Store and classify" uses the text layer only (no OCR, no values); the kind is layout-based candidate
+  information. Image-only PDFs are stored with source kind as for any file whose synthetic marker is not
+  visible (AUTHORIZED); their kind shows "image only".
+- "Store and read" dispatches by the detected kind: drawings are read as on the Drawings page,
+  everything else is analysed as on New analysis (which gives its own clear failure code).
+- Batch runs are not linked to parts automatically.
+- No persistent queue and no migration: the queue is a working list; stored documents and analyses
+  are the persistent result.

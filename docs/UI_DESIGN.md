@@ -93,3 +93,10 @@ Sidebar group PARTS: "Parts library" (Ctrl+4), then "Drawings" (Ctrl+5). Loaded 
 - "Labels…" and "Archive…/Restore…" next to the cards. Archive asks for name and reason, hides the
   whole correction chain and deletes nothing. Parts library and drawings page have the same archive
   action and a "Show archived too" check box.
+
+## Batch import (05F, 2026-12-19)
+- On New analysis, below the single-file flow: "Batch import" box with Add files / Add folder, mode
+  (store and classify, no reading / store and read), Start, Cancel, Retry failed, Remove finished and a
+  table File / Detected kind (layout, not verified) / Status / Result. One dropped PDF is still a single
+  analysis; several files or a folder go to the queue (never started automatically).
+- Header shows "Batch n/N: stage" while the queue runs; single analysis and queue never run together.

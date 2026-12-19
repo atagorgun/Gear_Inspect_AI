@@ -86,9 +86,12 @@ def test_drop_one_pdf_and_reject_others(window, write_report, tmp_path):
 
     drop([txt])
     assert page.start.isEnabled() is False
-    drop([first, second])
+    drop([first])
     assert first.name in page.file_label.text()
-    assert "tek dosya" in page.result_label.text()
+    drop([first, second])  # 05F: several files go to the batch queue, the selected file stays
+    assert first.name in page.file_label.text()
+    assert "toplu kuyruğa" in page.result_label.text()
+    assert len(page.batch.items) == 2 and not page.batch.running
 
 
 def test_evidence_view_correction_and_export(window, write_report, tmp_path):

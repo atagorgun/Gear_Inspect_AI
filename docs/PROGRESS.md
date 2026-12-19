@@ -753,3 +753,28 @@ Gate: 05D delivered for review; 05E not started (waits for user approval).
 - Manual Windows test: `docs/MANUAL_TEST_05E.md`.
 
 Gate: 05E done; 05F follows in the same batch.
+
+## 2026-12-19 — Task 05F batch import queue (`tasks/05f_batch_import.md`)
+
+### Implemented
+- `app/batch.py`: folder collection, text-layer classification (report / drawing / image only / not
+  recognised), `store_and_classify` (store once, no reading, no run), `process_item`, `run_queue`
+  (sequential; cancel through the pipeline token; not-started files marked; one failure never stops
+  the queue), `retry`, `Queue`. Service `store_document`.
+- UI: `ui/batch_panel.py` on New analysis (add files/folder, mode, start, cancel, retry, remove finished,
+  per-file table; double-click opens the analysis), `BatchJob` worker in `ui/jobs.py`, header shows the
+  batch position and stage; several files dropped on Home or New analysis go to the queue (not started).
+- ~40 TR/EN texts; `new.one_file_only` removed (superseded).
+- Existing tests updated for the superseded "one file at a time" behaviour (`test_05a_shell`
+  multi-file drop, `test_ui_s2` drop): one file is still selected, several now go to the queue.
+
+### Tests
+- New `tests/test_05f_batch.py` (8 cases, incl. T11 duplicate and T31 cancel).
+- Python 3.12: 890 passed, 1 skipped (PyInstaller not installed). Python 3.13: 891 passed.
+- `--smoke-test` OK.
+
+### Known gaps
+- Queue is not kept across restarts; store-only mode does not OCR image-only files.
+- Manual Windows test: `docs/MANUAL_TEST_05F.md`.
+
+Gate: 05F done; 05G follows in the same batch.

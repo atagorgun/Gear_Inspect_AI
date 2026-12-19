@@ -28,7 +28,7 @@ from typing import Any
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-from openpyxl.styles import Alignment, Font
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from gearinspect.domain.enums import RequirementOrigin, Verdict
@@ -84,13 +84,35 @@ def _display(q: Quantity | None) -> tuple[Decimal | None, str]:
     return q.to(unit).normalize() + 0, unit  # "+ 0" turns -0 into 0
 
 
+HEADER_FILL = PatternFill("solid", fgColor="E8EDF3")
+# 05I: verdict cells get a light background; the text with its code is always there (never colour alone)
+TONE_FILLS = {"OK": PatternFill("solid", fgColor="DCF2E3"), "NOK": PatternFill("solid", fgColor="F8DADA"),
+              "REVIEW_REQUIRED": PatternFill("solid", fgColor="FCEFD2"),
+              "INSUFFICIENT_DATA": PatternFill("solid", fgColor="FCEFD2")}
+_CODE_AT_END = re.compile(r"\[([A-Z_]+)\]$")
+
+
+def tone_cell(cell: Any) -> None:
+    """Background of a cell whose text ends with a verdict code like ``[NOK]`` (05I)."""
+    match = _CODE_AT_END.search(str(cell.value or ""))
+    if match and match.group(1) in TONE_FILLS:
+        cell.fill = TONE_FILLS[match.group(1)]
+
+
 def _table(ws: Any, headers: list[str], rows: list[list[Any]]) -> None:
     for c, h in enumerate(headers, start=1):
         _put(ws, 1, c, h, bold=True)
+        ws.cell(row=1, column=c).fill = HEADER_FILL
+        ws.cell(row=1, column=c).alignment = Alignment(wrap_text=True, vertical="top")
     for r, values in enumerate(rows, start=2):
         for c, v in enumerate(values, start=1):
             _put(ws, r, c, v)
     ws.freeze_panes = "A2"
+    ws.print_title_rows = "1:1"  # 05I: header repeated on every printed page
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
     if rows:
         ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(rows) + 1}"
     for c, h in enumerate(headers, start=1):
@@ -102,7 +124,10 @@ def _kv(ws: Any, pairs: list[tuple[str, Any]]) -> None:
     for r, (k, v) in enumerate(pairs, start=1):
         _put(ws, r, 1, k, bold=True)
         _put(ws, r, 2, v)
+        ws.cell(row=r, column=1).fill = HEADER_FILL
+        ws.cell(row=r, column=1).alignment = Alignment(wrap_text=True, vertical="top")
         ws.cell(row=r, column=2).alignment = Alignment(wrap_text=True, vertical="top")
+        tone_cell(ws.cell(row=r, column=2))
     ws.column_dimensions["A"].width = 34
     ws.column_dimensions["B"].width = 90
     ws.page_setup.fitToWidth = 1
@@ -123,14 +148,27 @@ def _requirement_raw(req: Requirement) -> str:
     return f"{req.raw_lower or '—'} … {req.raw_upper or '—'} {req.raw_unit or ''}".strip()
 
 
+GEAR_HEADER_KEYS = ("gear.col.sheet", "xlsx.col.page", "gear.col.section", "gear.col.parameter", "xlsx.col.key",
+                    "gear.col.plane", "gear.col.printed", "xlsx.col.value", "xlsx.col.display_unit",
+                    "gear.col.tolerance", "xlsx.col.tol_lower", "xlsx.col.tol_upper", "gear.col.origin",
+                    "gear.col.read_state", "xlsx.col.verification", "gear.col.original", "xlsx.col.bbox",
+                    "gear.col.notes", "xlsx.col.conflicts")
+
+
 def _gear_rows(run: AnalysisRun, t: Translator) -> list[list[Any]]:
     """One row per effective gear data field of the run's drawing; values never converted."""
+    if run.drawing is None or not run.drawing.drawing.gear_data:
+        return []
+    return gear_info_rows(run.drawing.drawing, t)
+
+
+def gear_info_rows(info: Any, t: Translator) -> list[list[Any]]:
+    """Gear data rows (``GEAR_HEADER_KEYS``) of one drawing reading with decisions applied."""
     from gearinspect.domain.enums import FieldReadState, ReferencePlane
     from gearinspect.domain.gear_data import KEY_BY_ID, KEY_ORDER, effective_fields, original_of
 
-    if run.drawing is None or not run.drawing.drawing.gear_data:
+    if not info.gear_data:
         return []
-    info = run.drawing.drawing
     sheet_no = {sh.id: (i + 1, sh.page_index + 1) for i, sh in enumerate(info.sheets)}
     order = {k: i for i, k in enumerate(KEY_ORDER)}
     no_value = {FieldReadState.CONFLICT, FieldReadState.UNREADABLE, FieldReadState.UNIT_UNKNOWN}
@@ -213,13 +251,7 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
     # 02 Geometry: gear data read from the drawing (Task 04C), read/calculated/entered kept apart
     gear_rows = _gear_rows(run, t)
     if gear_rows:
-        _table(sheets[1], [t.t(k) for k in ("gear.col.sheet", "xlsx.col.page", "gear.col.section",
-                                            "gear.col.parameter", "xlsx.col.key", "gear.col.plane",
-                                            "gear.col.printed", "xlsx.col.value", "xlsx.col.display_unit",
-                                            "gear.col.tolerance", "xlsx.col.tol_lower", "xlsx.col.tol_upper",
-                                            "gear.col.origin", "gear.col.read_state", "xlsx.col.verification",
-                                            "gear.col.original", "xlsx.col.bbox", "gear.col.notes",
-                                            "xlsx.col.conflicts")], gear_rows)
+        _table(sheets[1], [t.t(k) for k in GEAR_HEADER_KEYS], gear_rows)
     else:
         _kv(sheets[1], [(t.t("xlsx.status"), t.t("xlsx.geometry_na"))])
 

@@ -2,7 +2,7 @@
 
 Status: S1, S2 and S3 **COMPLETE** (user-validated on Windows; S3: 12/12 checks on 2026-12-17). Windows packaging (EXE + CI) user-validated. S4 (`tasks/04_drawings_standards_grades.md`) implemented to its synthetic gate; awaiting user tests. Real vendor PDFs (Klingelnberg, Gleason), real drawings and real standard rules are NOT supported: no authorized samples or licensed, validated sources yet. No standards or AI weights are bundled; OCR (Tesseract) is optional and external.
 
-Active task: 05D (parts library and part card) delivered for review; 05A, 05B and 05C user-validated and merged (PR #15, PR #16, PR #17). 05E waits for user approval. 04D suspended (2026-12-18). Local AI (06A/06B/06C) planned after 05J; not started. Subtasks 05E–05L start only after the user approves the previous one (`tasks/05_ui_and_data_management.md`).
+Active task: batch 05E–05J (analysis list, batch import, Reference Data Archive, comparison, Excel, statistics) implemented on `claude/optimistic-meitner-a0r9nm` and delivered as one PR for the user's Windows test; 05A–05D user-validated and merged (PR #15–#18). 04D suspended (2026-12-18). Next: 06A, only when the user starts it (`docs/ROADMAP.md`).
 
 After every task, append:
 - Date and stage; implemented files and features.
@@ -713,3 +713,183 @@ Gate: 05C delivered for review; 05D not started (waits for user approval).
 
 Gate: 05D delivered for review; 05E not started (waits for user approval).
 
+
+## 2026-12-19 — PR #18 merged; documentation fixes; batch 05E–05J started (user decision)
+
+### Decisions
+- User validated 05D on Windows and merged PR #18.
+- User asked for 05E, 05F, 05G, 05H, 05I and 05J in one batch: one commit per subtask, tests and
+  regression suite after each, one PR at the end, no merge without approval, stop after 05J
+  (`docs/DECISIONS.md`, 2026-12-19).
+- Documentation inconsistencies fixed: ROADMAP order (05C → 05D → 05E → 05F, dependencies unchanged),
+  05D tabs in UI_DESIGN, 06C dependencies in HANDOVER, CLAUDE.md start line; HANDOVER now on main.
+
+## 2026-12-19 — Task 05E analysis list (`tasks/05e_analysis_list.md`)
+
+### Implemented
+- `Repository.run_index_rows()` (light columns, grouped result counts, file name and vendor; no
+  snapshot), `app/analysis_list.py` (RunRow, RunFilter, filter, sort, paging), services
+  `analysis_index`, `set_run_archived`, `set_object_archived` (parts, drawings), `set_run_labels`,
+  `run_labels`, `label_names`, `run_record_history`, `archive_history`; parts repository
+  `all_labels`, `labels_by_object`, `label_history`, `archive_history`.
+- UI: Analyses page lists every run with search, collapsible filter panel (`ui/analysis_filters.py`),
+  sortable headers, paging (200), three verdict cards (Device | Program | Human), "Record history"
+  tab, "Labels…" and "Archive…/Restore…"; vertical splitter between list and detail. Parts library
+  and drawings page: "Archive…/Restore…" and "Show archived too". Theme: verdict tones (text + colour).
+- ~80 TR/EN texts. No migration (05B tables `labels`, `label_assignments`, `archive_records` are used).
+- No reader, OCR or evaluation change; frozen hashes unchanged.
+
+### Tests
+- New `tests/test_05e_analysis_list.py` (14 cases, incl. T45 10 000 runs and T47 archive).
+- `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.12):
+  882 passed, 1 skipped (PyInstaller not installed in that venv).
+- `QT_QPA_PLATFORM=offscreen .venv313/bin/python -W error::DeprecationWarning -m pytest -q` (Python 3.13):
+  883 passed.
+- `--smoke-test` OK, `--self-test` OK (no blocked network attempts).
+
+### Known gaps
+- Human disposition cannot be recorded (only PENDING exists); notes cannot be archived (append-only).
+- The page is dense at 1366×768 with the filter panel open (noted for 05L).
+- Manual Windows test: `docs/MANUAL_TEST_05E.md`.
+
+Gate: 05E done; 05F follows in the same batch.
+
+## 2026-12-19 — Task 05F batch import queue (`tasks/05f_batch_import.md`)
+
+### Implemented
+- `app/batch.py`: folder collection, text-layer classification (report / drawing / image only / not
+  recognised), `store_and_classify` (store once, no reading, no run), `process_item`, `run_queue`
+  (sequential; cancel through the pipeline token; not-started files marked; one failure never stops
+  the queue), `retry`, `Queue`. Service `store_document`.
+- UI: `ui/batch_panel.py` on New analysis (add files/folder, mode, start, cancel, retry, remove finished,
+  per-file table; double-click opens the analysis), `BatchJob` worker in `ui/jobs.py`, header shows the
+  batch position and stage; several files dropped on Home or New analysis go to the queue (not started).
+- ~40 TR/EN texts; `new.one_file_only` removed (superseded).
+- Existing tests updated for the superseded "one file at a time" behaviour (`test_05a_shell`
+  multi-file drop, `test_ui_s2` drop): one file is still selected, several now go to the queue.
+
+### Tests
+- New `tests/test_05f_batch.py` (8 cases, incl. T11 duplicate and T31 cancel).
+- Python 3.12: 890 passed, 1 skipped (PyInstaller not installed). Python 3.13: 891 passed.
+- `--smoke-test` OK.
+
+### Known gaps
+- Queue is not kept across restarts; store-only mode does not OCR image-only files.
+- Manual Windows test: `docs/MANUAL_TEST_05F.md`.
+
+Gate: 05F done; 05G follows in the same batch.
+
+## 2026-12-19 — Task 05G Reference Data Archive (`tasks/05g_reference_archive.md`)
+
+### Implemented
+- Migration `0008_reference_archive` (additive, downgradable): eight append-only tables (items, metadata,
+  groups, memberships, links, split log, values, seals).
+- `domain/reference.py` (pure): splits and their change rules, joins, blind entry, value validation
+  (Decimal text, no comma guessing), seal manifest and comparison.
+- `persistence/reference_repository.py`, `app/reference.py`: registration (one entry per document hash),
+  optional metadata with history, groups/joins, split changes, three value layers (reader import from the
+  original run or the latest drawing reading), seals and checks, "possibly the same document" hints,
+  ZIP export (`.part` then rename) in the validation tool's layout, thumbnails in `derived/thumbnails`
+  with a 50 MB cap. Service attribute `service.reference`.
+- `run_queue(after=...)` and `BatchJob(after=...)`: the archive registers stored files in the worker.
+- UI: `ui/reference_page.py` (sidebar DATA → "Reference data"); the archive upload and New analysis block
+  each other (one job at a time); header shows the archive queue.
+- `tools/real_data_validation.py`: software parameter ids accepted as reference names (export packages).
+- ~125 TR/EN texts. Existing tests updated: head revision 0008, sidebar entries in `test_ui_smoke`,
+  older migration tests exclude the 0008 tables dropped by the same downgrade.
+
+### Tests
+- New `tests/test_05g_reference_archive.py` (15 cases: T41, T42, T48, layers, blind display, seals,
+  export read by the validation tool, thumbnails, queue registration, UI, migration).
+- Python 3.12: 905 passed, 1 skipped (PyInstaller not installed). Python 3.13: 906 passed.
+- `--smoke-test` OK. Frozen reader modules unchanged (SHA-256 prefixes as before).
+
+### Known gaps
+- No reading/OCR started from the archive page (use "store and read", New analysis or Drawings first).
+- Archive entries cannot be hidden (no archive-of-archive); the page is dense (noted for 05L).
+- Manual Windows test: `docs/MANUAL_TEST_05G.md`.
+
+Gate: 05G done; 05H follows in the same batch.
+
+## 2026-12-19 — Task 05H drawing ↔ report comparison (`tasks/05h_comparison.md`)
+
+### Implemented
+- `domain/comparison.py` (pure, no verdict): identity rows (part number, printed revision, link
+  revisions), linked gear-data quantities, drawing requirements vs report limits per parameter id and
+  compatible flank, report-only limits, not-comparable cases (unknown identity T43, value kind, method,
+  no drawing limit, same symbol with different ids T44).
+- `service.part_comparison(part, drawing, run)`: only for a drawing and a report linked to the same part.
+- Part card tab "Comparison" (`ui/comparison_tab.py`); ~40 TR/EN texts; `parts.not_yet` now mentions
+  statistics only. `test_05d_parts_library` tab list updated (Comparison tab added by 05H).
+
+### Tests
+- New `tests/test_05h_comparison.py` (5 cases incl. T43, T44, same-part rule, UI tab).
+- Python 3.12: 910 passed, 1 skipped (PyInstaller not installed). Python 3.13: 911 passed.
+
+### Known gaps
+- Conflicts are shown, not resolved or stored; no Excel sheet yet (05I).
+- Manual Windows test: `docs/MANUAL_TEST_05H.md`.
+
+Gate: 05H done; 05I follows in the same batch.
+
+## 2026-12-19 — Task 05I Excel extensions (`tasks/05i_excel.md`)
+
+### Implemented
+- Analysis workbook: summary formatting only (shaded bold headers, print title row, landscape fit to
+  width, verdict cell background from the code in the text). Sheet IDs 01–08, contents and the snapshot
+  check unchanged; `gear_info_rows` factored out so the part workbook reuses sheet 02's columns.
+- `reporting/workbooks.py`: part workbook P01–P07 (values with unknown explicit, drawings, reports with
+  verdicts as stored, gear data, comparison of every linked pair, notes) and filtered-list workbook
+  L01–L02; temp file → check → rename.
+- `service.export_part_workbook`, `service.export_run_list`, `service.default_book_path`.
+- UI: part card button "Part workbook…" (interface language); Analyses list bar "Export list…" (language
+  of the export selector, disabled for an empty list). ~58 TR/EN texts.
+
+### Tests
+- New `tests/test_05i_excel.py` (7 cases: run workbook formatting + check, part workbook TR/EN, empty part
+  and refusals, T29 for part code/name/revision/note/label, list export = filtered list, part card button).
+- Python 3.12: 917 passed, 1 skipped (PyInstaller not installed). Python 3.13: 918 passed.
+- Both changed pages checked at 1366×768 (minimum size 1116×705).
+
+### Known gaps
+- No batch summary workbook; part workbook language follows the interface (no separate selector).
+- Manual Windows test: `docs/MANUAL_TEST_05I.md`.
+
+Gate: 05I done; 05J follows in the same batch.
+
+## 2026-12-19 — Task 05J statistics (`tasks/05j_statistics.md`)
+
+### Implemented
+- `analytics/statistics.py` (new package, plain Python): report records from stored analyses, explicit
+  cohort (revision / data kind / vendor), denominators, identity counts (T25: reports ≠ pieces; serial
+  needed; repeats; unknown identity), verdict counts, revision and vendor breakdown, NOK distribution per
+  parameter, warnings (T26), trend of one parameter (no averaging or fitting; mixed value kinds refused).
+- `service.part_statistics_records(part)`; verdicts taken as listed (later human disposition included).
+- Part card tab "Statistics" (`ui/statistics_tab.py`, QPainter chart); the 05D placeholder line
+  ("statistics not available") removed. ~36 TR/EN texts.
+
+### Tests
+- New `tests/test_05j_statistics.py` (6 cases: T25, T26, denominators, trend, service, UI tab).
+- `test_05d_parts_library` tab list now includes Statistics.
+- Python 3.12: 923 passed, 1 skipped (PyInstaller not installed). Python 3.13: 924 passed.
+- Part card with the new tab checked at 1366×768 in TR and EN (minimum size 1116×699).
+
+### Known gaps
+- Statistics per part only (no cross-part page); printed report dates are not parsed, so the trend is
+  in analysis-date order; synthetic reports carry no serial, so the piece count is only exercised by
+  unit tests.
+- Manual Windows test: `docs/MANUAL_TEST_05J.md`.
+
+Gate: 05J done. Batch 05E–05J complete; stop here (06A not started).
+
+## 2026-12-19 — Batch PR
+- Batch 05E–05J delivered as PR #19 (`claude/optimistic-meitner-a0r9nm` → main); not merged, waiting for
+  the user's Windows manual tests (`docs/MANUAL_TEST_05E.md` … `docs/MANUAL_TEST_05J.md`) and approval.
+- First Windows CI run of PR #19 failed one test on both Python versions:
+  `test_05a_shell::test_every_page_fits_common_screens[size0]`. With Windows font metrics the New analysis
+  page was 1453 px wide at 1366 px (05F queue buttons in one row, long drop text). Fix: the drop text
+  wraps, the queue buttons use two rows, and the Reference page detail tabs scroll horizontally instead
+  of widening the page. Local widths afterwards: every page ≤ 600 px (TR), Analyses 644 px (EN,
+  unchanged since 05D).
+- Windows CI run 43 on de78572: all 3 jobs passed (Python 3.12 and 3.13: 924 tests, 913 passed,
+  11 skipped, 0 failures each; EXE build and smoke test OK). Artifact: `GearInspect-0.3.0-build43-windows-x64`.

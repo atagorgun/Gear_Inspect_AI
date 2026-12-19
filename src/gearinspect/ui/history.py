@@ -14,10 +14,13 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
+    QToolButton,
     QScrollArea,
     QSplitter,
     QTableWidget,
@@ -26,6 +29,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gearinspect.app import analysis_list
+from gearinspect.app.analysis_list import RunFilter, RunRow
 from gearinspect.app.corrections import CorrectionError
 from gearinspect.app.drawings import GearDataReviewError, RequirementReviewError
 from gearinspect.app.pipeline import JobStatus
@@ -35,6 +40,7 @@ from gearinspect.domain.gear_data import KEY_ORDER
 from gearinspect.domain.models import DrawingInfo, GearDataField
 from gearinspect.domain.serialization import from_jsonable
 from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
+from gearinspect.persistence.parts_repository import PartRecordError
 from gearinspect.persistence.repository import RunSummary
 
 from .common import drawing_summary_text, heading, item, limits_text, requirement_text, um
@@ -50,13 +56,53 @@ from .gear_view import (
     gear_tolerance_text,
     gear_value_text,
 )
+from .analysis_filters import ArchiveDialog, FilterPanel, LabelsDialog
 from .dialogs import ExplanationDialog, GearValueDialog, ReviewDialog, explanation_text
 from .tasks import BackgroundTask
 
 _log = logging.getLogger(__name__)
 RUN_COLUMNS = ("history.col.date", "history.col.data", "history.col.program", "history.col.drawing",
                "history.col.device", "history.col.human", "history.col.scope", "history.col.rows",
-               "history.col.part")
+               "history.col.part", "history.col.file")
+SORT_BY_COLUMN = ("date", "data", "program", "drawing", "device", "human", "scope", "rows", "part", "file")
+RECORD_COLUMNS = ("records.col.time", "records.col.kind", "records.col.author", "records.col.detail")
+CARD_KEYS = ("device", "program", "human")
+TONES = {"OK": "ok", "NOK": "danger", "REVIEW_REQUIRED": "warning", "INSUFFICIENT_DATA": "warning",
+         "UNKNOWN": "muted", "PENDING": "muted"}
+
+
+def _tone(code: str | None) -> str:
+    return TONES.get(code or "", "muted")
+
+
+class VerdictCard(QFrame):
+    """One of the three separate verdict cards (05E): title, verdict text, a muted note."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("card")
+        self.title = QLabel()
+        self.title.setObjectName("cardTitle")
+        self.value = QLabel()
+        self.value.setObjectName("verdictValue")
+        self.note = QLabel()
+        self.note.setObjectName("muted")
+        self.note.setWordWrap(True)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 4, 8, 4)
+        layout.setSpacing(2)
+        layout.addWidget(self.title)
+        layout.addWidget(self.value)
+        layout.addWidget(self.note)
+
+    def show_verdict(self, title: str, text: str, code: str | None, note: str) -> None:
+        self.title.setText(title)
+        self.value.setText(text)
+        self.value.setProperty("tone", _tone(code))
+        self.value.style().unpolish(self.value)
+        self.value.style().polish(self.value)
+        self.note.setText(note)
+
 RESULT_COLUMNS = ("results.col.parameter", "results.col.tooth", "results.col.flank", "results.col.raw",
                   "results.col.limits", "results.col.device", "results.col.nominal",
                   "results.col.verdict", "results.col.margin", "results.col.reasons")
@@ -73,7 +119,12 @@ class HistoryPage(QWidget):
         super().__init__()
         self._tr = tr
         self._service = service
-        self._runs: list[RunSummary] = []
+        self._runs: list[RunRow] = []  # rows of the current page
+        self._all: list[RunRow] = []  # every row loaded (05E)
+        self._filtered: list[RunRow] = []
+        self._filter = RunFilter()
+        self._sort = ("date", True)
+        self._page = 0
         self._links: dict[str, Any] = {}
         self._selected_id: str | None = None
         self._selected_obs: str | None = None
@@ -94,6 +145,41 @@ class HistoryPage(QWidget):
         self.runs_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.runs_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.runs_table.itemSelectionChanged.connect(self._on_select_run)
+        header = self.runs_table.horizontalHeader()
+        header.setSectionsClickable(True)
+        header.setSortIndicatorShown(True)
+        header.sectionClicked.connect(self._on_header_clicked)
+        # 05E list bar: search, filter panel, counts and paging
+        self.search = QLineEdit()
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(lambda _t: self._apply_filter())
+        self.filter_toggle = QToolButton()
+        self.filter_toggle.setCheckable(True)
+        self.filter_panel = FilterPanel(tr)
+        self.filter_panel.setVisible(False)
+        self.filter_panel.changed.connect(self._apply_filter)
+        self.filter_toggle.toggled.connect(self.filter_panel.setVisible)
+        self.count_label = QLabel()
+        self.count_label.setObjectName("muted")
+        self.prev_page = QToolButton()
+        self.prev_page.setText("‹")
+        self.prev_page.clicked.connect(lambda: self.go_to_page(self._page - 1))
+        self.next_page = QToolButton()
+        self.next_page.setText("›")
+        self.next_page.clicked.connect(lambda: self.go_to_page(self._page + 1))
+        self.page_label = QLabel()
+        # 05E detail: three separate verdict cards, labels and archive
+        self.cards = {key: VerdictCard() for key in CARD_KEYS}
+        self.labels_text = QLabel()
+        self.labels_text.setObjectName("muted")
+        self.labels_text.setWordWrap(True)
+        self.labels_button = QPushButton()
+        self.labels_button.clicked.connect(self._labels_clicked)
+        self.archive_button = QPushButton()
+        self.archive_button.clicked.connect(self._archive_clicked)
+        self.records_table = QTableWidget(0, len(RECORD_COLUMNS))
+        self.records_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._author = ""  # last self-reported name used on this page
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         self.results_table = QTableWidget(0, len(RESULT_COLUMNS))
@@ -128,6 +214,7 @@ class HistoryPage(QWidget):
         gt_layout.addWidget(self.gear_summary)
         gt_layout.addWidget(self.gear_table, 1)
         self.tabs.addTab(gear_tab, "")
+        self.tabs.addTab(self.records_table, "")
         self.correct_gear_button = QPushButton()
         self.correct_gear_button.clicked.connect(self._correct_gear_clicked)
         self.confirm_gear_button = QPushButton()
@@ -158,6 +245,8 @@ class HistoryPage(QWidget):
             self.export_language.addItem(code, code)
         self.export_button = QPushButton()
         self.export_button.clicked.connect(self._export_clicked)
+        self.export_list_button = QPushButton()  # 05I: the list as filtered, one row per analysis
+        self.export_list_button.clicked.connect(self._export_list_clicked)
         self.explain_button = QPushButton()
         self.explain_button.clicked.connect(self.explain_selected)
         self.cross_check_button = QPushButton()
@@ -194,34 +283,130 @@ class HistoryPage(QWidget):
         lower.addWidget(self.tabs)
         lower.addWidget(evidence)
         lower.setSizes([650, 450])
+        list_bar = QHBoxLayout()
+        list_bar.addWidget(self.search, 1)
+        list_bar.addWidget(self.filter_toggle)
+        list_bar.addWidget(self.count_label)
+        list_bar.addWidget(self.export_list_button)
+        list_bar.addWidget(self.prev_page)
+        list_bar.addWidget(self.page_label)
+        list_bar.addWidget(self.next_page)
+        upper = QWidget()
+        up_layout = QVBoxLayout(upper)
+        up_layout.setContentsMargins(0, 0, 0, 0)
+        up_layout.addLayout(list_bar)
+        up_layout.addWidget(self.filter_panel)
+        up_layout.addWidget(self.runs_table, 1)
+        cards = QHBoxLayout()
+        for key in CARD_KEYS:
+            cards.addWidget(self.cards[key], 1)
+        side = QVBoxLayout()
+        side.addWidget(self.labels_button)
+        side.addWidget(self.archive_button)
+        side.addStretch(1)
+        cards.addLayout(side)
+        details = QWidget()
+        d_layout = QVBoxLayout(details)
+        d_layout.setContentsMargins(0, 0, 0, 0)
+        d_layout.addLayout(cards)
+        d_layout.addWidget(self.labels_text)
+        d_layout.addWidget(self.summary)
+        d_layout.addWidget(lower, 1)
+        vertical = QSplitter(Qt.Orientation.Vertical)
+        vertical.addWidget(upper)
+        vertical.addWidget(details)
+        vertical.setSizes([330, 470])
+        vertical.setChildrenCollapsible(False)
+        self.runs_table.setMinimumHeight(110)  # about three rows stay visible with the filter panel open
         layout = QVBoxLayout(self)
         layout.addLayout(top)
-        layout.addWidget(self.runs_table, 2)
-        layout.addWidget(self.summary)
-        layout.addWidget(lower, 4)
+        layout.addWidget(vertical, 1)
         layout.addWidget(self.message)
 
     # -- data ------------------------------------------------------------------
     def set_runs(self, runs: list[RunSummary]) -> None:
-        self._runs = runs
-        # 05B: current part link per run; runs without a link are shown as "not linked to a part".
-        self._links = self._service.run_part_links([r.id for r in runs]) if runs else {}
+        """Show exactly the given runs (with their part link, labels and archive state)."""
+        self._set_rows(self._service.analysis_index([r.id for r in runs]) if runs else [])
+
+    def reload(self) -> None:
+        """Load every run (05E list). Reads no snapshot; the selected run stays selected."""
+        self._set_rows(self._service.analysis_index())
+
+    def _set_rows(self, rows: list[RunRow]) -> None:
+        self._all = rows
+        parts = sorted({(r.part_id, r.part_code) for r in rows if r.part_id and r.part_code},
+                       key=lambda p: p[1].casefold())
+        vendors = sorted({r.vendor for r in rows if r.vendor}, key=str.casefold)
+        self.filter_panel.blockSignals(True)
+        self.filter_panel.set_choices(list(parts), vendors, self._service.label_names())
+        self.filter_panel.blockSignals(False)
+        self._apply_filter(keep_page=True)
+
+    def _apply_filter(self, keep_page: bool = False) -> None:
+        self._filter = self.filter_panel.value(self.search.text())
+        filtered = analysis_list.filter_rows(self._all, self._filter)
+        self._filtered = analysis_list.sort_rows(filtered, *self._sort)
+        if not keep_page:
+            self._page = 0
+        self._page = min(self._page, analysis_list.page_count(len(self._filtered)) - 1)
         self._render()
 
-    def _part_text(self, run_id: str) -> str:
-        link = self._links.get(run_id)
-        if link is None or link.part is None:
+    def set_filter(self, f: RunFilter) -> None:
+        self.search.blockSignals(True)
+        self.search.setText(f.text)
+        self.search.blockSignals(False)
+        self.filter_panel.set_value(f)  # emits changed -> _apply_filter
+
+    def sort_by(self, key: str, descending: bool | None = None) -> None:
+        if descending is None:
+            descending = not self._sort[1] if self._sort[0] == key else key in ("date", "rows")
+        self._sort = (key, descending)
+        self._apply_filter(keep_page=True)
+
+    def _on_header_clicked(self, column: int) -> None:
+        self.sort_by(SORT_BY_COLUMN[column])
+
+    def go_to_page(self, index: int) -> None:
+        self._page = min(max(index, 0), analysis_list.page_count(len(self._filtered)) - 1)
+        self._render()
+
+    @property
+    def filtered_rows(self) -> list[RunRow]:
+        return list(self._filtered)
+
+    def _part_text(self, row: RunRow) -> str:
+        if row.part_code is None:
             return self._tr.t("history.part_unlinked")
-        if link.revision is not None:
-            return self._tr.t("history.part_revision", part=link.part.raw_code, revision=link.revision.revision_raw)
-        return link.part.raw_code
+        if row.revision is not None:
+            return self._tr.t("history.part_revision", part=row.part_code, revision=row.revision)
+        return row.part_code
 
     def select_run(self, run_id: str) -> None:
         self._selected_id = run_id
         self._selected_obs = None
         self._selected_req = None
         self._selected_gear = None
+        self._reveal(run_id)
         self._render()
+
+    def _reveal(self, run_id: str) -> None:
+        """Make sure the run is in the list: clear filters it does not pass and go to its page."""
+        row = next((r for r in self._all if r.id == run_id), None)
+        if row is None:
+            return
+        if not analysis_list.matches(row, self._filter):
+            self.search.blockSignals(True)
+            self.search.clear()
+            self.search.blockSignals(False)
+            target = RunFilter(archived=analysis_list.ArchivedFilter.SHOW if row.archived
+                               else analysis_list.ArchivedFilter.HIDE)
+            self.filter_panel.blockSignals(True)
+            self.filter_panel.set_value(target)
+            self.filter_panel.blockSignals(False)
+            self._filter = target
+            self._filtered = analysis_list.sort_rows(analysis_list.filter_rows(self._all, target), *self._sort)
+        index = next((i for i, r in enumerate(self._filtered) if r.id == run_id), 0)
+        self._page = index // analysis_list.PAGE_SIZE
 
     def _on_select_run(self) -> None:
         rows = self.runs_table.selectionModel().selectedRows()
@@ -280,18 +465,32 @@ class HistoryPage(QWidget):
         self.runs_table.blockSignals(True)
         self.runs_table.clearSelection()
         self.runs_table.setHorizontalHeaderLabels([t(k) for k in RUN_COLUMNS])
+        self._runs = analysis_list.page(self._filtered, self._page)
+        pages = analysis_list.page_count(len(self._filtered))
+        self.count_label.setText(t("history.count", shown=len(self._filtered), total=len(self._all)))
+        self.export_list_button.setEnabled(bool(self._filtered))
+        self.page_label.setText(t("history.page", page=self._page + 1, pages=pages))
+        self.prev_page.setEnabled(self._page > 0)
+        self.next_page.setEnabled(self._page < pages - 1)
+        key, descending = self._sort
+        self.runs_table.horizontalHeader().setSortIndicator(
+            SORT_BY_COLUMN.index(key), Qt.SortOrder.DescendingOrder if descending else Qt.SortOrder.AscendingOrder)
         self.runs_table.setRowCount(len(self._runs))
         for i, r in enumerate(self._runs):
+            data = t("history.synthetic") if r.is_synthetic else t("history.real")
+            if r.archived:
+                data += " · " + t("history.archived_tag")
             values = (
                 r.created_at[:19].replace("T", " "),
-                t("history.synthetic") if r.is_synthetic else t("history.real"),
+                data,
                 t("verdict." + r.program_verdict),
                 t("verdict." + r.drawing_verdict) if r.drawing_verdict else "—",
                 t("device." + r.device_verdict),
                 t("disposition." + r.human_disposition),
                 t("scope." + r.requirement_scope),
                 str(r.result_count),
-                self._part_text(r.id),
+                self._part_text(r),
+                r.file_name or "—",
             )
             for j, v in enumerate(values):
                 self.runs_table.setItem(i, j, item(v))
@@ -312,6 +511,7 @@ class HistoryPage(QWidget):
             self.summary.setText(t("history.select_run"))
             self.results_table.setRowCount(0)
             self.results_table.blockSignals(False)
+            self._render_cards(None)
             self._render_drawing(None)
             self._render_evidence()
             return
@@ -355,9 +555,119 @@ class HistoryPage(QWidget):
                 self.results_table.selectRow(i)
         self.results_table.resizeColumnsToContents()
         self.results_table.blockSignals(False)
+        self._render_cards(snap)
         self._render_drawing(snap)
         self._render_gear_data(snap)
         self._render_evidence()
+
+    def _selected_row(self) -> RunRow | None:
+        return next((r for r in self._all if r.id == self._selected_id), None)
+
+    def _render_cards(self, snap: dict[str, Any] | None) -> None:
+        """Device | Program | Human, each shown as stored and never combined (05E)."""
+        t = self._tr.t
+        row = self._selected_row()
+        for widget in (self.labels_button, self.archive_button):
+            widget.setEnabled(snap is not None and row is not None)
+        if snap is None:
+            for key in CARD_KEYS:
+                self.cards[key].show_verdict(t(f"card.{key}.title"), "—", None, "")
+            self.labels_text.setText("")
+            self.archive_button.setText(t("archive.button"))
+            self.records_table.setRowCount(0)
+            return
+        device = snap["device_verdict"]
+        self.cards["device"].show_verdict(t("card.device.title"), t("device." + device), device,
+                                          t("card.device.note"))
+        program = snap["scoped_verdict"]["verdict"]
+        note = t("card.program.note", scope=t("scope." + snap["scoped_verdict"]["scope"]))
+        drawing = (snap.get("drawing") or {}).get("scoped_verdict", {}).get("verdict")
+        if drawing:
+            note += "\n" + t("card.program.drawing", verdict=t("verdict." + drawing))
+        self.cards["program"].show_verdict(t("card.program.title"), t("verdict." + program), program, note)
+        human = snap["human_disposition"]
+        self.cards["human"].show_verdict(t("card.human.title"), t("disposition." + human), human,
+                                         t("card.human.note." + human) if human == "PENDING" else "")
+        if row is not None:
+            self.labels_text.setText(t("history.labels", labels=", ".join(row.labels)) if row.labels
+                                     else t("history.no_labels"))
+            self.archive_button.setText(t("archive.restore_button" if row.archived else "archive.button"))
+            if row.archived:
+                self.labels_text.setText(t("history.archived_note") + "  " + self.labels_text.text())
+        self._render_records()
+
+    def _render_records(self) -> None:
+        t = self._tr.t
+        self.records_table.setHorizontalHeaderLabels([t(k) for k in RECORD_COLUMNS])
+        events = self._service.run_record_history(self._selected_id) if self._selected_id else []
+        parts = {r.part_id: r.part_code for r in self._all if r.part_id}
+        self.records_table.setRowCount(len(events))
+        for i, e in enumerate(events):
+            kind = e["kind"]
+            if kind == "RUN":
+                detail = t("records.run", run=e["run_id"][:8], verdict=t("verdict." + e["program_verdict"]))
+            elif kind == "CORRECTION":
+                detail = t("records.correction", reason=e["reason"])
+            elif kind == "LINK":
+                part = parts.get(e.get("part_id"), "") if e["action"] == "LINK" else ""
+                detail = t("records.link." + e["action"], part=part or "—", reason=e["reason"] or "—")
+            elif kind == "LABEL":
+                detail = t("records.label." + e["action"], label=e["name"])
+            else:
+                detail = t("records.archive." + e["action"], reason=e["reason"])
+            values = (str(e["created_at"])[:19].replace("T", " "), t("records.kind." + kind), e.get("author") or "—",
+                      detail)
+            for j, v in enumerate(values):
+                self.records_table.setItem(i, j, item(v))
+        self.records_table.resizeColumnsToContents()
+
+    # -- labels and archive (05E; logged, never deleted) ---------------------------------------
+    def _labels_clicked(self) -> None:
+        if self._selected_id is None:
+            return
+        dialog = LabelsDialog(self._tr, self._service.label_names(), self._service.run_labels(self._selected_id),
+                              author=self._author, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            v = dialog.values()
+            self.set_labels(v["names"], author=v["author"])
+
+    def set_labels(self, names: list[str], *, author: str) -> str | None:
+        """Make the selected analysis' labels exactly `names`; returns an error code or None."""
+        if self._selected_id is None:
+            return "NO_RUN"
+        try:
+            added, removed = self._service.set_run_labels(self._selected_id, names, author=author)
+        except PartRecordError as exc:
+            self._show_message(self._tr.t("parts.error." + exc.code, detail=exc.detail))
+            return exc.code
+        self._author = author
+        self._show_message(self._tr.t("labels.saved", added=", ".join(added) or "—",
+                                      removed=", ".join(removed) or "—"))
+        self.reload()
+        return None
+
+    def _archive_clicked(self) -> None:
+        row = self._selected_row()
+        if row is None:
+            return
+        dialog = ArchiveDialog(self._tr, archive=not row.archived, author=self._author, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            v = dialog.values()
+            self.set_archived(not row.archived, author=v["author"], reason=v["reason"])
+
+    def set_archived(self, archived: bool, *, author: str, reason: str) -> str | None:
+        """Archive (hide) or restore the selected analysis' correction chain; returns an error code or None."""
+        if self._selected_id is None:
+            return "NO_RUN"
+        try:
+            self._service.set_run_archived(self._selected_id, archived=archived, author=author, reason=reason)
+        except PartRecordError as exc:
+            self._show_message(self._tr.t("parts.error." + exc.code, detail=exc.detail))
+            return exc.code
+        self._author = author
+        self._show_message(self._tr.t("archive.done_archive" if archived else "archive.done_restore"))
+        self.reload()
+        return None
 
     def _render_drawing(self, snap: dict[str, Any] | None) -> None:
         """Drawing scope: kept apart from report limits; every row cites the drawing requirement."""
@@ -833,6 +1143,29 @@ class HistoryPage(QWidget):
         self._show_message(self._tr.t("export.done", path=str(out)))
         return out
 
+    def _export_list_clicked(self) -> None:
+        language = str(self.export_language.currentData())
+        default = self._service.default_book_path(f"GearInspect_list_{language}")
+        name, _ = QFileDialog.getSaveFileName(self, self._tr.t("lbook.title"), str(default), "Excel (*.xlsx)")
+        if name:
+            self.export_list(Path(name), language, overwrite=True)
+
+    def export_list(self, path: Path, language: str, *, overwrite: bool = False) -> Path | None:
+        """05I: every row of the filtered list (all pages), in list order, with the filter described."""
+        from gearinspect.reporting.workbooks import describe_filter
+
+        codes = {r.part_id: r.part_code for r in self._all if r.part_id and r.part_code}
+        lines = describe_filter(self._filter, Translator(language), codes)
+        try:
+            out = self._service.export_run_list(list(self._filtered), lines, len(self._all), path, language,
+                                                overwrite=overwrite)
+        except Exception as exc:
+            _log.exception("list export failed")
+            self._show_message(self._tr.t("export.failed", detail=type(exc).__name__))
+            return None
+        self._show_message(self._tr.t("export.done", path=str(out)))
+        return out
+
     def _show_message(self, text: str) -> None:
         self._message = text
         self.message.setText(text)
@@ -848,6 +1181,8 @@ class HistoryPage(QWidget):
         self.confirm_button.setText(t("review.confirm_button"))
         self.correct_button.setText(t("review.correct_button"))
         self.export_button.setText(t("export.button"))
+        self.export_list_button.setText(t("lbook.button"))
+        self.export_list_button.setToolTip(t("lbook.button_tip"))
         self.explain_button.setText(t("explain.button"))
         self.cross_check_button.setText(t("crosscheck.button"))
         self.confirm_requirement_button.setText(t("drawing.confirm_button"))
@@ -855,6 +1190,14 @@ class HistoryPage(QWidget):
         self.tabs.setTabText(0, t("history.tab.report"))
         self.tabs.setTabText(1, t("history.tab.drawing"))
         self.tabs.setTabText(2, t("history.tab.gear"))
+        self.tabs.setTabText(3, t("history.tab.records"))
+        self.search.setPlaceholderText(t("history.search_placeholder"))
+        self.filter_toggle.setText(t("filter.toggle"))
+        self.filter_toggle.setToolTip(t("filter.toggle_tip"))
+        self.prev_page.setToolTip(t("history.prev_page"))
+        self.next_page.setToolTip(t("history.next_page"))
+        self.labels_button.setText(t("labels.button"))
+        self.filter_panel.retranslate()
         self.correct_gear_button.setText(t("gear.correct_button"))
         self.confirm_gear_button.setText(t("gear.confirm_button"))
         self.add_gear_button.setText(t("gear.add_button"))

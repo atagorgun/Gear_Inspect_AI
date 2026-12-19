@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Engine
 
+from gearinspect.domain.comparison import PairComparison, compare_pair
 from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import DeviceVerdict
 from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, RequirementReview
@@ -28,6 +31,7 @@ from gearinspect.persistence.repository import OpenItems, Repository, RunSummary
 from gearinspect.domain.parts import (
     PART_FIELD_BY_KEY,
     FieldScope,
+    ObjectType,
     ValueSource,
     normalize_part_code,
     normalize_revision,
@@ -43,7 +47,8 @@ from gearinspect.persistence.parts_repository import (
     RunLink,
 )
 
-from . import backup, corrections, library, part_card, synthetic_demo
+from . import analysis_list, backup, batch, corrections, library, part_card, synthetic_demo
+from .reference import ReferenceArchive
 from .config import DataPaths
 from .importer import DocumentStore
 from .drawings import (
@@ -116,6 +121,7 @@ class AnalysisService:
         self._ocr = ocr  # None: OCR disabled (scanned pages -> OCR_UNAVAILABLE)
         self._parts = PartsRepository(repository.engine)
         self._drawings = DrawingRepository(repository.engine)
+        self.reference = ReferenceArchive(repository, self._store, paths.root if paths else None)  # 05G
         if isinstance(ocr, OcrProvider) and paths is not None and ocr.configured_program is None:
             ocr.set_configured_program(user_settings.load_program(paths.root))
 
@@ -155,6 +161,12 @@ class AnalysisService:
             raise RuntimeError("document store not configured")
         return analyze_pdf(path, repository=self._repo, store=self._store, cancel=cancel, progress=progress,
                            ocr=self._ocr, drawing=drawing)
+
+    def store_document(self, path: Path, *, cancel: CancelToken | None = None) -> batch.StoreOutcome:
+        """05F "store and classify": keep the original once and detect its kind; nothing is read."""
+        if self._store is None:
+            raise RuntimeError("document store not configured")
+        return batch.store_and_classify(path, repository=self._repo, store=self._store, cancel=cancel)
 
     def attach_drawing(self, run_id: str | UUID, drawing: Path, *, cancel: CancelToken | None = None,
                        progress: Callable[[Stage], None] = lambda _s: None) -> JobOutcome:
@@ -335,6 +347,102 @@ class AnalysisService:
         """Current part link per run (absent = not linked to a part)."""
         return self._parts.run_links(run_ids)
 
+    # -- analyses list (05E): filters, labels, archive (logged; never deleted) ----------------------
+    def analysis_index(self, run_ids: list[str] | None = None) -> list[analysis_list.RunRow]:
+        """Every run (or the given ones) as a light list row, newest first. Reads no snapshot."""
+        index = self._repo.run_index_rows()
+        if run_ids is not None:
+            wanted = {str(r) for r in run_ids}
+            index = [r for r in index if r["id"] in wanted]
+        return analysis_list.build_rows(
+            index, roots=self._parts.chain_roots(), links=self._parts.run_links([r["id"] for r in index]),
+            labels=self._parts.labels_by_object(ObjectType.RUN), archived=self._parts.archived_ids(ObjectType.RUN))
+
+    def _root(self, run_id: str) -> str:
+        return self._parts.chain_roots().get(str(run_id), str(run_id))
+
+    def set_run_archived(self, run_id: str, *, archived: bool, author: str, reason: str) -> None:
+        """Hide (or show again) a run's whole correction chain. Logged with name and reason; the run,
+        its results and its document are never changed or deleted."""
+        if self._repo.get_run_snapshot(run_id) is None:
+            raise PartRecordError("RUN_NOT_FOUND", str(run_id))
+        root = self._root(run_id)
+        if (root in self._parts.archived_ids(ObjectType.RUN)) == archived:
+            raise PartRecordError("ALREADY_ARCHIVED" if archived else "NOT_ARCHIVED", root)
+        self._parts.set_archived(ObjectType.RUN, root, archived=archived, author=author, reason=reason)
+
+    def set_object_archived(self, object_type: ObjectType, object_id: str, *, archived: bool, author: str,
+                            reason: str) -> None:
+        """Hide (or show again) a part or a drawing (05E). Logged with name and reason; links, readings and
+        analyses that use it are not changed; nothing is deleted."""
+        if object_type is ObjectType.RUN:
+            self.set_run_archived(object_id, archived=archived, author=author, reason=reason)
+            return
+        if object_type is ObjectType.PART and self._parts.get_part(object_id) is None:
+            raise PartRecordError("PART_NOT_FOUND", object_id)
+        if object_type is ObjectType.DRAWING and self._repo.get_document(object_id) is None:
+            raise PartRecordError("DRAWING_NOT_FOUND", object_id)
+        if (str(object_id) in self._parts.archived_ids(object_type)) == archived:
+            raise PartRecordError("ALREADY_ARCHIVED" if archived else "NOT_ARCHIVED", str(object_id))
+        self._parts.set_archived(object_type, str(object_id), archived=archived, author=author, reason=reason)
+
+    def archived_ids(self, object_type: ObjectType) -> set[str]:
+        return self._parts.archived_ids(object_type)
+
+    def archive_history(self, object_type: ObjectType, object_id: str) -> list[dict[str, Any]]:
+        return self._parts.archive_history(object_type, str(object_id))
+
+    def label_names(self) -> list[str]:
+        return [name for _id, name in self._parts.all_labels()]
+
+    def run_labels(self, run_id: str) -> list[str]:
+        return self._parts.labels_of(ObjectType.RUN, self._root(run_id))
+
+    def set_run_labels(self, run_id: str, names: list[str], *, author: str) -> tuple[list[str], list[str]]:
+        """Make the chain's labels exactly `names` (new names create labels). Returns (added, removed).
+        Every change is an append-only ADD/REMOVE record with the self-reported name."""
+        if not author.strip():
+            raise PartRecordError("AUTHOR_REQUIRED")
+        root = self._root(run_id)
+        wanted = {" ".join(n.split()) for n in names if n.strip()}
+        current = set(self._parts.labels_of(ObjectType.RUN, root))
+        by_norm = {name.casefold(): (label_id, name) for label_id, name in self._parts.all_labels()}
+        cur_norm = {c.casefold() for c in current}
+        want_norm = {w.casefold(): w for w in wanted}
+        added, removed = [], []
+        for norm, name in sorted(want_norm.items()):
+            if norm not in cur_norm:
+                label_id = by_norm[norm][0] if norm in by_norm else self._parts.create_label(name, created_by=author)
+                self._parts.set_label(label_id, ObjectType.RUN, root, on=True, author=author)
+                added.append(by_norm[norm][1] if norm in by_norm else name)
+        for name in sorted(current, key=str.casefold):
+            if name.casefold() not in want_norm:
+                self._parts.set_label(by_norm[name.casefold()][0], ObjectType.RUN, root, on=False, author=author)
+                removed.append(name)
+        return sorted(added, key=str.casefold), sorted(removed, key=str.casefold)
+
+    def run_record_history(self, run_id: str) -> list[dict[str, Any]]:
+        """Runs of the correction chain, part links, labels and archive records, oldest first (05E)."""
+        root = self._root(run_id)
+        roots = self._parts.chain_roots()
+        chain = [rid for rid, rt in roots.items() if rt == root] or [str(run_id)]
+        events: list[dict[str, Any]] = []
+        for summary in self._repo.runs_by_ids(chain):
+            events.append({"kind": "RUN", "created_at": summary.created_at, "run_id": summary.id,
+                           "program_verdict": summary.program_verdict})
+        for c in self._repo.corrections_for_runs(chain):
+            events.append({"kind": "CORRECTION", "created_at": c.created_at.isoformat(), "author": c.author,
+                           "reason": c.reason, "correction": c.kind.value})
+        for rec in self._parts.link_history(root):
+            events.append({"kind": "LINK", "created_at": rec["created_at"], "author": rec["author"],
+                           "reason": rec.get("reason") or "", "action": rec["action"],
+                           "part_id": rec.get("part_id")})
+        for rec in self._parts.label_history(ObjectType.RUN, root):
+            events.append(dict(rec, kind="LABEL"))
+        for rec in self._parts.archive_history(ObjectType.RUN, root):
+            events.append(dict(rec, kind="ARCHIVE"))
+        return sorted(events, key=lambda e: str(e["created_at"]))
+
     # -- drawings page (05C): no run, no verdict ------------------------------------------------
     def read_drawing(self, path: Path, *, cancel: CancelToken | None = None,
                      progress: Callable[[Stage], None] = lambda _s: None, reread: bool = False) -> DrawingOutcome:
@@ -477,6 +585,90 @@ class AnalysisService:
     def part_reports(self, part_id: str) -> list[PartReport]:
         links = self._parts.runs_of_part(part_id)
         return [self._part_report(run, links[run.id]) for run in self._repo.runs_by_ids(list(links))]
+
+    def part_comparison(self, part_id: str, drawing_document_id: str, run_id: str) -> PairComparison:
+        """05H: compare a drawing and a report that a person linked to the same part (no verdict).
+
+        Only pairs confirmed through part links are compared; anything else is refused
+        (``NOT_SAME_PART``), never guessed from part numbers."""
+        drawing_link = self._parts.drawings_of_part(part_id).get(str(drawing_document_id))
+        report_link = self._parts.run_links([str(run_id)]).get(str(run_id))
+        if drawing_link is None or report_link is None or report_link.part is None \
+                or report_link.part.id != part_id:
+            raise PartRecordError("NOT_SAME_PART")
+        view = self.drawing_view(drawing_document_id)
+        run = self._repo.get_run(run_id)
+        if view is None or run is None:
+            raise PartRecordError("NO_READING")
+        return compare_pair(view.info, view.requirements, run.observations, run.report_info,
+                            drawing_link_revision=drawing_link.revision.revision_raw if drawing_link.revision else None,
+                            report_link_revision=report_link.revision.revision_raw if report_link.revision else None)
+
+    def export_part_workbook(self, part_id: str, path: Path, language: str, *, overwrite: bool = False) -> Path:
+        """05I part workbook: values, drawings, reports (verdicts as stored), gear data and the 05H
+        comparison of every linked drawing x report pair. Nothing is evaluated here."""
+        from gearinspect.reporting.workbooks import PairResult, PartBook, export_part_workbook
+
+        part = self._parts.get_part(part_id)
+        if part is None:
+            raise PartRecordError("PART_NOT_FOUND", part_id)
+        values = self.part_values(part_id)
+        doc_ids = {v.source_document_id for v in values.values() if v.source_document_id}
+        names: dict[str, str] = {}
+        for doc_id in doc_ids:
+            doc = self._repo.get_document(doc_id)
+            names[doc_id] = doc["original_name"] if doc else "—"
+        drawings = self.part_drawings(part_id)
+        reports = sorted(self.part_reports(part_id), key=lambda r: r.run.created_at)
+        gear, pairs = [], []
+        for row, _link in drawings:
+            view = self.drawing_view(row.document_id)
+            if view is not None and view.info.gear_data:
+                gear.append((row.original_name, view.info))
+            for rep in reports:
+                report_name = rep.file_name or rep.run.id[:8]
+                try:
+                    pairs.append(PairResult(row.original_name, report_name,
+                                            self.part_comparison(part_id, row.document_id, rep.run.id)))
+                except PartRecordError as exc:
+                    pairs.append(PairResult(row.original_name, report_name, None, exc.code))
+        book = PartBook(part=part, archived=part_id in self._parts.archived_ids(ObjectType.PART),
+                        revisions=self._parts.revisions(part_id), values=values, doc_names=names,
+                        drawings=drawings, reports=reports, gear=gear, pairs=pairs, notes=self.part_notes(part_id))
+        return export_part_workbook(book, path, Translator(language), overwrite=overwrite)
+
+    def export_run_list(self, rows: list[analysis_list.RunRow], filter_lines: list[tuple[str, str]], total: int,
+                        path: Path, language: str, *, overwrite: bool = False) -> Path:
+        """05I: the analyses list exactly as filtered (one row per run, not per part)."""
+        from gearinspect.reporting.workbooks import export_list_workbook
+
+        return export_list_workbook(rows, filter_lines, total, path, Translator(language), overwrite=overwrite)
+
+    def default_book_path(self, stem: str) -> Path:
+        from gearinspect.reporting.excel import unique_path
+
+        assert self.exports_dir is not None
+        safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("._") or "GearInspect"
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        return unique_path(self.exports_dir, f"{safe}_{stamp}.xlsx")
+
+    def part_statistics_records(self, part_id: str) -> list[Any]:
+        """05J: one record per report linked to the part (latest run of each chain), verdicts as listed."""
+        from dataclasses import replace
+
+        from gearinspect.analytics.statistics import report_record
+
+        out = []
+        for rep in self.part_reports(part_id):
+            run = self._repo.get_run(rep.run.id)
+            if run is None:
+                continue
+            rec = report_record(run, revision=rep.link.revision.revision_raw if rep.link.revision else None,
+                                vendor=rep.vendor, document_id=str(run.document_id) if run.document_id else None)
+            s = rep.run  # the stored list values (a later human disposition included)
+            out.append(replace(rec, program_verdict=s.program_verdict, device_verdict=s.device_verdict,
+                               human_disposition=s.human_disposition, drawing_verdict=s.drawing_verdict))
+        return out
 
     def _part_report(self, run: RunSummary, link: RunLink | None) -> PartReport:
         snapshot = self._repo.get_run_snapshot(run.id)

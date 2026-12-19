@@ -34,7 +34,7 @@ def _nav(w):
 
 
 def test_navigation_and_default_turkish(window):
-    assert _nav(window) == ["Ana sayfa", "Yeni analiz", "Analizler", "Parça kütüphanesi", "Teknik resimler", "Standartlar ve Dokümanlar", "Ayarlar"]
+    assert _nav(window) == ["Ana sayfa", "Yeni analiz", "Analizler", "Parça kütüphanesi", "Teknik resimler", "Standartlar ve Dokümanlar", "Referans veri arşivi", "Ayarlar"]
     for i in range(5):
         window.nav.setCurrentRow(i)
         assert window.stack.currentIndex() == i
@@ -56,7 +56,7 @@ def test_language_switch_keeps_state(window):
     before_rows = window.history.results_table.rowCount()
     assert before_rows == 4
     window.settings.language_combo.setCurrentIndex(1)  # English
-    assert _nav(window) == ["Home", "New analysis", "Analyses", "Parts library", "Drawings", "Standards and documents", "Settings"]
+    assert _nav(window) == ["Home", "New analysis", "Analyses", "Parts library", "Drawings", "Standards and documents", "Reference data", "Settings"]
     assert window.stack.currentIndex() == 2
     assert window.history.results_table.rowCount() == before_rows
     assert "SYNTHETIC" in window.history.summary.text()

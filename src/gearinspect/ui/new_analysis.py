@@ -14,8 +14,14 @@ from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 from gearinspect.persistence.parts_repository import PartRecordError
 
+from .batch_panel import BatchPanel
 from .common import heading
 from .jobs import AnalysisJob
+
+
+def _drop_paths(event: QDragEnterEvent | QDropEvent) -> list[Path]:
+    urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
+    return [Path(u.toLocalFile()) for u in urls if u.isLocalFile()]
 
 
 def _pdf_paths(event: QDragEnterEvent | QDropEvent) -> list[Path]:
@@ -27,6 +33,8 @@ class NewAnalysisPage(QWidget):
     job_finished = Signal(object)  # JobOutcome
     show_history_requested = Signal()
     job_state_changed = Signal()  # started, stage changed, cancel requested or finished (header)
+    batch_finished = Signal(object)  # 05F: list of QueueItem
+    open_run_requested = Signal(str)
 
     def __init__(self, tr: Translator, service: AnalysisService) -> None:
         super().__init__()
@@ -50,6 +58,7 @@ class NewAnalysisPage(QWidget):
         self.drop_area.setFrameShape(QFrame.Shape.StyledPanel)
         self.drop_area.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.drop_area.setMinimumHeight(70)
+        self.drop_area.setWordWrap(True)  # long TR text on wide Windows fonts must not widen the page
         self.select_pdf = QPushButton()
         self.select_pdf.clicked.connect(self._choose_file)
         self.file_label = QLabel()
@@ -83,6 +92,13 @@ class NewAnalysisPage(QWidget):
         buttons = QHBoxLayout()
         buttons.addWidget(self.start)
         buttons.addWidget(self.cancel)
+        buttons.addStretch(1)
+        # 05F: several files or folders go to the batch queue below (processed one after another)
+        self.batch = BatchPanel(tr, service)
+        self.external_busy = False  # 05G: the reference archive upload is running (one job at a time)
+        self.batch.state_changed.connect(self._batch_state)
+        self.batch.finished.connect(self.batch_finished)
+        self.batch.open_run_requested.connect(self.open_run_requested)
         layout = QVBoxLayout(self)
         for w in (self.heading, self.notice):
             layout.addWidget(w)
@@ -94,7 +110,7 @@ class NewAnalysisPage(QWidget):
         layout.addLayout(buttons)
         for w in (self.stage_label, self.result_label, self.open_history):
             layout.addWidget(w)
-        layout.addStretch(1)
+        layout.addWidget(self.batch, 1)
         self._update_state()
 
     # -- file selection --------------------------------------------------------
@@ -124,17 +140,29 @@ class NewAnalysisPage(QWidget):
         self.retranslate()
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
-        if not self.running and _pdf_paths(event):
+        paths = _drop_paths(event)
+        if not self.running and (_pdf_paths(event) or any(p.is_dir() for p in paths)):
             event.acceptProposedAction()
 
     def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
-        paths = _pdf_paths(event)
-        if paths and not self.running:
-            self.set_file(paths[0])
-            if len(paths) > 1:
-                self._message_key = "new.one_file_only"
-                self.retranslate()
+        paths = _drop_paths(event)
+        pdfs = [p for p in paths if p.suffix.lower() == ".pdf"]
+        if len(pdfs) == 1 and len(paths) == 1 and not self.running:
+            self.set_file(pdfs[0])
             event.acceptProposedAction()
+        elif paths and (len(paths) > 1 or any(p.is_dir() for p in paths)):
+            self.add_to_queue(paths)  # several files or a folder: batch queue (not started)
+            event.acceptProposedAction()
+
+    def add_to_queue(self, paths: list[Path]) -> int:
+        added = self.batch.add_paths(paths)
+        self._message_key = "new.added_to_queue"
+        self.retranslate()
+        return added
+
+    def _batch_state(self) -> None:
+        self._update_state()
+        self.job_state_changed.emit()
 
     def set_part_context(self, context: tuple[str, str | None, str, str] | None) -> None:
         """(part id, revision id or None, author, label) from a part card; None: no part."""
@@ -170,7 +198,7 @@ class NewAnalysisPage(QWidget):
             self.start_analysis(self._file)
 
     def start_analysis(self, path: Path) -> None:
-        if self.running:
+        if self.running or self.batch.running or self.external_busy:  # jobs run one after another
             return
         self._file = path
         self._outcome = None
@@ -226,7 +254,11 @@ class NewAnalysisPage(QWidget):
         self.select_pdf.setEnabled(not self.running)
         self.add_drawing.setEnabled(not self.running)
         self.clear_drawing.setEnabled(self._drawing is not None and not self.running)
-        self.start.setEnabled(self._file is not None and not self.running)
+        self.start.setEnabled(self._file is not None and not self.running and not self.batch.running
+                              and not self.external_busy)
+        self.select_pdf.setEnabled(not self.running and not self.batch.running)
+        self.batch.blocked = self.running or self.external_busy
+        self.batch._update_state()
         self.cancel.setEnabled(self.running)
         self.open_history.setVisible(self._outcome is not None and self._outcome.status is JobStatus.DONE)
 
@@ -250,6 +282,7 @@ class NewAnalysisPage(QWidget):
         self.open_history.setText(t("new.open_history"))
         self.stage_label.setText(t("new.stage", stage=t("stage." + self._stage)) if self._stage else "")
         self.result_label.setText(self._outcome_text())
+        self.batch.retranslate()
         self._update_state()
 
     def _outcome_text(self) -> str:

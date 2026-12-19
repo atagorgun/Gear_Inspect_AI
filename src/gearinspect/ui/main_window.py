@@ -61,6 +61,7 @@ from .history import HistoryPage
 from .svg_icons import icon
 from .drawings import DrawingsPage
 from .parts import PartsPage
+from .reference_page import ReferencePage
 from .library import LibraryPage
 from .new_analysis import NewAnalysisPage
 from .shell import HeaderBar, NavEntry, Sidebar, card
@@ -82,11 +83,12 @@ NAV_ENTRIES = (
     NavEntry("nav.parts", "package", "nav.group.parts"),
     NavEntry("nav.drawings", "drafting-compass", "nav.group.parts"),
     NavEntry("nav.library", "book-open", "nav.group.data"),
+    NavEntry("nav.reference", "hard-drive", "nav.group.data"),
     NavEntry("nav.settings", "settings", None),
 )
 PAGE_KEYS = tuple(e.key for e in NAV_ENTRIES)
 NAV_GROUPS = ("nav.group.analysis", "nav.group.parts", "nav.group.data")
-HOME, NEW_ANALYSIS, HISTORY, PARTS, DRAWINGS, LIBRARY, SETTINGS = range(len(PAGE_KEYS))
+HOME, NEW_ANALYSIS, HISTORY, PARTS, DRAWINGS, LIBRARY, REFERENCE, SETTINGS = range(len(PAGE_KEYS))
 
 
 def _pdf_paths(event: QDragEnterEvent | QDropEvent) -> list[Path]:
@@ -781,6 +783,7 @@ class MainWindow(QMainWindow):
         self.library = LibraryPage(tr, service)
         self.drawings = DrawingsPage(tr, service)
         self.parts = PartsPage(tr, service)
+        self.reference = ReferencePage(tr, service)
         self.stack = QStackedWidget()
         self.stack.setObjectName("pageStack")
         for page in self.pages:
@@ -799,11 +802,17 @@ class MainWindow(QMainWindow):
         self.history.run_created.connect(lambda _id: self.refresh_runs())
         self.new_analysis.job_finished.connect(self._on_job_finished)
         self.new_analysis.job_state_changed.connect(self._render_job)
+        self.new_analysis.batch_finished.connect(lambda _items: (self.refresh_runs(), self.refresh_disk_usage()))
+        self.new_analysis.open_run_requested.connect(self.open_run)
         self.new_analysis.show_history_requested.connect(lambda: self.nav.setCurrentRow(HISTORY))
         self.parts.start_analysis_requested.connect(self.start_analysis_for_part)
         self.parts.open_run_requested.connect(self.open_run)
         self.parts.open_drawing_requested.connect(self.open_drawing)
         self.parts.parts_changed.connect(self.refresh_runs)
+        self.reference.changed.connect(self.refresh_disk_usage)
+        self.reference.upload.state_changed.connect(self._sync_jobs)
+        self.new_analysis.job_state_changed.connect(self._sync_jobs)
+        self.new_analysis.batch.state_changed.connect(self._sync_jobs)
         self.settings.language_changed.connect(self.set_language)
         self.settings.ocr_state.connect(self._set_ocr_state)
 
@@ -858,7 +867,7 @@ class MainWindow(QMainWindow):
     @property
     def pages(self) -> tuple[QWidget, ...]:
         return (self.home, self.new_analysis, self.history, self.parts, self.drawings, self.library,
-                self.settings)
+                self.reference, self.settings)
 
     def _shortcut(self, keys: str, slot: Any) -> None:
         shortcut = QShortcut(QKeySequence(keys), self)
@@ -896,19 +905,35 @@ class MainWindow(QMainWindow):
         self.nav.setCurrentRow(NEW_ANALYSIS)
         if self.new_analysis.running:
             return
-        self.new_analysis.set_file(paths[0])
-        if len(paths) > 1:
-            self.new_analysis.show_note("new.one_file_only")
+        if len(paths) == 1 and not paths[0].is_dir():
+            self.new_analysis.set_file(paths[0])
+        else:  # 05F: several files go to the batch queue (not started)
+            self.new_analysis.add_to_queue(paths)
 
     # -- status ------------------------------------------------------------------------------
     def _set_ocr_state(self, state: str) -> None:
         self._ocr_state = state
         self.ocr_label.setText(self._tr.t("status.ocr." + state))
 
+    def _sync_jobs(self) -> None:
+        """Jobs run one after another: the archive upload and New analysis block each other."""
+        page, upload = self.new_analysis, self.reference.upload
+        page.external_busy = upload.running
+        page._update_state()
+        upload.blocked = page.running or page.batch.running
+        upload._update_state()
+        self._render_job()
+
     def _render_job(self) -> None:
         t = self._tr.t
         page = self.new_analysis
-        if page.running:
+        queue = page.batch if page.batch.running else self.reference.upload
+        if queue.running:
+            n, total, current = queue.current()
+            stage = t("stage." + current.stage) if current is not None and current.stage else t("status.job.starting")
+            self.header.set_job(t("status.job.batch", n=n, total=total, stage=stage), True,
+                                t("status.job.running_tip", name=current.path.name if current else "—"))
+        elif page.running:
             stage = t("stage." + page.stage) if page.stage else t("status.job.starting")
             name = page.current_file.name if page.current_file else "—"
             self.header.set_job(t("status.job.running", stage=stage), True, t("status.job.running_tip", name=name))
@@ -951,7 +976,7 @@ class MainWindow(QMainWindow):
         runs = self._service.recent_runs()
         self.home.set_runs(runs)
         self.home.set_open_items(self._service.open_items())
-        self.history.set_runs(runs)
+        self.history.reload()  # 05E: every run, filtered and paged on the page
 
     def _on_job_finished(self, outcome: Any) -> None:
         if outcome.run is not None:
@@ -969,6 +994,10 @@ class MainWindow(QMainWindow):
         # Do not leave a worker thread running: cancel and wait (saving is atomic).
         self.new_analysis.cancel_job()
         self.new_analysis.wait_for_job()
+        self.new_analysis.batch.cancel()
+        self.new_analysis.batch.wait()
+        self.reference.upload.cancel()
+        self.reference.upload.wait()
         self.settings.wait_for_tasks()
         self.history.wait_for_tasks()
         self.drawings.wait_for_tasks()

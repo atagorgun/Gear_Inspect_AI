@@ -254,6 +254,11 @@ def test_part_overview_counts(s2_context):
     assert (row.name, row.revisions, row.drawings, row.reports, row.notes) == ("Synthetic pinion", 1, 1, 1, 1)
 
 
+# tables of later migrations (dropped by the same downgrade)
+LATER = {"reference_items", "reference_item_meta", "reference_groups", "reference_memberships",
+         "reference_links", "reference_split_log", "reference_values", "reference_seals"}
+
+
 def test_migration_0007_is_additive_and_downgradable(s2_context):
     from alembic import command
 
@@ -261,9 +266,9 @@ def test_migration_0007_is_additive_and_downgradable(s2_context):
     part = _part(service, revision="B")
     service.add_part_note(part.id, "n", author=AUTHOR)
     service.verify_part_value(service.set_part_value(part.id, "teeth", "31", author=AUTHOR).id, author=AUTHOR)
-    assert current_revision(ctx.engine) == head_revision() == "0007_part_card"
+    assert current_revision(ctx.engine) == head_revision() == "0008_reference_archive"
     new = {"part_value_checks", "part_notes"}
-    before = {k: v for k, v in db_digest(ctx.paths.database_file).items() if k not in new | {"alembic_version"}}
+    before = {k: v for k, v in db_digest(ctx.paths.database_file).items() if k not in new | LATER | {"alembic_version"}}
     cfg = _alembic_config()
     with ctx.engine.begin() as conn:
         cfg.attributes["connection"] = conn
@@ -314,10 +319,8 @@ def test_page_creates_and_edits_a_part_without_documents(s2_context, qapp):
         assert page.list_table.rowCount() == 1 and page.card_stack.currentIndex() == 1
         assert page.card_title.text() == "SYN-0001 — Synthetic pinion"
         tabs = [page.tabs.tabText(i) for i in range(page.tabs.count())]
-        assert tabs == ["Summary", "Revisions and technical data", "Drawings", "Measurement reports", "Notes",
-                        "History"]
-        assert not any("omparison" in t or "tatistic" in t for t in tabs)  # not offered before 05H/05J
-        assert "not available in this version" in page.not_yet.text()
+        assert tabs == ["Summary", "Revisions and technical data", "Drawings", "Measurement reports", "Comparison",
+                        "Statistics", "Notes", "History"]  # Comparison since 05H, Statistics since 05J
         rev = service.parts.revisions(page._selected)[0]
         assert page._revision == rev.id and page.revision_combo.currentData() == rev.id
         assert page.set_value("module", "abc") == "VALUE_NOT_A_NUMBER"

@@ -46,8 +46,8 @@ two clicks from Home. Every page is reachable by keyboard.
 - **Delete**: no physical delete in S5; archive (hide) with a logged reason; archived items can be
   shown with a filter and restored.
 - **Analysis detail (05E)**: three separate cards Device | Program | Human, tabs, collapsible
-  evidence pane. **Parts library (05D)**: list + part card tabs (Summary, Revisions, Reports,
-  Comparison, Statistics, Notes); gear type and basic geometry can be entered manually; unknown is
+  evidence pane. **Parts library (05D)**: list + part card tabs (Summary, Revisions and technical data,
+  Drawings, Measurement reports, Notes, History; Comparison and Statistics tabs only once 05H/05J exist); gear type and basic geometry can be entered manually; unknown is
   allowed and shown as unknown. **Reference Data Archive (05G)**: filters, table, preview; upload
   never asks for mandatory fields.
 - Renamed: "Library" → "Standards and documents"; "History" → "Analyses".
@@ -83,3 +83,44 @@ Sidebar group PARTS: "Parts library" (Ctrl+4), then "Drawings" (Ctrl+5). Loaded 
   "Enter / change…", "Verify", "Set unknown…". Comparison and statistics are not offered as tabs
   before 05H/05J; a muted line says so. No verdict is shown or computed on this page.
 
+
+## Analyses list (05E, 2026-12-19)
+- Every run is listed (light index, no snapshot parsed); search box, collapsible "Filters" panel
+  (date, part / not linked, vendor, program / device / human verdict, drawing, real/synthetic, label,
+  archived hide/show/only, latest of each correction chain), sortable column headers, pages of 200.
+- Detail: three separate verdict cards Device | Program | Human (text plus colour; the drawing verdict
+  is a separate line in the program card), then the existing tabs and "Record history".
+- "Labels…" and "Archive…/Restore…" next to the cards. Archive asks for name and reason, hides the
+  whole correction chain and deletes nothing. Parts library and drawings page have the same archive
+  action and a "Show archived too" check box.
+
+## Batch import (05F, 2026-12-19)
+- On New analysis, below the single-file flow: "Batch import" box with Add files / Add folder, mode
+  (store and classify, no reading / store and read), Start, Cancel, Retry failed, Remove finished and a
+  table File / Detected kind (layout, not verified) / Status / Result. One dropped PDF is still a single
+  analysis; several files or a folder go to the queue (never started automatically).
+- Header shows "Batch n/N: stage" while the queue runs; single analysis and queue never run together.
+
+## Reference data archive (05G, 2026-12-19)
+- Sidebar DATA → "Reference data". Top: short note and the name field; upload box (05F queue, store and
+  classify by default, kept small). Below, list (search; set, type and declared-label filters; export of
+  the listed documents) and detail tabs Document (thumbnail, details, optional metadata, declared label
+  note), Group and set (set rules, possible duplicates, join), Values (three layers, blind note, one
+  entry form), Seals (seal a set, check a seal).
+
+## Part card comparison (05H, 2026-12-19)
+- Tab "Comparison" after "Measurement reports": a scope note (no verdict), drawing and report pickers
+  (only documents linked to the part), a one-line count summary and one table Topic / Item / Flank /
+  Drawing states / Report states / Result / Note. No separate sidebar page.
+
+## Excel buttons (05I, 2026-12-19)
+- Part card action row: "Part workbook…" beside "Archive…" (interface language).
+- Analyses list bar: "Export list…" after the count (language of the selector beside "Export to Excel…").
+  No other new controls.
+
+## Part card statistics (05J, 2026-12-19)
+- Tab "Statistics" after "Comparison": scope note, cohort row (Revision, Data, Vendor), summary lines each
+  with its denominator, a warning banner only when a warning applies, then the parameter table (left)
+  and the trend chart of the selected parameter (right, QPainter; flank by colour and marker shape, NOK
+  ringed, limits as dashes, x axis labelled "analysis-date order (not production date)").
+- No sidebar Statistics page yet (see DECISIONS 05J).

@@ -4,17 +4,20 @@ A part can be created by hand, without any document. Every field except the part
 and unknown stays empty. Geometry and technical data are kept per revision (a separate group holds
 values whose revision is unknown); values typed by a person, values taken from a document and values
 a person verified are shown apart. Nothing on this page is a verdict and nothing is merged or
-linked automatically. Comparison (05H) and statistics (05J) are not offered here yet.
+linked automatically. The Comparison tab (05H) compares one linked drawing with one linked report
+(no verdict); the Statistics tab (05J) counts the linked reports for an explicit cohort.
 """
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -41,12 +44,17 @@ from PySide6.QtWidgets import (
 
 from gearinspect.app.pipeline import JobStatus
 from gearinspect.app.services import AnalysisService, PartOverview, PartReport
-from gearinspect.domain.parts import PART_FIELDS, FieldKind, FieldScope, part_field
+from gearinspect.domain.parts import PART_FIELDS, FieldKind, FieldScope, ObjectType, part_field
 from gearinspect.localization import Translator
 from gearinspect.persistence.parts_repository import PartRecordError, PartValue, RevisionSummary
 
+from .analysis_filters import ArchiveDialog
+from .comparison_tab import ComparisonTab
+from .statistics_tab import StatisticsTab
 from .common import heading, item
 from .tasks import BackgroundTask
+
+_log = logging.getLogger(__name__)
 
 LIST_COLUMNS = ("parts.col.code", "parts.col.name", "parts.col.customer", "parts.col.revisions",
                 "parts.col.drawings", "parts.col.reports")
@@ -62,7 +70,7 @@ REVISION_KEYS = tuple(f.key for f in PART_FIELDS if f.scope is FieldScope.REVISI
 UNKNOWN_REVISION = "__unknown__"
 UNIT_TEXT = {"mm": "mm", "deg": "°"}
 TAB_KEYS = ("parts.tab.summary", "parts.tab.revisions", "parts.tab.drawings", "parts.tab.reports",
-            "parts.tab.notes", "parts.tab.history")
+            "parts.tab.comparison", "parts.tab.statistics", "parts.tab.notes", "parts.tab.history")
 
 
 def _date(text: str | None) -> str:
@@ -328,6 +336,9 @@ class PartsPage(QWidget):
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _t: self._render_list())
+        self.show_archived = QCheckBox()  # 05E: archived parts are hidden unless asked for
+        self.show_archived.toggled.connect(lambda _on: self._render_list())
+        self._archived: set[str] = set()
         self.new_button = QPushButton()
         self.new_button.setObjectName("primary")
         self.new_button.clicked.connect(self._new_part_clicked)
@@ -338,6 +349,7 @@ class PartsPage(QWidget):
         self.author_edit.setMaximumWidth(220)
         top = QHBoxLayout()
         top.addWidget(self.search, 1)
+        top.addWidget(self.show_archived)
         top.addWidget(self.new_button)
         top.addWidget(self.refresh_button)
         top.addSpacing(12)
@@ -361,6 +373,12 @@ class PartsPage(QWidget):
         actions.addWidget(self.analysis_button)
         actions.addWidget(self.upload_button)
         actions.addStretch(1)
+        self.book_button = QPushButton()  # 05I: part workbook in the interface language
+        self.book_button.clicked.connect(self._book_clicked)
+        actions.addWidget(self.book_button)
+        self.archive_button = QPushButton()
+        self.archive_button.clicked.connect(self._archive_clicked)
+        actions.addWidget(self.archive_button)
         self.target_label = QLabel()
         self.target_label.setObjectName("muted")
         self.target_label.setWordWrap(True)
@@ -374,14 +392,10 @@ class PartsPage(QWidget):
         self.summary_text = QLabel()
         self.summary_text.setWordWrap(True)
         self.summary_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.not_yet = QLabel()
-        self.not_yet.setWordWrap(True)
-        self.not_yet.setObjectName("muted")
         summary_tab = QWidget()
         sl = QVBoxLayout(summary_tab)
         sl.addWidget(self.part_values)
         sl.addWidget(self.summary_text)
-        sl.addWidget(self.not_yet)
         sl.addStretch(1)
 
         # revisions and technical data tab
@@ -492,8 +506,11 @@ class PartsPage(QWidget):
         history_scroll.setWidgetResizable(True)
         history_scroll.setWidget(self.history_view)
 
+        self.comparison = ComparisonTab(tr, service)  # 05H
+        self.statistics = StatisticsTab(tr, service)  # 05J
         self.tabs = QTabWidget()
-        for tab in (summary_tab, revisions_tab, drawings_tab, reports_tab, notes_tab, history_scroll):
+        for tab in (summary_tab, revisions_tab, drawings_tab, reports_tab, self.comparison, self.statistics,
+                    notes_tab, history_scroll):
             self.tabs.addTab(tab, "")
 
         card = QWidget()
@@ -528,6 +545,7 @@ class PartsPage(QWidget):
     # -- data -----------------------------------------------------------------------------------
     def refresh(self) -> None:
         self._rows = self._service.part_overview()
+        self._archived = self._service.archived_ids(ObjectType.PART)
         self._render_list()
         self._load_selected()
 
@@ -549,11 +567,15 @@ class PartsPage(QWidget):
 
     def _render_list(self) -> None:
         words = self.search.text().casefold().split()
-        rows = [r for r in self._rows if self._matches(r, words)]
+        show = self.show_archived.isChecked()
+        rows = [r for r in self._rows if self._matches(r, words) and (show or r.part.id not in self._archived)]
         self.list_table.blockSignals(True)
         self.list_table.setRowCount(len(rows))
         for i, r in enumerate(rows):
-            cells = [r.part.raw_code, r.name or "—", r.customer or "—", str(r.revisions), str(r.drawings),
+            code = r.part.raw_code
+            if r.part.id in self._archived:
+                code += " · " + self._tr.t("history.archived_tag")
+            cells = [code, r.name or "—", r.customer or "—", str(r.revisions), str(r.drawings),
                      str(r.reports)]
             for col, text in enumerate(cells):
                 self.list_table.setItem(i, col, item(text, r.part.id if col == 0 else None))
@@ -598,7 +620,11 @@ class PartsPage(QWidget):
             return
         name = self._values.get((None, "name"))
         title = part.raw_code + (f" — {name.value_text}" if name is not None and name.value_text else "")
+        archived = part.id in self._archived
+        if archived:
+            title += " · " + t("history.archived_tag")
         self.card_title.setText(title)
+        self.archive_button.setText(t("archive.restore_button" if archived else "archive.button"))
         self.target_label.setText(t("parts.target", revision=self._revision_text(self._revision)))
         # summary
         self.part_values.show_values(self._tr, PART_KEYS, {k: self._values.get((None, k)) for k in PART_KEYS},
@@ -622,6 +648,12 @@ class PartsPage(QWidget):
         self._render_revision()
         self._render_drawings()
         self._render_reports()
+        self.comparison.set_part(
+            part.id,
+            [(row.document_id, f"{row.original_name} ({self._revision_text(link.revision.id if link.revision else None)})")
+             for row, link in self._drawings if row.reading is not None],
+            [(r.run.id, f"{_date(r.run.created_at)} · {r.file_name or '—'}") for r in self._reports])
+        self.statistics.set_part(part.id)
         self._render_notes(part.id)
         self._render_history(part.id)
         self._update_buttons()
@@ -761,6 +793,32 @@ class PartsPage(QWidget):
         self._set_message(self._tr.t("parts.error." + exc.code, detail=exc.detail))
         return exc.code
 
+    def _book_clicked(self) -> None:
+        part = self._service.parts.get_part(self._selected) if self._selected else None
+        if part is None:
+            return
+        language = self._tr.language
+        default = self._service.default_book_path(f"GearInspect_part_{part.raw_code}_{language}")
+        name, _ = QFileDialog.getSaveFileName(self, self._tr.t("pbook.title"), str(default), "Excel (*.xlsx)")
+        if name:
+            self.export_part(Path(name), overwrite=True)
+
+    def export_part(self, path: Path, *, overwrite: bool = False) -> Path | None:
+        """05I: the selected part's workbook (values, drawings, reports, gear data, comparison, notes)."""
+        if not self._selected:
+            return None
+        try:
+            out = self._service.export_part_workbook(self._selected, path, self._tr.language, overwrite=overwrite)
+        except PartRecordError as exc:
+            self._error(exc)
+            return None
+        except Exception as exc:
+            _log.exception("part workbook export failed")
+            self._set_message(self._tr.t("export.failed", detail=type(exc).__name__))
+            return None
+        self._set_message(self._tr.t("export.done", path=str(out)))
+        return out
+
     def _set_message(self, text: str) -> None:
         self.message.setText(text)
 
@@ -771,6 +829,35 @@ class PartsPage(QWidget):
 
     def _slot_revision(self, key: str) -> str | None:
         return None if part_field(key).scope is FieldScope.PART else self._revision
+
+    # -- archive (05E; logged, never deleted) -------------------------------------------------------
+    def _archive_clicked(self) -> None:
+        if self._selected is None:
+            return
+        dialog = ArchiveDialog(self._tr, archive=self._selected not in self._archived, author=self._author(),
+                               parent=self)
+        dialog.info_label.setText(self._tr.t("parts.archive_info" if self._selected not in self._archived
+                                             else "archive.info_restore"))
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            v = dialog.values()
+            if v["author"] and not self._author():
+                self.author_edit.setText(v["author"])
+            self.set_archived(self._selected not in self._archived, v["reason"], author=v["author"])
+
+    def set_archived(self, archived: bool, reason: str, *, author: str | None = None) -> str | None:
+        """Archive (hide) or restore the selected part; its links, drawings and reports are unchanged."""
+        if self._selected is None:
+            return "NO_PART"
+        who = self._author() if author is None else author
+        try:
+            self._service.set_object_archived(ObjectType.PART, self._selected, archived=archived, author=who,
+                                              reason=reason)
+        except PartRecordError as exc:
+            return self._error(exc)
+        if archived:
+            self.show_archived.setChecked(True)  # keep the part visible so the person sees the result
+        self._changed(self._tr.t("archive.done_archive" if archived else "archive.done_restore"))
+        return None
 
     # -- parts and revisions ----------------------------------------------------------------------
     def _new_part_clicked(self) -> None:
@@ -1145,12 +1232,18 @@ class PartsPage(QWidget):
         self.analysis_button.setText(t("parts.start_analysis"))
         self.analysis_button.setToolTip(t("parts.start_analysis_tip"))
         self.upload_button.setText(t("parts.upload_drawing"))
+        self.show_archived.setText(t("filter.archived_show"))
+        self.archive_button.setText(t("archive.restore_button" if self._selected in self._archived
+                                      else "archive.button"))
         self.upload_button.setToolTip(t("parts.upload_drawing_tip"))
+        self.book_button.setText(t("pbook.button"))
+        self.book_button.setToolTip(t("pbook.button_tip"))
         for i, key in enumerate(TAB_KEYS):
             self.tabs.setTabText(i, t(key))
         self.part_values.retranslate(self._tr)
         self.revision_values.retranslate(self._tr)
-        self.not_yet.setText(t("parts.not_yet"))
+        self.comparison.retranslate()
+        self.statistics.retranslate()
         self.revision_label.setText(t("drawings.revision"))
         self.add_revision_button.setText(t("drawings.new_revision"))
         self.drawings_note.setText(t("parts.drawings_note"))

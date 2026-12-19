@@ -223,3 +223,93 @@ Record date, affected requirements, proposed change, reason, validation implicat
   standard is implied. Plausibility limits are geometric only.
 - Icon `package` from the approved local lucide-static 1.94.0 copy (no new download).
 
+
+## 2026-12-19 — 05D merged; batch 05E–05J (user decision)
+- User validated 05D on Windows and merged PR #18.
+- Documentation fixes: ROADMAP order now shows the order actually followed (05C → 05D → 05E → 05F;
+  dependencies unchanged); 05D part card tabs described as built in UI_DESIGN; 06C dependencies in
+  HANDOVER aligned with ROADMAP (04D, 05G, 05K); CLAUDE.md no longer names 01_foundation as the
+  starting task.
+- Working rule for this batch only: 05E, 05F, 05G, 05H, 05I and 05J are done one after another
+  without a separate approval per subtask. Each subtask is one commit; its tests and the regression
+  suite must pass before the next starts. One PR for the whole batch; Windows CI checked; no merge
+  without the user's approval. Stop after 05J (no 06A). Stop and ask on a critical error, a data-loss
+  risk or a new significant design decision. Per-subtask manual test guides are kept.
+
+## 2026-12-19 — 05E analysis list (implementation decisions)
+- The list shows every run, newest first, from a light index (no snapshot parsed); filtering, sorting
+  and paging run in Python on the loaded rows (10 000 runs filter in well under one second, T45). The
+  default still lists every run of a correction chain (as before); "latest of each chain only" is a filter.
+- Date filter uses the UTC date shown in the list.
+- Labels and archive state of a run belong to its correction chain (root run id), like part links
+  (05B). Label names are matched case-insensitively; every change is an append-only ADD/REMOVE record.
+- Archive is "hide": an append-only record with self-reported name and mandatory reason; restorable;
+  no run, result, document, link or reading is changed. Added for parts and drawings too (05C/05D gaps).
+- Human disposition: only PENDING exists; the human card states that no human decision is recorded.
+  Recording dispositions is not part of 05E (not in the 05 task table).
+- The drawing verdict stays a separate scope and is shown as a line of the program card, not as a fourth
+  combined verdict.
+
+## 2026-12-19 — 05F batch import (implementation decisions)
+- The queue lives on the New analysis page (no new sidebar page). Several dropped files or a folder go
+  to the queue; the S2 note "one file at a time" is replaced (it pointed to S5 for batch).
+- "Store and classify" uses the text layer only (no OCR, no values); the kind is layout-based candidate
+  information. Image-only PDFs are stored with source kind as for any file whose synthetic marker is not
+  visible (AUTHORIZED); their kind shows "image only".
+- "Store and read" dispatches by the detected kind: drawings are read as on the Drawings page,
+  everything else is analysed as on New analysis (which gives its own clear failure code).
+- Batch runs are not linked to parts automatically.
+- No persistent queue and no migration: the queue is a working list; stored documents and analyses
+  are the persistent result.
+
+## 2026-12-19 — 05G Reference Data Archive (implementation decisions)
+- Own sidebar entry DATA → "Reference data" with the existing `hard-drive` icon (already shipped, no new
+  asset). Upload reuses the 05F queue ("store and classify" by default); registration runs in the queue
+  worker through a small `after` hook of `run_queue`; the archive upload and New analysis never run at
+  the same time.
+- One archive entry per stored document (content hash). The self-reported name is the only required
+  input (as everywhere records are written); every metadata field is optional.
+- Split rules (interpretation of the task text, no new policy): a group starts UNASSIGNED and its first
+  assignment is free; Independent/Hold-out → Development needs a reason, is logged and irreversible;
+  Development → Independent/Hold-out is refused; Independent ↔ Hold-out and any → Unassigned are refused;
+  groups in different sets cannot be joined (joining an unassigned group takes the other's set).
+- "Possibly the same document" = same normalised file name or same size with another hash; a hint only.
+- Reader layer = copy of the latest ORIGINAL analysis run of a report (never a correction) or the latest
+  drawing reading (read fields mapped to the validation tool's drawing columns); parameter = software
+  parameter id. The validation tool accepts these ids as reference names (printed-name maps unchanged).
+- Blind entry = the reader layer is hidden while a group is in Independent or Hold-out.
+- Seals record a manifest; they do not lock values (changes stay possible and are detected by "Check").
+- Export: one ZIP into a person-chosen local folder, `.part` then rename; verified values only in the
+  reference CSVs; report rows without a page are skipped and listed (a page is never guessed).
+
+## 2026-12-19 — 05H drawing ↔ report comparison (implementation decisions)
+- The comparison is a part card tab only. The separate PARTS sidebar entry "Comparison" mentioned in
+  the 05C UI notes is not added: a comparison needs a part and its links, so a second page would repeat
+  the card (keeps the sidebar small; can be revisited in 05L).
+- "Confirmed same-part pair" = the drawing and the report's correction chain are currently linked to the
+  same part. Nothing is compared otherwise.
+- Requirements and report values are matched only by identical parameter id and compatible flank;
+  the same printed symbol under different ids is listed as not comparable (DIFFERENT_DEFINITION).
+- Nothing is stored; no verdict is computed; existing drawing evaluation of runs is unchanged.
+
+## 2026-12-19 — 05I Excel extensions (implementation decisions)
+- "Summary formatting" = styling only. No cell of the analysis workbook changes, so earlier exports and
+  the snapshot check stay comparable. Colour is chosen from the verdict code already in the text.
+- Part and list workbooks are separate files with their own sheet IDs (P01–P07, L01–L02); the analysis
+  workbook keeps 01–08. They copy stored verdicts and compute none; a part workbook is not a part verdict.
+- The list export writes every filtered row (all pages), not only the visible page, and states that rows
+  are analyses, not parts.
+- The part workbook uses the interface language (no extra selector on the card, to keep it uncluttered).
+
+## 2026-12-19 — 05J statistics (implementation decisions)
+- Unit of counting = a measurement report linked to the part (latest run of each correction chain);
+  every count shows its denominator. A piece is identified only by exactly one serial printed in the
+  report; no serial or several serials = unknown identity, never counted as a piece.
+- Real and synthetic data are never counted together. "All revisions" and several vendors are allowed
+  but always warned and broken down; one revision or "unknown revision" can be chosen.
+- Trend x axis = analysis-date order, labelled as such; printed report dates are not parsed (formats
+  are not validated). Per report and flank, the row with the largest absolute value (sign kept) is
+  plotted with its report limits; no mean, regression or capability index.
+- Statistics live in the part card only. The DATA → Statistics sidebar entry in the 05A target
+  structure is not added (no cross-part cohort yet; keeps the sidebar small); 05L can revisit it.
+- New package `analytics/` as named in ARCHITECTURE.md; no new dependency (QPainter, plain Python).

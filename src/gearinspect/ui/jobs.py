@@ -85,3 +85,66 @@ class AnalysisJob(QObject):
         self._thread.wait()
         self._finished = True
         self.finished.emit(outcome)
+
+
+class _BatchWorker(QObject):
+    updated = Signal(int, object)  # index, QueueItem
+    finished = Signal(object)  # final list of QueueItem
+
+    def __init__(self, service: AnalysisService, items: list, mode: object, control: object,
+                 after: object = None) -> None:
+        super().__init__()
+        self._service, self._items, self._mode, self._control = service, items, mode, control
+        self._after = after
+
+    @Slot()
+    def run(self) -> None:
+        from gearinspect.app.batch import run_queue
+
+        try:
+            result = run_queue(self._items, self._mode, self._service, self._control,  # type: ignore[arg-type]
+                               lambda i, item: self.updated.emit(i, item), after=self._after)  # type: ignore[arg-type]
+        except Exception:  # never let a worker die silently
+            _log.exception("batch job failed")
+            result = self._items
+        self.finished.emit(result)
+
+
+class BatchJob(QObject):
+    """05F: processes a queue of files one after another in one QThread."""
+
+    updated = Signal(int, object)
+    finished = Signal(object)
+
+    def __init__(self, service: AnalysisService, items: list, mode: object, after: object = None) -> None:
+        super().__init__()
+        from gearinspect.app.batch import BatchControl
+
+        self.control = BatchControl()
+        self._thread = QThread()
+        self._worker = _BatchWorker(service, items, mode, self.control, after)
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.updated.connect(self.updated)
+        self._worker.finished.connect(self._thread.quit, Qt.ConnectionType.DirectConnection)
+        self._worker.finished.connect(self._done)
+        self._finished = False
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def cancel(self) -> None:
+        self.control.cancel()
+
+    def wait(self, ms: int = 60000) -> bool:
+        deadline = QDeadlineTimer(ms)
+        if not self._thread.wait(deadline):
+            return False
+        while not self._finished and not deadline.hasExpired():
+            QCoreApplication.processEvents()
+        return self._finished
+
+    def _done(self, items: list) -> None:
+        self._thread.wait()
+        self._finished = True
+        self.finished.emit(items)

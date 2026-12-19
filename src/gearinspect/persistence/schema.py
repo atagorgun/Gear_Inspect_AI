@@ -317,8 +317,89 @@ archive_records = Table(
     Index("ix_archive_records_object", "object_type", "object_id"),
 )
 
+def _ref_table(name: str, *columns: object) -> Table:  # 0008 (05G)
+    return Table(name, metadata, Column("id", String(36), primary_key=True),
+                 Column("created_at", String(40), nullable=False), *columns)
+
+
+reference_items = _ref_table(
+    "reference_items",
+    Column("document_id", String(36), ForeignKey("documents.id"), nullable=False, unique=True),
+    Column("created_by", Text, nullable=False),
+)
+reference_item_meta = _ref_table(
+    "reference_item_meta",
+    Column("item_id", String(36), ForeignKey("reference_items.id"), nullable=False),
+    Column("doc_type", String(20), nullable=True),
+    Column("vendor", Text, nullable=True),
+    Column("part_code", Text, nullable=True),
+    Column("part_revision", Text, nullable=True),
+    Column("source_note", Text, nullable=True),
+    Column("licence_note", Text, nullable=True),
+    Column("declared_label", String(10), nullable=True),
+    Column("author", Text, nullable=False),
+    Index("ix_reference_item_meta_item", "item_id"),
+)
+reference_groups = _ref_table("reference_groups", Column("created_by", Text, nullable=False))
+reference_memberships = _ref_table(
+    "reference_memberships",
+    Column("item_id", String(36), ForeignKey("reference_items.id"), nullable=False),
+    Column("group_id", String(36), ForeignKey("reference_groups.id"), nullable=False),
+    Column("author", Text, nullable=False),
+    Column("reason", Text, nullable=True),
+    Index("ix_reference_memberships_item", "item_id"),
+)
+reference_links = _ref_table(
+    "reference_links",
+    Column("item_id", String(36), ForeignKey("reference_items.id"), nullable=False),
+    Column("other_item_id", String(36), ForeignKey("reference_items.id"), nullable=False),
+    Column("kind", String(20), nullable=False),
+    Column("author", Text, nullable=False),
+    Column("note", Text, nullable=True),
+)
+reference_split_log = _ref_table(
+    "reference_split_log",
+    Column("group_id", String(36), ForeignKey("reference_groups.id"), nullable=False),
+    Column("old_split", String(20), nullable=False),
+    Column("new_split", String(20), nullable=False),
+    Column("author", Text, nullable=False),
+    Column("reason", Text, nullable=True),
+    Index("ix_reference_split_log_group", "group_id"),
+)
+reference_values = _ref_table(
+    "reference_values",
+    Column("item_id", String(36), ForeignKey("reference_items.id"), nullable=False),
+    Column("layer", String(20), nullable=False),
+    Column("action", String(10), nullable=False),
+    Column("parameter", Text, nullable=False),
+    Column("page", Integer, nullable=True),
+    Column("case_name", Text, nullable=False),
+    Column("flank", String(5), nullable=False),
+    Column("tooth", String(10), nullable=False),
+    Column("value", Text, nullable=True),
+    Column("lower", Text, nullable=True),
+    Column("upper", Text, nullable=True),
+    Column("unit", Text, nullable=True),
+    Column("status", String(20), nullable=True),
+    Column("reader_version", Text, nullable=True),
+    Column("source_run_id", String(36), nullable=True),
+    Column("author", Text, nullable=False),
+    Column("reason", Text, nullable=True),
+    Index("ix_reference_values_item", "item_id"),
+)
+reference_seals = _ref_table(
+    "reference_seals",
+    Column("split", String(20), nullable=False),
+    Column("author", Text, nullable=False),
+    Column("note", Text, nullable=True),
+    Column("manifest_json", Text, nullable=False),
+    Column("manifest_sha256", String(64), nullable=False),
+)
+
 APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results", "corrections", "ocr_pages",
                       "requirement_reviews", "library_documents", "library_pages",
                       "parts", "part_revisions", "part_values", "drawing_documents", "drawing_readings",
                       "part_links", "labels", "label_assignments", "archive_records", "drawing_reviews",
-                      "part_value_checks", "part_notes")
+                      "part_value_checks", "part_notes",
+                      "reference_items", "reference_item_meta", "reference_groups", "reference_memberships",
+                      "reference_links", "reference_split_log", "reference_values", "reference_seals")

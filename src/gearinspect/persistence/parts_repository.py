@@ -587,6 +587,52 @@ class PartsRepository:
             state[row.label_id] = (row.action == LabelAction.ADD.value, row.name)
         return sorted(name for on, name in state.values() if on)
 
+    def all_labels(self) -> list[tuple[str, str]]:
+        """(label id, name) of every label, by name."""
+        with self._engine.connect() as conn:
+            rows = conn.execute(select(labels.c.id, labels.c.name)).all()
+        return sorted(((r.id, r.name) for r in rows), key=lambda x: x[1].casefold())
+
+    def labels_by_object(self, object_type: ObjectType) -> dict[str, list[str]]:
+        """Current label names per object id (latest ADD/REMOVE record per label wins)."""
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(label_assignments.c.object_id, label_assignments.c.label_id, label_assignments.c.action,
+                       labels.c.name)
+                .join(labels, labels.c.id == label_assignments.c.label_id)
+                .where(label_assignments.c.object_type == object_type.value)
+                .order_by(label_assignments.c.created_at, literal_column("label_assignments.rowid"))).all()
+        state: dict[str, dict[str, tuple[bool, str]]] = {}
+        for row in rows:
+            state.setdefault(row.object_id, {})[row.label_id] = (row.action == LabelAction.ADD.value, row.name)
+        result = {}
+        for obj, per in state.items():
+            names = sorted((name for on, name in per.values() if on), key=str.casefold)
+            if names:
+                result[obj] = names
+        return result
+
+    def label_history(self, object_type: ObjectType, object_id: str) -> list[dict[str, Any]]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(label_assignments.c.created_at, label_assignments.c.action, label_assignments.c.author,
+                       labels.c.name)
+                .join(labels, labels.c.id == label_assignments.c.label_id)
+                .where(label_assignments.c.object_type == object_type.value)
+                .where(label_assignments.c.object_id == str(object_id))
+                .order_by(label_assignments.c.created_at, literal_column("label_assignments.rowid"))).mappings().all()
+        return [dict(r) for r in rows]
+
+    def archive_history(self, object_type: ObjectType, object_id: str) -> list[dict[str, Any]]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(archive_records.c.created_at, archive_records.c.action, archive_records.c.author,
+                       archive_records.c.reason)
+                .where(archive_records.c.object_type == object_type.value)
+                .where(archive_records.c.object_id == str(object_id))
+                .order_by(archive_records.c.created_at, literal_column("archive_records.rowid"))).mappings().all()
+        return [dict(r) for r in rows]
+
     # -- archive (hide; never delete) ------------------------------------------------------------
     def set_archived(self, object_type: ObjectType, object_id: str, *, archived: bool, author: str,
                      reason: str) -> None:

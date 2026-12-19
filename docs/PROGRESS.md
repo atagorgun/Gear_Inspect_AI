@@ -921,3 +921,41 @@ Gate: 05J done. Batch 05E–05J complete; stop here (06A not started).
 - Manual Windows test: `docs/MANUAL_TEST_06A.md`.
 
 Gate: 06A done; 06B follows in the same batch.
+
+## 2026-12-19 — Task 06B read-only assistant (`tasks/06b_assistant.md`)
+
+### Implemented
+- `ai/tools.py`: tool contract with six allowlisted, typed tools. Arguments are validated; unknown tools
+  and arguments are refused. A source book hands out ids S1, S2, ...
+- `app/assistant_data.py`: the tools run on a read-only SQLite connection (`mode=ro`, `query_only`).
+  They reuse stored verdicts, `explanation.build_input` and the 05J statistics.
+- `ai/assistant.py`: question loop (scope fetched first, then at most 4 model tool calls, JSON schema).
+  - Answer checks: sources, numbers, verdict words, approval language.
+  - Templated fallback in TR and EN.
+  - Nothing is stored.
+- `service.ask_assistant` and `service.assistant_available`.
+- Sidebar page "Assistant" (`ui/assistant_page.py`):
+  - scope, question, Ask/Stop;
+  - answer, origin line;
+  - sources that open the analysis, part or drawing;
+  - query log.
+- About 47 TR/EN texts; PyInstaller hidden imports for the lazily imported modules.
+
+### Tests
+- New `tests/test_06b_assistant.py` (34 cases). It covers malicious tool calls, a read-only DB with an
+  unchanged file hash, T22, T25–T28, T15/T30, cancellation, the tool budget, an end-to-end run against a
+  local fake runtime, and the page.
+- `test_ui_smoke` nav lists include Assistant.
+- Python 3.12: 963 passed, 1 skipped (PyInstaller not installed). Python 3.13: 964 passed.
+- `--smoke-test`, `--self-test` and the Linux trial build: OK.
+- Page checked at 1366×768: minimum width 234 px (TR) / 224 px (EN).
+
+### Known gaps
+- Not tested with a real Ollama model here (scripted provider and fake runtime on 127.0.0.1 only).
+  Answer quality of small local models is unknown; the checks may reject many answers (template shown).
+- The number check accepts any number that occurs in the data or the question. It does not check that
+  the number is used for the right thing.
+- Manual Windows test: `docs/MANUAL_TEST_06B.md`.
+
+Gate: 06B done. Batch 06A–06B complete; stop here (05L, 05K, 04D and 06C not started).
+

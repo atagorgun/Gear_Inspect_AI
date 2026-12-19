@@ -266,6 +266,28 @@ class AnalysisService:
             raise KeyError(run_id)
         return explanation.explain(run, Translator(language), self.ai_provider(), cancel=cancel)
 
+    def assistant_available(self) -> bool:
+        """06B: the assistant page is usable only when local AI is switched on with a model chosen."""
+        settings = self.ai_settings()
+        return settings.enabled and bool(settings.model.strip())
+
+    def ask_assistant(self, question: str, language: str, *, scope_part: str | None = None,
+                      cancel: Callable[[], bool] | None = None) -> Any:
+        """06B: answer a question from read-only tool results (call off the UI thread; nothing is stored).
+
+        The tools open their own read-only connection to the database file; the model never
+        reaches this service's writable repository."""
+        from gearinspect.ai import assistant
+
+        from .assistant_data import AssistantData
+
+        if self._paths is None:
+            raise RuntimeError("data folder not configured")
+        provider = self.ai_provider()
+        with AssistantData(self._paths.database_file) as data:
+            return assistant.ask(question, scope_part=scope_part, run_tool=data.run, provider=provider,
+                                 tr=Translator(language), cancel=cancel)
+
     def cross_check_value(self, run_id: str, observation_id: UUID, *,
                           cancel: Callable[[], bool] | None = None) -> tuple[Reading | None, ReconcileStatus]:
         """Read the value region again with the local vision model and compare (display only, nothing saved)."""

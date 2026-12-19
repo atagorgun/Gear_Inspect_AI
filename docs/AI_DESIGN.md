@@ -18,3 +18,18 @@ User records old/new values or interpretation, reason, evidence, applicability, 
 
 ## Model evaluation
 Compare on identical labeled held-out PDFs/crops TR/EN/DE and adversarial examples; metrics critical extraction exactness, mapping, evidence/citation validity, plot interpretation, abstention, explanation correctness, latency/peak RAM/VRAM. Reject models/pipelines allowing unverified critical data or false OK in validation. Proposed weighted comparison after hard gates: numeric 25%, mapping 15%, drawing 15%, graph 15%, explanation 10%, source retrieval 10%, multilingual 5%, speed 5%. Hardware performance targets TBD; no claimed scores before tests.
+
+## Implemented assistant tools (06B)
+Six read-only tools (`ai/tools.py`, `app/assistant_data.py`):
+- `find_parts`, `find_runs`, `get_run_summary`, `get_part_history`;
+- `get_statistics`: needs an explicit data cohort (REAL or SYNTHETIC) and reuses the 05J figures;
+- `get_drawing_requirements`.
+
+Arguments are validated. The tools run on a SQLite connection opened with `mode=ro` and `query_only`.
+Results are bounded and every record carries an application-given source id.
+
+The calculation, standards and knowledge tools listed above are not implemented; they need validated
+rules or later tasks.
+
+Answer acceptance and fallback are described in `tasks/06b_assistant.md`.
+

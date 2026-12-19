@@ -19,7 +19,8 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
   - `app/` holds services, the pipeline, backup and config.
   - `ui/` only renders data and calls services.
   - `localization/` holds `tr.json` and `en.json`.
-  - `ai/` is the optional localhost Ollama integration. It is off by default; AI development starts in 06A.
+  - `ai/` is the optional localhost Ollama integration (06A) and the read-only assistant (06B). It is off
+    by default; the program works fully without it.
 - **Core requirements:** `docs/REQUIREMENTS.md`, `ARCHITECTURE.md`, `DECISION_ENGINE.md`, `SECURITY.md`,
   `TEST_PLAN.md`, `ROADMAP.md`, `DATABASE.md`, `UI_DESIGN.md`.
 
@@ -46,12 +47,20 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
   - 05I Excel: run-workbook formatting, part workbook (P01–P07), filtered-list workbook (L01–L02).
   - 05J statistics (part card tab; `analytics/statistics.py`; T25, T26).
   - Manual Windows guides: `docs/MANUAL_TEST_05E.md` … `docs/MANUAL_TEST_05J.md`.
+  - User-validated on Windows; PR #19 merged by the user (2026-12-19).
+- **Batch 06A–06B** (2026-12-19, same working rule):
+  - 06A Ollama integration: models chosen from the installed models, time limit, idle unload, lazy
+    background check, stop button for explanations.
+  - 06B read-only assistant: the "Assistant" sidebar page. Six allowlisted tools run on a read-only
+    SQLite connection. Answers need checked sources and numbers, otherwise a template is shown. The
+    conversation is not stored.
+  - Manual Windows guides: `docs/MANUAL_TEST_06A.md`, `docs/MANUAL_TEST_06B.md`.
 - Details, commands and test counts for every task are in `docs/PROGRESS.md`.
 
 ## 3. Roadmap and dependencies
 - 04D (further Klingelnberg work) is **suspended**. Open items K1–K7, G1–G7 and D1–D9 are listed in
   `docs/KLN_OPEN_ITEMS_04D.md`.
-- Order: 05A → 05B → 05C → 05D (done) → 05E → 05F → 05G → 05H → 05I → 05J (implemented, PR open) → 06A → 06B → 05L → 05K → S7.
+- Order: 05A → … → 05J (done) → 06A → 06B (implemented, PR open) → 05L → 05K → S7.
   06C comes later, together with 04D (depends on 04D, 05G, 05K).
 - Dependency table: `tasks/05_ui_and_data_management.md`.
 
@@ -72,26 +81,27 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
 AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 - AI never changes values, tolerances or verdicts.
 - The app works fully without AI.
-- No model download and no AI development until the user starts 06A.
+- The program never downloads a model; the user installs models and records their licences.
+- The assistant is read-only (no write tool, read-only connection) and never stores the conversation.
 
 ## 4. Not completed
-- Batch 05E–05J: implemented and tested locally and in Windows CI; waiting for the user's Windows manual
-  test and merge approval (see §6).
-- 06A–06C, 05L, 05K, S7: not started. 04D: suspended.
+- Batch 06A–06B: implemented and tested locally; waiting for Windows CI, the user's Windows manual test
+  and merge approval (see §6).
+- 05L, 05K, S7, 06C: not started. 04D: suspended.
 
 ## 5. Next task and how to start it
-1. Wait for the user's Windows result of the batch PR (`docs/MANUAL_TEST_05E.md` … `05J.md`).
+1. Wait for the user's Windows result of the batch PR (`docs/MANUAL_TEST_06A.md`, `06B.md`).
 2. Merge only after the user's explicit approval:
    `gh api -X PUT repos/atagorgun/Gear_Inspect_AI/pulls/<n>/merge -f merge_method=merge`.
-3. Next task: **06A** (offline local AI through Ollama), and only when the user explicitly asks.
+3. Next task: **05L** (UI/UX review, screen by screen with the user), and only when the user explicitly asks.
    Routine per task: branch from main, own PR, Windows CI + EXE artifact, Turkish manual guide
    `docs/MANUAL_TEST_*.md`, task file and `docs/PROGRESS.md` entry, final report in Turkish;
    no next task without user approval.
 
 ## 6. PRs, branches and CI
-- **Open PR:** batch 05E–05J from `claude/optimistic-meitner-a0r9nm` → main (number in `docs/PROGRESS.md`
-  under "Batch PR"). One commit per subtask (doc fixes, 05E, 05F, 05G, 05H, 05I, 05J, handover).
-- **main:** merge of PR #18 (05D).
+- **Open PR:** batch 06A–06B from `claude/optimistic-meitner-a0r9nm` → main (number in `docs/PROGRESS.md`
+  under "Batch PR 06A–06B"). One commit per subtask (06A, 06B), then docs.
+- **main:** merge of PR #19 (05E–05J).
 - **Other remote branches:** older task branches, already merged or historical:
   - `claude/04b…`, `04c…`, `04c1…`, `05a…`, `05b…`, `05c…`, `05d…`;
   - `task-04a…`, `blind-compare…`, `compare-fixes…`, `hopeful-bohr-6xaig7`.
@@ -130,6 +140,12 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
   - 05I: no batch summary workbook; the part workbook uses the interface language.
   - 05J: statistics per part only (no sidebar page); trend in analysis-date order (printed dates are
     not parsed); synthetic reports have no serial, so piece counts are exercised only by unit tests.
+- **Batch 06A–06B limits:**
+  - Tested only with a scripted provider and a fake runtime on 127.0.0.1, not with a real model. Small
+    models may produce many rejected answers, in which case the template is shown.
+  - The number check only proves a number occurs in the data, not that it is used correctly.
+  - The assistant can do statistics for one part only. No tolerance or grade tools.
+  - The sidebar reuses the `scan-text` icon (a dedicated icon would need a new download; open for 05L).
 - **Startup:** window construction is about 0.12 s (offscreen). Keep startup and disk use low.
 - **Migrations:** head is `0008_reference_archive`; 0001–0008 are all additive. Existing tests assert the head
   revision; update those assertions when a migration is added (never weaken other checks).
@@ -193,13 +209,15 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
   `docs/TEST_PLAN.md`.
 - **Data and UI:** `docs/DATABASE.md`, `docs/UI_DESIGN.md`, `docs/DEPENDENCIES.md`.
 - **Tasks:** `tasks/05_ui_and_data_management.md`, `tasks/05d_parts_library.md` … `tasks/05j_statistics.md`, `tasks/05l_ui_ux_review.md`,
-  `tasks/06_local_ai.md`, `docs/KLN_OPEN_ITEMS_04D.md`.
-- **Latest manual guides:** `docs/MANUAL_TEST_05E.md` … `docs/MANUAL_TEST_05J.md`.
+  `tasks/06_local_ai.md`, `tasks/06a_ollama.md`, `tasks/06b_assistant.md`, `docs/KLN_OPEN_ITEMS_04D.md`.
+- **Latest manual guides:** `docs/MANUAL_TEST_06A.md`, `docs/MANUAL_TEST_06B.md` (before them 05E … 05J).
 - **Code entry points:**
   - UI: `src/gearinspect/app/services.py`, `ui/main_window.py`, `ui/parts.py`, `ui/drawings.py`, `ui/history.py`,
-    `ui/reference_page.py`, `ui/batch_panel.py`, `ui/comparison_tab.py`, `ui/statistics_tab.py`.
+    `ui/reference_page.py`, `ui/batch_panel.py`, `ui/comparison_tab.py`, `ui/statistics_tab.py`, `ui/assistant_page.py`.
+  - Local AI: `ai/ollama.py`, `ai/settings.py`, `ai/explanation.py`, `ai/tools.py`, `ai/assistant.py`,
+    `app/assistant_data.py`.
   - Analytics and reporting: `analytics/statistics.py`, `reporting/excel.py`, `reporting/workbooks.py`.
   - Data: `persistence/parts_repository.py`, `persistence/repository.py`, `persistence/reference_repository.py`,
     `persistence/migrations/versions/`.
   - Domain and pipeline: `domain/parts.py`, `app/pipeline.py`.
-- **Tests and build:** `tests/test_05[a-j]_*.py`, `.github/workflows/`, `packaging/build.py`.
+- **Tests and build:** `tests/test_05[a-j]_*.py`, `tests/test_06[ab]_*.py`, `.github/workflows/`, `packaging/build.py`.

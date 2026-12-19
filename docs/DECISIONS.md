@@ -329,3 +329,29 @@ Record date, affected requirements, proposed change, reason, validation implicat
   quotes the hardware profiles already in ARCHITECTURE.md (estimates) and the runtime's own model data;
   no new figures.
 - The Settings page became vertically scrollable so new groups never need a taller screen.
+
+## 2026-12-19 — 06B read-only assistant (implementation decisions)
+- Assistant is a sidebar page in the ANALYSIS group (after Analyses). It is disabled without AI: a
+  question cannot be interpreted without the model, and a deterministic "search" UI would duplicate the
+  Analyses filters.
+- Conversation is **not stored** in 06B (allowed by the task: "stored only if the user enables it"). There
+  is no option and no migration; only the last answer stays on the page until the program closes. A
+  stored history, if wanted, needs a user decision and a migration.
+- Six tools:
+  - `find_parts`, `find_runs`, `get_run_summary`, `get_part_history`;
+  - `get_statistics`: the cohort data kind REAL or SYNTHETIC is required; revision and vendor default
+    to ALL and are echoed in the result;
+  - `get_drawing_requirements`.
+  AI_DESIGN's other tools are not implemented: tolerance or grade calculation, standard and knowledge
+  search, production trend and engineer reviews. They need validated rules or later tasks.
+- The application fetches the chosen scope first (part history, or the latest analyses), so every answer
+  has checkable data. The model may call up to 4 more tools.
+- Source ids (S1, S2, ...) are given by the application, not the model.
+- An answer is rejected if it has invented ids, numbers that are not in the data or the question, verdict
+  words that are not in the data, or approval or release words (TR/EN). Codes stored in the data are
+  exempt from the approval-word check. A rejected answer is replaced by a template from the tool
+  results; the model's text is not shown.
+- Read-only is enforced by SQLite: a separate `mode=ro` connection with `query_only`, opened per
+  question. It is not enforced by convention.
+- The sidebar icon reuses the bundled `scan-text` icon. A dedicated Lucide icon would need a new
+  download (not approved); open for 05L.

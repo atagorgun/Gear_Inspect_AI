@@ -28,7 +28,7 @@ Usability first: the most common work (new analysis, open a recent run, find a p
 two clicks from Home. Every page is reachable by keyboard.
 
 - **Sidebar** grouped, icon + text, collapsible to icons (Ctrl+B). Target structure:
-  Home; ANALYSIS (New analysis, Analyses); PARTS (Parts library, Drawings, Comparison);
+  Home; ANALYSIS (New analysis, Analyses, Assistant); PARTS (Parts library, Drawings, Comparison);
   DATA (Statistics, Reference Data Archive, Standards and documents); Settings.
   Only pages that exist are shown; each subtask adds its own entry (no placeholder pages).
 - **Header**: page title and job status. **Status bar**: offline (from configuration), OCR
@@ -124,3 +124,17 @@ Sidebar group PARTS: "Parts library" (Ctrl+4), then "Drawings" (Ctrl+5). Loaded 
   and the trend chart of the selected parameter (right, QPainter; flank by colour and marker shape, NOK
   ringed, limits as dashes, x axis labelled "analysis-date order (not production date)").
 - No sidebar Statistics page yet (see DECISIONS 05J).
+
+## Assistant page (06B)
+- Sidebar group ANALYSIS, after Analyses. It is loaded when shown and sends no AI request on opening.
+- When local AI is off or has no model, an orange "not available" banner appears and Ask is disabled.
+- Layout, top to bottom:
+  - an information banner (read-only, checked, not saved);
+  - scope (all analyses or one part);
+  - question;
+  - Ask, which becomes Stop while a question runs;
+  - origin line (checked model answer, or template with the reason);
+  - plain-text answer;
+  - sources ([S1] kind · name · date · page); double-click or Enter opens the analysis, part or drawing;
+  - query log.
+

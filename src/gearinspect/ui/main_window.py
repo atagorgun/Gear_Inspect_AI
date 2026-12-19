@@ -67,6 +67,7 @@ from .reference_page import ReferencePage
 from .library import LibraryPage
 from .new_analysis import NewAnalysisPage
 from .shell import HeaderBar, NavEntry, Sidebar, card
+from .assistant_page import AssistantPage
 from .tasks import BackgroundTask
 from .theme import Tokens, apply_theme
 from .theme import tokens as theme_tokens
@@ -82,6 +83,7 @@ NAV_ENTRIES = (
     NavEntry("nav.home", "house", None),
     NavEntry("nav.new_analysis", "file-plus", "nav.group.analysis"),
     NavEntry("nav.history", "list", "nav.group.analysis"),
+    NavEntry("nav.assistant", "scan-text", "nav.group.analysis"),
     NavEntry("nav.parts", "package", "nav.group.parts"),
     NavEntry("nav.drawings", "drafting-compass", "nav.group.parts"),
     NavEntry("nav.library", "book-open", "nav.group.data"),
@@ -90,7 +92,7 @@ NAV_ENTRIES = (
 )
 PAGE_KEYS = tuple(e.key for e in NAV_ENTRIES)
 NAV_GROUPS = ("nav.group.analysis", "nav.group.parts", "nav.group.data")
-HOME, NEW_ANALYSIS, HISTORY, PARTS, DRAWINGS, LIBRARY, REFERENCE, SETTINGS = range(len(PAGE_KEYS))
+HOME, NEW_ANALYSIS, HISTORY, ASSISTANT, PARTS, DRAWINGS, LIBRARY, REFERENCE, SETTINGS = range(len(PAGE_KEYS))
 
 
 def _pdf_paths(event: QDragEnterEvent | QDropEvent) -> list[Path]:
@@ -872,6 +874,7 @@ class MainWindow(QMainWindow):
         self.drawings = DrawingsPage(tr, service)
         self.parts = PartsPage(tr, service)
         self.reference = ReferencePage(tr, service)
+        self.assistant = AssistantPage(tr, service)
         self.stack = QStackedWidget()
         self.stack.setObjectName("pageStack")
         for page in self.pages:
@@ -897,6 +900,9 @@ class MainWindow(QMainWindow):
         self.parts.open_run_requested.connect(self.open_run)
         self.parts.open_drawing_requested.connect(self.open_drawing)
         self.parts.parts_changed.connect(self.refresh_runs)
+        self.assistant.open_run_requested.connect(self.open_run)
+        self.assistant.open_part_requested.connect(self.open_part)
+        self.assistant.open_drawing_requested.connect(self.open_drawing)
         self.reference.changed.connect(self.refresh_disk_usage)
         self.reference.upload.state_changed.connect(self._sync_jobs)
         self.new_analysis.job_state_changed.connect(self._sync_jobs)
@@ -954,7 +960,7 @@ class MainWindow(QMainWindow):
 
     @property
     def pages(self) -> tuple[QWidget, ...]:
-        return (self.home, self.new_analysis, self.history, self.parts, self.drawings, self.library,
+        return (self.home, self.new_analysis, self.history, self.assistant, self.parts, self.drawings, self.library,
                 self.reference, self.settings)
 
     def _shortcut(self, keys: str, slot: Any) -> None:
@@ -969,12 +975,18 @@ class MainWindow(QMainWindow):
             self.drawings.refresh()
         elif row == PARTS:  # loaded when shown, not at startup
             self.parts.refresh()
+        elif row == ASSISTANT:  # 06B: settings and part list read when shown; no AI request
+            self.assistant.refresh()
         self.header.title.setText(self._tr.t(PAGE_KEYS[row]))
 
     # -- navigation helpers ------------------------------------------------------------
     def open_run(self, run_id: str) -> None:
         self.nav.setCurrentRow(HISTORY)
         self.history.select_run(run_id)
+
+    def open_part(self, part_id: str) -> None:
+        self.nav.setCurrentRow(PARTS)
+        self.parts.select_part(part_id)
 
     def open_drawing(self, document_id: str) -> None:
         self.nav.setCurrentRow(DRAWINGS)

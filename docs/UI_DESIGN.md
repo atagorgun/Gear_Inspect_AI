@@ -46,8 +46,8 @@ two clicks from Home. Every page is reachable by keyboard.
 - **Delete**: no physical delete in S5; archive (hide) with a logged reason; archived items can be
   shown with a filter and restored.
 - **Analysis detail (05E)**: three separate cards Device | Program | Human, tabs, collapsible
-  evidence pane. **Parts library (05D)**: list + part card tabs (Summary, Revisions, Reports,
-  Comparison, Statistics, Notes); gear type and basic geometry can be entered manually; unknown is
+  evidence pane. **Parts library (05D)**: list + part card tabs (Summary, Revisions and technical data,
+  Drawings, Measurement reports, Notes, History; Comparison and Statistics tabs only once 05H/05J exist); gear type and basic geometry can be entered manually; unknown is
   allowed and shown as unknown. **Reference Data Archive (05G)**: filters, table, preview; upload
   never asks for mandatory fields.
 - Renamed: "Library" → "Standards and documents"; "History" → "Analyses".

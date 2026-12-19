@@ -223,3 +223,15 @@ Record date, affected requirements, proposed change, reason, validation implicat
   standard is implied. Plausibility limits are geometric only.
 - Icon `package` from the approved local lucide-static 1.94.0 copy (no new download).
 
+
+## 2026-12-19 — 05D merged; batch 05E–05J (user decision)
+- User validated 05D on Windows and merged PR #18.
+- Documentation fixes: ROADMAP order now shows the order actually followed (05C → 05D → 05E → 05F;
+  dependencies unchanged); 05D part card tabs described as built in UI_DESIGN; 06C dependencies in
+  HANDOVER aligned with ROADMAP (04D, 05G, 05K); CLAUDE.md no longer names 01_foundation as the
+  starting task.
+- Working rule for this batch only: 05E, 05F, 05G, 05H, 05I and 05J are done one after another
+  without a separate approval per subtask. Each subtask is one commit; its tests and the regression
+  suite must pass before the next starts. One PR for the whole batch; Windows CI checked; no merge
+  without the user's approval. Stop after 05J (no 06A). Stop and ask on a critical error, a data-loss
+  risk or a new significant design decision. Per-subtask manual test guides are kept.

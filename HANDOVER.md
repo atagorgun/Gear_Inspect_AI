@@ -37,13 +37,14 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
 - **05A:** design system and shell. PR #15, merged.
 - **05B:** data foundation (parts, links, labels, archive, backup and restore). PR #16, merged.
 - **05C:** standalone Drawings page. PR #17, merged.
-- **05D:** Parts library and part card. PR #18, **open, waiting for the user's Windows test and approval**.
+- **05D:** Parts library and part card. PR #18, user-validated on Windows and merged (2026-12-19).
 - Details, commands and test counts for every task are in `docs/PROGRESS.md`.
 
 ## 3. Roadmap and dependencies
 - 04D (further Klingelnberg work) is **suspended**. Open items K1–K7, G1–G7 and D1–D9 are listed in
   `docs/KLN_OPEN_ITEMS_04D.md`.
-- Order: 05A → 05B → (05C, 05E, 05F) → 05D → (05G–05J) → 06A → 06B → 05L → 05K → S7. 06C comes later, together with 04D.
+- Order: 05A → 05B → 05C → 05D (done) → 05E → 05F → 05G → 05H → 05I → 05J → 06A → 06B → 05L → 05K → S7.
+  06C comes later, together with 04D (depends on 04D, 05G, 05K).
 - Dependency table: `tasks/05_ui_and_data_management.md`.
 
 | Task | Content | Depends on |
@@ -58,7 +59,7 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
 | 06B | Read-only assistant with cited sources | 06A |
 | 05L | Full UI/UX and visual review, screen by screen with the user | 06B |
 | 05K | Integration and test, EXE, manual guide | all, 05L |
-| 06C | AI-assisted reading | with 04D |
+| 06C | AI-assisted reading | 04D, 05G, 05K |
 
 AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 - AI never changes values, tolerances or verdicts.

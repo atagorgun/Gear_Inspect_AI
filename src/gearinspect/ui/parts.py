@@ -5,7 +5,7 @@ and unknown stays empty. Geometry and technical data are kept per revision (a se
 values whose revision is unknown); values typed by a person, values taken from a document and values
 a person verified are shown apart. Nothing on this page is a verdict and nothing is merged or
 linked automatically. The Comparison tab (05H) compares one linked drawing with one linked report
-(no verdict); statistics (05J) are not offered here yet.
+(no verdict); the Statistics tab (05J) counts the linked reports for an explicit cohort.
 """
 
 from __future__ import annotations
@@ -50,6 +50,7 @@ from gearinspect.persistence.parts_repository import PartRecordError, PartValue,
 
 from .analysis_filters import ArchiveDialog
 from .comparison_tab import ComparisonTab
+from .statistics_tab import StatisticsTab
 from .common import heading, item
 from .tasks import BackgroundTask
 
@@ -69,7 +70,7 @@ REVISION_KEYS = tuple(f.key for f in PART_FIELDS if f.scope is FieldScope.REVISI
 UNKNOWN_REVISION = "__unknown__"
 UNIT_TEXT = {"mm": "mm", "deg": "°"}
 TAB_KEYS = ("parts.tab.summary", "parts.tab.revisions", "parts.tab.drawings", "parts.tab.reports",
-            "parts.tab.comparison", "parts.tab.notes", "parts.tab.history")
+            "parts.tab.comparison", "parts.tab.statistics", "parts.tab.notes", "parts.tab.history")
 
 
 def _date(text: str | None) -> str:
@@ -391,14 +392,10 @@ class PartsPage(QWidget):
         self.summary_text = QLabel()
         self.summary_text.setWordWrap(True)
         self.summary_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.not_yet = QLabel()
-        self.not_yet.setWordWrap(True)
-        self.not_yet.setObjectName("muted")
         summary_tab = QWidget()
         sl = QVBoxLayout(summary_tab)
         sl.addWidget(self.part_values)
         sl.addWidget(self.summary_text)
-        sl.addWidget(self.not_yet)
         sl.addStretch(1)
 
         # revisions and technical data tab
@@ -510,9 +507,10 @@ class PartsPage(QWidget):
         history_scroll.setWidget(self.history_view)
 
         self.comparison = ComparisonTab(tr, service)  # 05H
+        self.statistics = StatisticsTab(tr, service)  # 05J
         self.tabs = QTabWidget()
-        for tab in (summary_tab, revisions_tab, drawings_tab, reports_tab, self.comparison, notes_tab,
-                    history_scroll):
+        for tab in (summary_tab, revisions_tab, drawings_tab, reports_tab, self.comparison, self.statistics,
+                    notes_tab, history_scroll):
             self.tabs.addTab(tab, "")
 
         card = QWidget()
@@ -655,6 +653,7 @@ class PartsPage(QWidget):
             [(row.document_id, f"{row.original_name} ({self._revision_text(link.revision.id if link.revision else None)})")
              for row, link in self._drawings if row.reading is not None],
             [(r.run.id, f"{_date(r.run.created_at)} · {r.file_name or '—'}") for r in self._reports])
+        self.statistics.set_part(part.id)
         self._render_notes(part.id)
         self._render_history(part.id)
         self._update_buttons()
@@ -1243,8 +1242,8 @@ class PartsPage(QWidget):
             self.tabs.setTabText(i, t(key))
         self.part_values.retranslate(self._tr)
         self.revision_values.retranslate(self._tr)
-        self.not_yet.setText(t("parts.not_yet"))
         self.comparison.retranslate()
+        self.statistics.retranslate()
         self.revision_label.setText(t("drawings.revision"))
         self.add_revision_button.setText(t("drawings.new_revision"))
         self.drawings_note.setText(t("parts.drawings_note"))

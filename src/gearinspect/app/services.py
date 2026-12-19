@@ -652,6 +652,24 @@ class AnalysisService:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         return unique_path(self.exports_dir, f"{safe}_{stamp}.xlsx")
 
+    def part_statistics_records(self, part_id: str) -> list[Any]:
+        """05J: one record per report linked to the part (latest run of each chain), verdicts as listed."""
+        from dataclasses import replace
+
+        from gearinspect.analytics.statistics import report_record
+
+        out = []
+        for rep in self.part_reports(part_id):
+            run = self._repo.get_run(rep.run.id)
+            if run is None:
+                continue
+            rec = report_record(run, revision=rep.link.revision.revision_raw if rep.link.revision else None,
+                                vendor=rep.vendor, document_id=str(run.document_id) if run.document_id else None)
+            s = rep.run  # the stored list values (a later human disposition included)
+            out.append(replace(rec, program_verdict=s.program_verdict, device_verdict=s.device_verdict,
+                               human_disposition=s.human_disposition, drawing_verdict=s.drawing_verdict))
+        return out
+
     def _part_report(self, run: RunSummary, link: RunLink | None) -> PartReport:
         snapshot = self._repo.get_run_snapshot(run.id)
         doc_id = (snapshot or {}).get("document_id")

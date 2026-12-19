@@ -2,7 +2,7 @@
 
 Status: S1, S2 and S3 **COMPLETE** (user-validated on Windows; S3: 12/12 checks on 2026-12-17). Windows packaging (EXE + CI) user-validated. S4 (`tasks/04_drawings_standards_grades.md`) implemented to its synthetic gate; awaiting user tests. Real vendor PDFs (Klingelnberg, Gleason), real drawings and real standard rules are NOT supported: no authorized samples or licensed, validated sources yet. No standards or AI weights are bundled; OCR (Tesseract) is optional and external.
 
-Active task: 05D (parts library and part card) delivered for review; 05A, 05B and 05C user-validated and merged (PR #15, PR #16, PR #17). 05E waits for user approval. 04D suspended (2026-12-18). Local AI (06A/06B/06C) planned after 05J; not started. Subtasks 05E–05L start only after the user approves the previous one (`tasks/05_ui_and_data_management.md`).
+Active task: batch 05E–05J (analysis list, batch import, Reference Data Archive, comparison, Excel, statistics) implemented on `claude/optimistic-meitner-a0r9nm` and delivered as one PR for the user's Windows test; 05A–05D user-validated and merged (PR #15–#18). 04D suspended (2026-12-18). Next: 06A, only when the user starts it (`docs/ROADMAP.md`).
 
 After every task, append:
 - Date and stage; implemented files and features.
@@ -856,3 +856,28 @@ Gate: 05H done; 05I follows in the same batch.
 - Manual Windows test: `docs/MANUAL_TEST_05I.md`.
 
 Gate: 05I done; 05J follows in the same batch.
+
+## 2026-12-19 — Task 05J statistics (`tasks/05j_statistics.md`)
+
+### Implemented
+- `analytics/statistics.py` (new package, plain Python): report records from stored analyses, explicit
+  cohort (revision / data kind / vendor), denominators, identity counts (T25: reports ≠ pieces; serial
+  needed; repeats; unknown identity), verdict counts, revision and vendor breakdown, NOK distribution per
+  parameter, warnings (T26), trend of one parameter (no averaging or fitting; mixed value kinds refused).
+- `service.part_statistics_records(part)`; verdicts taken as listed (later human disposition included).
+- Part card tab "Statistics" (`ui/statistics_tab.py`, QPainter chart); the 05D placeholder line
+  ("statistics not available") removed. ~36 TR/EN texts.
+
+### Tests
+- New `tests/test_05j_statistics.py` (6 cases: T25, T26, denominators, trend, service, UI tab).
+- `test_05d_parts_library` tab list now includes Statistics.
+- Python 3.12: 923 passed, 1 skipped (PyInstaller not installed). Python 3.13: 924 passed.
+- Part card with the new tab checked at 1366×768 in TR and EN (minimum size 1116×699).
+
+### Known gaps
+- Statistics per part only (no cross-part page); printed report dates are not parsed, so the trend is
+  in analysis-date order; synthetic reports carry no serial, so the piece count is only exercised by
+  unit tests.
+- Manual Windows test: `docs/MANUAL_TEST_05J.md`.
+
+Gate: 05J done. Batch 05E–05J complete; stop here (06A not started).

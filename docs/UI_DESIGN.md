@@ -117,3 +117,10 @@ Sidebar group PARTS: "Parts library" (Ctrl+4), then "Drawings" (Ctrl+5). Loaded 
 - Part card action row: "Part workbook…" beside "Archive…" (interface language).
 - Analyses list bar: "Export list…" after the count (language of the selector beside "Export to Excel…").
   No other new controls.
+
+## Part card statistics (05J, 2026-12-19)
+- Tab "Statistics" after "Comparison": scope note, cohort row (Revision, Data, Vendor), summary lines each
+  with its denominator, a warning banner only when a warning applies, then the parameter table (left)
+  and the trend chart of the selected parameter (right, QPainter; flank by colour and marker shape, NOK
+  ringed, limits as dashes, x axis labelled "analysis-date order (not production date)").
+- No sidebar Statistics page yet (see DECISIONS 05J).

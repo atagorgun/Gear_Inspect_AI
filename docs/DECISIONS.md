@@ -300,3 +300,16 @@ Record date, affected requirements, proposed change, reason, validation implicat
 - The list export writes every filtered row (all pages), not only the visible page, and states that rows
   are analyses, not parts.
 - The part workbook uses the interface language (no extra selector on the card, to keep it uncluttered).
+
+## 2026-12-19 — 05J statistics (implementation decisions)
+- Unit of counting = a measurement report linked to the part (latest run of each correction chain);
+  every count shows its denominator. A piece is identified only by exactly one serial printed in the
+  report; no serial or several serials = unknown identity, never counted as a piece.
+- Real and synthetic data are never counted together. "All revisions" and several vendors are allowed
+  but always warned and broken down; one revision or "unknown revision" can be chosen.
+- Trend x axis = analysis-date order, labelled as such; printed report dates are not parsed (formats
+  are not validated). Per report and flank, the row with the largest absolute value (sign kept) is
+  plotted with its report limits; no mean, regression or capability index.
+- Statistics live in the part card only. The DATA → Statistics sidebar entry in the 05A target
+  structure is not added (no cross-part cohort yet; keeps the sidebar small); 05L can revisit it.
+- New package `analytics/` as named in ARCHITECTURE.md; no new dependency (QPainter, plain Python).

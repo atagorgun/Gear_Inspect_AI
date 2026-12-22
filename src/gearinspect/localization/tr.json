@@ -1237,7 +1237,7 @@
   "explain.cancelling": "Açıklama durduruluyor…",
   "explain.cancelled": "Açıklama durduruldu; hiçbir şey değiştirilmedi.",
   "nav.assistant": "Asistan",
-  "assistant.notice": "Kayıtlı veriler hakkındaki soruları bu bilgisayardaki yerel modelle yanıtlar. Yalnızca okur, hiçbir şeyi değiştiremez; sayılar ve kaynaklar denetlenir. Kararı kişi verir.",
+  "assistant.notice": "Sohbet edebilir, genel kavramları açıklayabilir ve kayıtlı veriler hakkındaki soruları bu bilgisayardaki yerel modelle yanıtlar. Kayıtlarla ilgili yanıtlar kaynaklarla denetlenir; genel yanıtlar doğrulanmaz. Hiçbir şeyi değiştiremez; kararı kişi verir.",
   "assistant.unavailable": "Asistan kullanılamıyor: Ayarlar'da yerel yapay zekâyı açın ve bir model seçin.",
   "assistant.scope": "Kapsam",
   "assistant.scope.all": "Tüm analizler",
@@ -1382,5 +1382,14 @@
   "settings.ai.context_tip": "Modelin bir seferde okuyabildiği metin miktarı. Büyük değer daha çok bellek kullanır. Soru sığmazsa program sabit şablonunu kullanır.",
   "settings.ai.threads": "İşlemci iş parçacığı",
   "settings.ai.threads_tip": "Modelin kullanacağı en fazla iş parçacığı. Küçük değer, CATIA gibi diğer programlara işlemci bırakır; yanıt yavaşlar.",
-  "settings.ai.threads.auto": "otomatik"
+  "settings.ai.threads.auto": "otomatik",
+  "assistant.origin.chat": "Yerel model {model}; sohbet yanıtı (kayıtlı verilere dayanmaz).",
+  "assistant.origin.general": "Yerel model {model}; genel bilgi. Kayıtlı verilere dayanmaz ve doğrulanmadı; değer, tolerans ve madde numarası için ilgili standarda bakın.",
+  "assistant.origin.no_data": "Yerel model {model}; araçlar bu soru için kayıt bulamadı.",
+  "assistant.origin.not_answered": "Yerel modelin yanıtı kullanılmadı ({reason}).",
+  "assistant.fallback.unverified": "Bu mesaja denetimden geçen bir yanıt veremedim. Kayıtlı veriler hakkında soruyorsanız parça kodunu veya dosya adını yazın.",
+  "assistant.fallback.AI_LOW_MEMORY": "Bilgisayarda yeterli boş bellek yok; diğer programları yavaşlatmamak için model yüklenmedi. Bazı programları kapatıp tekrar deneyin.",
+  "assistant.fallback.AI_TIMEOUT": "Yerel model süre sınırı içinde yanıt vermedi. Daha kısa bir soru deneyin veya Ayarlar'da süre sınırını artırın.",
+  "assistant.fallback.AI_UNREACHABLE": "Yerel modele ulaşılamadı. Ollama çalışıyor mu?",
+  "explain.low_memory": "Bilgisayarda yeterli boş bellek olmadığı için yerel model yüklenmedi; sabit açıklama gösteriliyor."
 }

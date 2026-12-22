@@ -478,3 +478,33 @@ Implementation decisions:
   has cut the input, so the reply is not used. This tightens the rules and does not relax them.
 - **Safety rules unchanged.** The acceptance ratio and resource use are measured as information;
   no safety rule is relaxed to raise it.
+
+## 2026-12-22 — 05K after the first real-model runs (user request)
+The user's three runs showed all safety checks passing, but too few answers were usable.
+Requested changes:
+- fix test set-up errors;
+- review every fallback reason;
+- let the assistant chat and explain general concepts without database sources, while answers about
+  records keep the source checks;
+- use the conversation as context;
+- handle low memory safely;
+- give shorter answers;
+- stay with 4B.
+
+Decided and implemented (details: `docs/AI_VALIDATION.md`):
+- **Answer kinds.** chat / general / data / no_data, labelled by the model and checked by the program:
+  - only `data` may state record facts, and it needs sources;
+  - chat, general and no_data answers are words only (no numbers, ids or record names);
+  - general answers are shown as not checked.
+- **Approval language.** It is detected with negation and "a person decides" excuses. Affirmative
+  forms are never excused.
+- **Correction attempt.** One per question or explanation, checked by the same rules.
+- **Fallback without a record list.** A non-data message whose reply cannot be used gets a short
+  message, not the analysis list.
+- **Memory guard.** `AI_LOW_MEMORY` when free memory is below the model size plus 512 MB.
+- **Model held per question.** With keep-alive 0 the model stays loaded only for one question's
+  calls, then is unloaded.
+- **Answer cap.** 700 tokens.
+- **Explanations.** Short result ids.
+- **Not changed:** readers, decision engine, part evaluation rules, the tools, read-only access.
+  No new dependency.

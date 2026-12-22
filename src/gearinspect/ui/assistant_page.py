@@ -2,8 +2,9 @@
 
 The page only shows what ``AnalysisService.ask_assistant`` returns. The conversation is kept in
 memory for this session only: nothing typed here or answered by the model is stored, and closing
-the program (or "New chat") forgets it. Each question is answered on its own (no earlier turn is
-sent to the model). Model text is always shown as plain text, never as markup.
+the program (or "New chat") forgets it. 05K: the last few turns (question and shown answer) are given
+to the model as context; facts about records still need fresh tool results. Model text is always
+shown as plain text, never as markup.
 """
 
 from __future__ import annotations
@@ -250,13 +251,14 @@ class AssistantPage(QWidget):
             self._show("assistant.too_long", limit=MAX_QUESTION)
             return None
         scope = self.scope.currentData() or None
+        history = tuple((turn.question, turn.answer.text) for turn in self._turns if turn.answer is not None)
         self._turns.append(Turn(question, self.scope.currentText()))
         self.question.clear()
         self._render_chat()
         language = self._tr.language
         holder: list[BackgroundTask] = []
         task = BackgroundTask(lambda: self._service.ask_assistant(
-            question, language, scope_part=scope, cancel=lambda: holder[0].cancelled), self)
+            question, language, scope_part=scope, cancel=lambda: holder[0].cancelled, history=history), self)
         holder.append(task)
         task.done.connect(self._done)
         self._task = task
@@ -307,13 +309,12 @@ class AssistantPage(QWidget):
             self._add_bubble(turn.question, "bubbleUser", scope, right=True)
             if turn.answer is not None:
                 a = turn.answer
-                origin = (t("assistant.origin.ai", model=a.origin[3:]) if a.origin.startswith("AI:")
-                          else t("assistant.origin.template", reason=a.fallback_reason or "—"))
-                bubble = self._add_bubble(a.text, "bubbleAssistant", origin)
-                more = QPushButton(t("assistant.chat.sources", count=len(a.sources)))
-                more.setObjectName("flat")
-                more.clicked.connect(lambda _c=False, answer=a: self._select_answer(answer))
-                bubble.parentWidget().layout().itemAt(0).layout().addWidget(more, 0, Qt.AlignmentFlag.AlignLeft)
+                bubble = self._add_bubble(a.text, "bubbleAssistant", self._origin_text(a))
+                if a.sources or a.calls:
+                    more = QPushButton(t("assistant.chat.sources", count=len(a.sources)))
+                    more.setObjectName("flat")
+                    more.clicked.connect(lambda _c=False, answer=a: self._select_answer(answer))
+                    bubble.parentWidget().layout().itemAt(0).layout().addWidget(more, 0, Qt.AlignmentFlag.AlignLeft)
             elif turn.error is not None:
                 self._add_bubble(t(turn.error[0], **turn.error[1]), "bubbleError")
             elif self._task is not None:
@@ -361,10 +362,7 @@ class AssistantPage(QWidget):
             self.origin.setText(t("assistant.sources_empty"))
             self.calls.clear()
             return
-        if a.origin.startswith("AI:"):
-            self.origin.setText(t("assistant.origin.ai", model=a.origin[3:]))
-        else:
-            self.origin.setText(t("assistant.origin.template", reason=a.fallback_reason or "—"))
+        self.origin.setText(self._origin_text(a))
         for source in a.sources:
             entry = QListWidgetItem(self._source_text(source))
             entry.setData(Qt.ItemDataRole.UserRole, (source.kind, source.object_id))
@@ -372,6 +370,18 @@ class AssistantPage(QWidget):
             self.sources.addItem(entry)
         log = ", ".join(f"{c.tool} ({self._call_status(c.status)})" for c in a.calls)
         self.calls.setText(t("assistant.calls", calls=log or "—"))
+
+    def _origin_text(self, a: AssistantAnswer) -> str:
+        """05K: what the answer rests on - checked records, words only, or the program's own text."""
+        t = self._tr.t
+        if not a.origin.startswith("AI:"):
+            if a.kind == "chat":  # the model's reply was not used and no records were asked for
+                return t("assistant.origin.not_answered", reason=a.fallback_reason or "—")
+            return t("assistant.origin.template", reason=a.fallback_reason or "—")
+        model = a.origin[3:]
+        key = {"chat": "assistant.origin.chat", "general": "assistant.origin.general",
+               "no_data": "assistant.origin.no_data"}.get(a.kind, "assistant.origin.ai")
+        return t(key, model=model)
 
     def answer_text(self, index: int = -1) -> str:
         """Text of an answer in the conversation (default: the latest)."""

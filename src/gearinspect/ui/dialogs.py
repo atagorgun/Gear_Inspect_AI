@@ -80,6 +80,8 @@ def explanation_text(tr: Translator, explanation: Any) -> str:
         lines.append(t("explain.source.DETERMINISTIC"))
     if explanation.fallback_reason:
         lines.append(t("explain.fallback", reason=explanation.fallback_reason))
+        if explanation.fallback_reason.startswith("AI_LOW_MEMORY"):
+            lines.append(t("explain.low_memory"))
     lines += ["", explanation.summary]
     for issue in explanation.issues:
         lines += ["", "• " + issue.rationale, "  → " + issue.proposed_check]

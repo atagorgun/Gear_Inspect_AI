@@ -241,7 +241,13 @@ def test_tool_budget_and_schema_errors_fall_back(world):
     assert _ask(ctx, Scripted({"action": "dance"})).fallback_reason == "AI_ANSWER_REJECTED:SCHEMA"
     assert _ask(ctx, Scripted({"action": "answer"})).fallback_reason == "AI_ANSWER_REJECTED:SCHEMA:answer"
     timeout = _ask(ctx, Scripted(AIError("AI_TIMEOUT")))
-    assert timeout.fallback_reason == "AI_TIMEOUT" and timeout.sources
+    # 05K: the model failed before saying what the message was about: a short message, no record list
+    assert timeout.fallback_reason == "AI_TIMEOUT" and timeout.origin == assistant.SOURCE_DETERMINISTIC
+    assert timeout.sources == () and timeout.kind == assistant.KIND_CHAT
+    # ... but once it asked for data, the failure shows what the tools found, with every source
+    data_then_timeout = Scripted({"action": "tool", "tool": "find_runs", "arguments": {}}, AIError("AI_TIMEOUT"))
+    late = _ask(ctx, data_then_timeout)
+    assert late.fallback_reason == "AI_TIMEOUT" and late.sources and late.kind == assistant.KIND_DATA
     with pytest.raises(AICancelled):
         _ask(ctx, Scripted(AICancelled()))
     with pytest.raises(assistant.QuestionError, match="QUESTION_TOO_LONG"):

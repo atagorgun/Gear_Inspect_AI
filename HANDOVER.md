@@ -100,6 +100,8 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 ## 4. Not completed
 - 05K is in progress in its own PR. Automated parts are done: `--ai-check`, upgrade and AI-state
   integration tests, performance and disk figures, `docs/MANUAL_TEST_05K.md`.
+- First real runs with `qwen3.5:4b-q4_K_M` (2026-12-22): all safety checks passed, too few answers usable.
+  Causes fixed in the same PR (`docs/AI_VALIDATION.md`).
 - **Waiting for the user:**
   - the choice of local model, its licence review and download approval (`docs/AI_VALIDATION.md`);
   - then three `--ai-check` runs on the Windows test PC;

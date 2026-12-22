@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -278,7 +279,23 @@ class AnalysisService:
         run = self._repo.get_run(run_id)
         if run is None:
             raise KeyError(run_id)
-        return explanation.explain(run, Translator(language), self.ai_provider(), cancel=cancel)
+        provider = self.ai_provider()
+        with self._model_held(provider):
+            return explanation.explain(run, Translator(language), provider, cancel=cancel)
+
+    @contextmanager
+    def _model_held(self, provider: Any) -> Iterator[None]:
+        """05K: with "unload right after each answer" the model stays loaded for the calls of one
+        question only, then the runtime is asked to drop it (no reload between a question's steps)."""
+        hold = provider is not None and getattr(provider, "keep_alive", None) == "0" and hasattr(provider, "release")
+        if hold:
+            provider.keep_alive = "2m"
+        try:
+            yield
+        finally:
+            if hold:
+                provider.keep_alive = "0"
+                provider.release()
 
     def assistant_available(self) -> bool:
         """06B: the assistant page is usable only when local AI is switched on with a model chosen."""
@@ -286,7 +303,7 @@ class AnalysisService:
         return settings.enabled and bool(settings.model.strip())
 
     def ask_assistant(self, question: str, language: str, *, scope_part: str | None = None,
-                      cancel: Callable[[], bool] | None = None) -> Any:
+                      cancel: Callable[[], bool] | None = None, history: tuple[tuple[str, str], ...] = ()) -> Any:
         """06B: answer a question from read-only tool results (call off the UI thread; nothing is stored).
 
         The tools open their own read-only connection to the database file; the model never
@@ -298,9 +315,9 @@ class AnalysisService:
         if self._paths is None:
             raise RuntimeError("data folder not configured")
         provider = self.ai_provider()
-        with AssistantData(self._paths.database_file) as data:
+        with AssistantData(self._paths.database_file) as data, self._model_held(provider):
             return assistant.ask(question, scope_part=scope_part, run_tool=data.run, provider=provider,
-                                 tr=Translator(language), cancel=cancel)
+                                 tr=Translator(language), cancel=cancel, history=history)
 
     def cross_check_value(self, run_id: str, observation_id: UUID, *,
                           cancel: Callable[[], bool] | None = None) -> tuple[Reading | None, ReconcileStatus]:

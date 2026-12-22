@@ -21,10 +21,13 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .provider import AICancelled, AIError, AIProvider, AIStatus, ModelInfo
+from .resources import available_memory_mb
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 MAX_RESPONSE_BYTES = 4_000_000
 HEALTH_TIMEOUT_S = 3.0
+MAX_ANSWER_TOKENS = 700  # 05K: num_predict; longer replies are cut and fall back (AI_ANSWER_TOO_LONG)
+MEMORY_MARGIN_MB = 512  # 05K: free memory that must remain after the model is loaded
 
 
 def parse_endpoint(endpoint: str) -> tuple[str, int]:
@@ -65,6 +68,51 @@ class OllamaProvider(AIProvider):
         self.context_tokens = int(context_tokens)
         self.threads = threads
         self.last_metrics: dict[str, Any] = {}  # token counts and durations of the last answer
+        self.max_answer_tokens = MAX_ANSWER_TOKENS  # num_predict: short answers, bounded time
+        self.memory_margin_mb = MEMORY_MARGIN_MB
+        self.available_memory: Callable[[], float | None] = available_memory_mb
+        self._installed_size: int | None = None
+
+    # -- memory ----------------------------------------------------------------------------------
+    def _loaded(self) -> bool | None:
+        """Is the model in the runtime's memory now? None if unknown."""
+        try:
+            data = self._request("GET", "/api/ps", None, timeout=HEALTH_TIMEOUT_S)
+        except AIError:
+            return None
+        names = {m.get("name") for m in data.get("models") or [] if isinstance(m, dict)}
+        return self.model in names or f"{self.model}:latest" in names
+
+    def check_memory(self) -> None:
+        """Refuse to load the model when the computer lacks the memory (other programs would page).
+
+        Needed: the model's size as installed plus a margin. A model already in memory is used as
+        long as some memory is left. Unknown values never block."""
+        free = self.available_memory()
+        if free is None:
+            return
+        loaded = self._loaded()
+        if loaded:
+            if free < self.memory_margin_mb / 2:
+                raise AIError("AI_LOW_MEMORY", f"{free:.0f} MB free")
+            return
+        if self._installed_size is None:
+            try:
+                match = next((m for m in self.installed_models() if m.name in (self.model, f"{self.model}:latest")),
+                             None)
+            except AIError:
+                return
+            self._installed_size = match.size_bytes if match and match.size_bytes else 0
+        needed = self._installed_size / 1e6 + self.memory_margin_mb
+        if self._installed_size and free < needed:
+            raise AIError("AI_LOW_MEMORY", f"{free:.0f} MB free, about {needed:.0f} MB needed")
+
+    def release(self) -> None:
+        """Ask the runtime to drop the model from memory now (keep-alive 0). Errors are ignored."""
+        try:
+            self._request("POST", "/api/generate", {"model": self.model, "keep_alive": 0}, timeout=HEALTH_TIMEOUT_S)
+        except AIError:
+            pass
 
     # -- HTTP --------------------------------------------------------------------------------
     def _request(self, method: str, path: str, body: dict[str, Any] | None, *, timeout: float,
@@ -157,7 +205,9 @@ class OllamaProvider(AIProvider):
         user: dict[str, Any] = {"role": "user", "content": prompt}
         if images:
             user["images"] = [base64.b64encode(i).decode("ascii") for i in images]
-        options: dict[str, Any] = {"temperature": 0, "seed": 1, "num_ctx": self.context_tokens}
+        self.check_memory()
+        options: dict[str, Any] = {"temperature": 0, "seed": 1, "num_ctx": self.context_tokens,
+                                   "num_predict": self.max_answer_tokens}
         if self.threads != "auto":
             options["num_thread"] = int(self.threads)
         body: dict[str, Any] = {
@@ -191,6 +241,8 @@ class OllamaProvider(AIProvider):
             # the runtime cut the input (or the answer) to fit the window: never use a reply built on
             # a truncated prompt (the system rules may be the part that was cut)
             raise AIError("AI_CONTEXT_FULL", f"{prompt_tokens}+{answer_tokens} >= {self.context_tokens}")
+        if reply.get("done_reason") == "length":  # cut at num_predict: the JSON would be incomplete
+            raise AIError("AI_ANSWER_TOO_LONG", str(answer_tokens))
         message = reply.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str):

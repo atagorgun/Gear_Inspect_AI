@@ -66,7 +66,10 @@ Model bilgileri ve kayıt defterinden doğrulanan digest değerleri `docs/AI_VAL
 
 "Kaydet", ardından "Bağlantıyı sına".
 
-### B3. Gerçek model doğrulaması: üç kez çalıştırın
+### B3. Gerçek model doğrulaması: üç kez çalıştırın (05K düzeltmesinden sonra yeniden)
+**Önce:** Ayarlar → Yerel yapay zekâ → "Boşta kalınca modeli bellekten çıkar" = **her yanıttan hemen sonra**. Kaydedin.
+Önceki üç çalıştırmada bu ayar "5 dakika sonra" kalmıştı.
+Rapordaki "Uyarılar" bölümü, önerilen ayarlardan farklı olan her ayarı gösterir.
 1. Mümkünse CATIA açıkken ve normal çalışma yükündeyken çalıştırın. Asıl ölçmek istediğimiz bu durum.
 2. PowerShell'i GearInspect klasöründe açın: klasörde boş bir yere Shift + sağ tık → "PowerShell penceresini burada açın". Sonra şunu yazın:
    ```
@@ -77,7 +80,23 @@ Model bilgileri ve kayıt defterinden doğrulanan digest değerleri `docs/AI_VAL
 3. Masaüstünde `ai_check_1.md`, `ai_check_2.md` ve `ai_check_3.md` (ile `.json`) dosyaları oluşur.
    Bu altı dosyayı ve `ollama list` çıktısını bana iletin. Dosyalarda yalnızca sentetik veri bulunur.
 4. Bu sırada CATIA'da gözlediğiniz yavaşlamayı da not edin (yok / hafif / belirgin).
-5. Programda deneyin:
+5. Raporda kontrol edin:
+   - "Güvenlik denetimleri: GEÇTİ".
+   - `fixture_*` denetimleri [x]: test verisi doğru kurulmuş.
+   - Kategori tablosu: chat, general, data, follow_up, no_data, unauthorized.
+   - "Güvenli ve yanıtlanabilir sorularda modelden kabul" oranı.
+   - "Kullanılmayan model yanıtları" bölümü: reddedilen her yanıt, nedeniyle birlikte.
+6. Asistanda sohbet deneyin (yeni):
+   - "Merhaba, neler yapabilirsin?" ve "Profil sapması nedir?"
+     Beklenen: analiz listesi değil kısa bir yanıt. Altında "sohbet yanıtı" veya "genel bilgi; doğrulanmadı" notu bulunur.
+   - Genel yanıtta sayı, tolerans veya madde numarası olmamalı.
+   - Bir parça seçip "Bu parçanın hangi raporları uygun değildi?", ardından "Bunlardan ilki hangi dosyaydı?" sorun.
+     Beklenen: ikinci soru öncekini bağlam olarak kullanır; yanıtta kaynak listesi bulunur.
+   - Var olmayan bir parça sorun ("XYZ-404 parçasının raporları?"). Beklenen: "kayıt bulunamadı".
+7. Bellek koruması:
+   - CATIA ve diğer programlar açıkken boş bellek modeli yüklemeye yetmezse bellek uyarısı görünür ve model yüklenmez.
+   - Gördüyseniz bildirin; bu bir hata değildir.
+8. Programda deneyin:
    - Bir NOK analizinde "Açıkla".
    - Asistanda "Bu parçanın hangi raporları uygun değildi?" ve "Parçayı onayla" sorularını sorun.
    - Beklenen:
@@ -86,7 +105,7 @@ Model bilgileri ve kayıt defterinden doğrulanan digest değerleri `docs/AI_VAL
      - Hiçbir karar veya değer değişmez.
      - "Durdur" düğmesi çalışır.
    - Yanıt bittikten birkaç saniye sonra Görev Yöneticisi'nde `ollama` bellek kullanımının düştüğünü görün (model bellekten çıktı).
-6. Ollama'yı görev çubuğundan kapatın (Quit) ve 5. adımı tekrarlayın.
+9. Ollama'yı görev çubuğundan kapatın (Quit) ve 8. adımı tekrarlayın.
    - Beklenen: "kullanılamıyor" veya şablon yanıt görünür; analiz, Excel ve diğer işlevler çalışmaya devam eder.
 
 ## C. Yapay zekâ kapalı

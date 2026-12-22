@@ -1237,7 +1237,7 @@
   "explain.cancelling": "Stopping the explanation…",
   "explain.cancelled": "Explanation stopped; nothing was changed.",
   "nav.assistant": "Assistant",
-  "assistant.notice": "Answers questions about the stored data with the local model on this computer. It only reads and can change nothing; numbers and sources are checked. A person decides.",
+  "assistant.notice": "Chats, explains general concepts and answers questions about stored data with the local model on this computer. Answers about records are checked against their sources; general answers are not checked. It cannot change anything; a person decides.",
   "assistant.unavailable": "Assistant not available: switch on local AI and choose a model in Settings.",
   "assistant.scope": "Scope",
   "assistant.scope.all": "All analyses",
@@ -1382,5 +1382,14 @@
   "settings.ai.context_tip": "How much text the model reads at once. A larger value uses more memory. If a question does not fit, the program uses its fixed template.",
   "settings.ai.threads": "CPU threads",
   "settings.ai.threads_tip": "Most threads the model may use. A small value leaves the processor to other programs such as CATIA; answers are slower.",
-  "settings.ai.threads.auto": "automatic"
+  "settings.ai.threads.auto": "automatic",
+  "assistant.origin.chat": "Local model {model}; chat reply (not based on stored data).",
+  "assistant.origin.general": "Local model {model}; general information. Not based on stored data and not checked; see the applicable standard for values, tolerances and clause numbers.",
+  "assistant.origin.no_data": "Local model {model}; the tools found no records for this question.",
+  "assistant.origin.not_answered": "The local model's reply was not used ({reason}).",
+  "assistant.fallback.unverified": "I could not give a reply that passes the checks. If you are asking about stored data, name the part code or file name.",
+  "assistant.fallback.AI_LOW_MEMORY": "Not enough free memory on this computer; the model was not loaded so that other programs are not slowed down. Close some programs and try again.",
+  "assistant.fallback.AI_TIMEOUT": "The local model did not answer within the time limit. Try a shorter question or raise the time limit in Settings.",
+  "assistant.fallback.AI_UNREACHABLE": "The local model could not be reached. Is Ollama running?",
+  "explain.low_memory": "The local model was not loaded because this computer lacks free memory; the fixed explanation is shown."
 }

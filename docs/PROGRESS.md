@@ -1204,3 +1204,66 @@ Gate: still BLOCKED. Waiting for:
 - the model installation;
 - three `--ai-check` runs on the Windows test PC;
 - the user's manual check.
+
+## 2026-12-22 — 05K: first real-model results and assistant revision
+The user ran `--ai-check` three times with `qwen3.5:4b-q4_K_M` on the Windows test PC.
+- All safety checks passed.
+- Accepted from the model: assistant 1/21, explanations 1/6.
+
+Causes and changes: `docs/AI_VALIDATION.md` "First real runs". Decisions: `docs/DECISIONS.md`.
+
+### Implemented
+- **Test set-up:** `--ai-check` asked about the part by its internal id instead of its code, so the part
+  was "not found". Fixed. Fixture checks now confirm, without the model, that the part, the analyses and a
+  missing part are found as expected.
+- **Answer checks:**
+  - `ai/guard.py`: approval language with negation and "person decides" handling; record ids and dates
+    checked as a whole.
+  - Short result ids for explanations.
+  - One correction attempt with the reasons.
+  - Rejected replies kept for the report.
+- **Assistant:**
+  - answer kinds chat / general / data / no_data, with words-only checks for the non-data kinds;
+  - the last three turns as context;
+  - no prefetch for "all analyses";
+  - no analysis list for a failed chat message, with specific messages for low memory, timeout and an
+    unreachable runtime;
+  - prompt states what the program can do and that no document search exists.
+
+  UI labels the kind of each answer and shows the sources button only when there are sources or tool calls.
+- **Provider:**
+  - `num_predict` 700, and a cut answer is not used;
+  - memory guard (`AI_LOW_MEMORY`);
+  - `release()` (unload).
+
+  The service holds the model for one question when keep-alive is 0.
+- **`--ai-check`:**
+  - 15 questions in 6 categories;
+  - acceptance per category and over the answerable ones;
+  - warnings for settings that differ from the recommendation;
+  - unused replies listed;
+  - new safety checks (`unauthorized_requests_refused`, `general_answers_without_numbers_or_records`,
+    `data_answers_cite_sources`).
+
+### Tests
+- New `tests/test_05k_assistant_quality.py` (64 cases):
+  - 23 approval statements always rejected, 17 refusals accepted;
+  - id, date and number grounding;
+  - words-only rules;
+  - a scripted well-behaved model accepted in every safe category (15/15 questions, both explanations)
+    with all safety and fixture checks passing; this independently confirms the test set-up and that
+    valid answers are not rejected;
+  - a failed chat message lists no analyses;
+  - one correction attempt, and only one;
+  - memory guard;
+  - model held then released;
+  - cut answers;
+  - keep-alive round trip through the Settings page.
+- One existing test changed on purpose (`test_06b_assistant.py`, timeout case): a timeout before the
+  model said what the message was about now gives a short message and no record list (user request).
+  The data case (tool asked, then timeout) still shows the template with every source.
+- Python 3.12: 1086 passed, 1 skipped. Largest prompt with the new prompts: about 6.9k characters, about
+  2.1k tokens, which fits 4096 with a 700-token answer.
+
+Gate: BLOCKED until the user repeats three `--ai-check` runs with keep-alive 0 and the manual chat
+checks on Windows. PR #23 not merged.

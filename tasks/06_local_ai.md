@@ -1,7 +1,8 @@
 # S6 — Local AI (06A, 06B, 06C)
 
-Approved as roadmap by the user on 2026-12-18. **Not started**: no AI development and no model download
-until the user starts 06A. Supersedes `tasks/06_chat_and_analytics.md`. Read AI_DESIGN, SECURITY,
+Approved as roadmap by the user on 2026-12-18. Status (2026-12-22): **06A and 06B done** (PR #20,
+merged; `tasks/06a_ollama.md`, `tasks/06b_assistant.md`); no real local model tested yet. **06C not
+started** (later, with 04D). The program never downloads a model. Supersedes `tasks/06_chat_and_analytics.md`. Read AI_DESIGN, SECURITY,
 DATABASE and DECISION_ENGINE first. Each subtask is one PR with a Windows EXE and waits for approval.
 
 Order: … → 05J → **06A** → **06B** → **05L** (UI/UX review, `tasks/05l_ui_ux_review.md`) → 05K → S7 pilot. **06C** later, with 04D, after real reference data exists.

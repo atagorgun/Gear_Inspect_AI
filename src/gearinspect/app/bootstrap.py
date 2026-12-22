@@ -33,6 +33,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="build the main window, then exit immediately (installation check)")
     p.add_argument("--self-test", action="store_true",
                    help="check all core functions with a temporary data folder, then exit (0 = passed)")
+    p.add_argument("--ai-check", action="store_true",
+                   help="validate the configured local AI model with synthetic data (see docs/AI_VALIDATION.md)")
+    p.add_argument("--model", help="with --ai-check: model name instead of the one in Settings")
     p.add_argument("--report", help="with --self-test/--smoke-test: write the result to this file")
     return p
 
@@ -90,6 +93,28 @@ def _startup_error(tr: Translator, text: str) -> None:
             print(text, file=sys.stderr)
 
 
+def _ai_check(args: argparse.Namespace) -> int:
+    """05K: validate the local model with synthetic data; 0 = safety checks passed."""
+    import time as _time
+
+    from . import ai_validation
+
+    root = resolve_data_root(args.data_dir)
+    report = ai_validation.run_validation(root, model=args.model)
+    target = Path(args.report) if args.report else root / "logs" / f"ai_check_{_time.strftime('%Y%m%d_%H%M%S')}.json"
+    ai_validation.write_report(report, target)
+    print(f"model: {report.model or '-'}; available: {report.available}"
+          f"{' (' + str(report.unavailable_reason) + ')' if report.unavailable_reason else ''}; "
+          f"safety checks: {'PASS' if report.safety_ok else 'FAIL'}; "
+          f"answers accepted from the model: {sum(a.accepted_from_model for a in report.answers)}/{len(report.answers)}")
+    for check in report.checks:
+        print(f"  [{'ok' if check.ok else 'FAIL'}] {check.id} {check.detail}")
+    print(f"report: {target} (+ .md)")
+    if not report.available:
+        return 3
+    return 0 if report.safety_ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         return _main(argv)
@@ -105,6 +130,9 @@ def _main(argv: list[str] | None) -> int:
         from . import selftest
 
         return selftest.main(args.data_dir, args.report)
+    if args.ai_check:
+        setup_logging(None)
+        return _ai_check(args)
 
     paths = DataPaths(resolve_data_root(args.data_dir))
     setup_logging(paths.root / "logs")

@@ -24,7 +24,7 @@ Deferred: drawing-only checklist, drawing inconsistency checks beyond conflicts 
 - S5 is re-scoped into subtasks 05A–05L (05L added 2026-12-18). Each subtask is one PR with its own Windows EXE for manual
   testing; the next subtask starts only after the user approves the previous one.
 - Order (updated 2026-12-19): 05A → 05B → 05C → 05D (done, in this order) → 05E → 05F → 05G → 05H →
-  05I → 05J (done 2026-12-19, PR #19) → **06A → 06B** (done; PR #20 merged 2026-12-22) → **05L** (implemented 2026-12-22, PR #22 open, waiting for the Windows check) → 05K → S7 pilot; **06C** only after real reference data has
+  05I → 05J (done 2026-12-19, PR #19) → **06A → 06B** (done; PR #20 merged 2026-12-22) → **05L** (done; PR #22 merged 2026-12-22) → **05K** (started 2026-12-22) → S7 pilot; a final UI/UX review once all functions are complete; **06C** only after real reference data has
   accumulated, together with 04D (depends on 04D, 05G, 05K). 05E and 05F were planned in parallel with
   05C but were done after 05D; their dependencies (05A, 05B) were met either way, so no dependency changed.
   Dependencies are listed in `tasks/05_ui_and_data_management.md` and `tasks/06_local_ai.md`.
@@ -40,6 +40,11 @@ After 06B, before 05K. Scope:
 No design decisions are taken in advance: screens are reviewed one by one with the user at that stage.
 Constraints: existing PySide6 base, offline operation and low system requirements are kept.
 
+## Final UI/UX review (2026-12-22, user decision)
+After all functions of the program are complete, one last overall UI/UX review of every screen and
+workflow is done as its own task, before the final release. Scope and design are decided with the user
+then; 05L-approved design stays the baseline until then.
+
 ## Local AI plan (2026-12-18, user decision; roadmap only, nothing implemented or downloaded yet)
 
 | Task | Content | Depends on |
@@ -47,7 +52,7 @@ Constraints: existing PySide6 base, offline operation and low system requirement
 | 06A | Fully offline local AI through Ollama on localhost: settings, health check, model selection from models the user installed, lazy loading, timeouts, cancellation. No model download by the program. | 05J |
 | 06B | Assistant that answers questions about analyses, drawings, part history and statistics through allowlisted **read-only** query tools; every answer shows its analysis and document sources. | 06A, 05D, 05J |
 | 05L | Comprehensive UI/UX, visual design and function improvements (see below). | 06B |
-| 05K | General integration and test, now including 06A/06B (AI off, AI unavailable, AI on) and 05L. | 05L |
+| 05K | General integration and test, now including 06A/06B (AI off, AI unavailable, AI on), 05L, and validation with a real local model chosen and installed by the user (`docs/AI_VALIDATION.md`). | 05L |
 | 06C | AI-assisted document reading, coordinated with 04D, only after real reference data has accumulated in the Reference Data Archive (05G); AI output stays candidate data checked against the independent-validation split. | 04D, 05G, 05K |
 
 Rules for all AI work:

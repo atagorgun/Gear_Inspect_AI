@@ -443,3 +443,20 @@ Implementation decisions:
 - Root cause of the Windows finding "New part does nothing": in 05L the name field moved into the part
   detail screen while the "New part" button stayed on the list screen, so the list screen asked for a
   name with no field to type it in. The session name fixes it; a new part now opens in its card.
+
+## 2026-12-22 — after the Windows check of 05L revision 2 (user decisions)
+- 05L revision 2 approved on Windows (design and functions). PR #22 merged by the user.
+- **Final UI/UX review:** one last overall UI/UX review is added to the roadmap. It happens after all
+  functions of the program are complete, as its own task (`docs/ROADMAP.md`).
+- **05K started.** It now also covers validation with a real local model. The user is contacted for:
+  - the choice of model;
+  - its download and installation.
+
+  No large model is downloaded without approval, and the program still never downloads one.
+- **Validation design** (`docs/AI_VALIDATION.md`):
+  - a separate `--ai-check` command that runs only synthetic data in a temporary folder, so real
+    data never reaches the model during validation;
+  - safety checks are pass/fail;
+  - the share of model answers the program accepted is reported as information for the model choice,
+    never as authority.
+  - Open, for the user: the model, and the acceptance criteria proposed in `docs/AI_VALIDATION.md`.

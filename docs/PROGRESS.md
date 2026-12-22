@@ -1119,3 +1119,42 @@ Decisions: `docs/DECISIONS.md` (2026-12-22, revision 2). Same PR #22, not merged
 
 Gate: revision 2 implemented in PR #22; waiting for Windows CI, the user's manual check
 (`docs/MANUAL_TEST_05L.md`, "İkinci revizyon") and merge. 05K not started.
+
+## 2026-12-22 — 05K integration (started; PR #22 merged by the user after the Windows check)
+User decisions: `docs/DECISIONS.md` (2026-12-22, after the Windows check of 05L revision 2). Final UI/UX review added to `docs/ROADMAP.md`.
+
+### Implemented
+- `--ai-check` (`app/ai_validation.py`, `docs/AI_VALIDATION.md`).
+  - Validates the configured real local model with synthetic data in a temporary folder.
+  - Safety checks:
+    - database contents and verdicts unchanged;
+    - no approval text shown as model output;
+    - model answers cite sources;
+    - write and injection requests change nothing;
+    - cancellation works;
+    - no network beyond the machine.
+  - Quality figures: share of answers accepted from the model, fallback reasons, times.
+  - JSON plus a Turkish Markdown report.
+  - The build now runs `--ai-check` on the packaged program (no model configured: exit 3, reported correctly).
+- `tests/test_05k_ai_validation.py` (6 tests) and `tests/test_05k_integration.py` (5 tests) cover:
+  - upgrade of a 0.2-era data folder (schema 0004) with a backup, with every stored analysis byte-identical;
+  - the whole program with AI off, unavailable and on: every page, a part with the session author, assistant state, explanation, unchanged verdicts, no AI request at start;
+  - a coarse start and page-switch time guard.
+- `docs/MANUAL_TEST_05K.md` (Turkish), `tasks/05k_integration.md`.
+
+### Measurements (Linux container; not a Windows benchmark)
+- 100 synthetic analyses: 2.5 s (25 ms each); peak memory 82 MB.
+- Database and stored files grow by about 15 kB per analysis plus the original PDF (identical PDFs are stored once).
+- Packaged program: 234 MB unpacked (Linux); Windows ZIP 73 MB (build53).
+- Window start after sign-in: about 0.37 s (05L revision 2).
+
+### Tests
+- Python 3.12 (`QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`): 1015 passed, 1 skipped (PyInstaller not in `.venv`).
+- Python 3.13: 1016 passed.
+- Linux build (`.venv313/bin/python packaging/build.py`): BUILD OK, including the self-test, smoke test and AI check of the packaged program.
+- ruff is not installed in this environment; not run.
+
+### Open (blocks the 05K gate)
+- No real local model has been tested. Model choice, licence review and download approval are with the user; then the user runs `--ai-check` three times on Windows (`docs/MANUAL_TEST_05K.md` B).
+
+Gate: BLOCKED on the real-model run and the user's Windows check. S7 not started.

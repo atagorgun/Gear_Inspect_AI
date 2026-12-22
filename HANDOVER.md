@@ -71,7 +71,8 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
 ## 3. Roadmap and dependencies
 - 04D (further Klingelnberg work) is **suspended**. Open items K1–K7, G1–G7 and D1–D9 are listed in
   `docs/KLN_OPEN_ITEMS_04D.md`.
-- Order: 05A → … → 05J → 06A → 06B (done) → 05L (implemented, PR open) → 05K → S7.
+- Order: 05A → … → 05J → 06A → 06B → 05L (done, PR #22 merged) → 05K (in progress) → S7; a final
+  UI/UX review once all functions are complete.
   06C comes later, together with 04D (depends on 04D, 05G, 05K).
 - Dependency table: `tasks/05_ui_and_data_management.md`.
 
@@ -97,14 +98,18 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
   anywhere; since 05L the chat is kept in memory for the session only.
 
 ## 4. Not completed
-- 05L is implemented; its PR waits for the user's Windows manual check and merge.
-- A test with a real local model is still outstanding (also for the assistant chat).
-- 05K, S7, 06C: not started. 04D: suspended. 05K must not start before the user says so.
+- 05K is in progress in its own PR. Automated parts are done: `--ai-check`, upgrade and AI-state
+  integration tests, performance and disk figures, `docs/MANUAL_TEST_05K.md`.
+- **Waiting for the user:**
+  - the choice of local model, its licence review and download approval (`docs/AI_VALIDATION.md`);
+  - then three `--ai-check` runs on the Windows test PC;
+  - the Windows manual check (`docs/MANUAL_TEST_05K.md`).
+- S7, 06C and the final UI/UX review are not started. 04D is suspended.
 
 ## 5. Next task and how to start it
-1. Wait for the user's Windows check of 05L (`docs/MANUAL_TEST_05L.md`); fix what they report on the
-   same branch. Merge only on their explicit approval.
-2. Next task: **05K** (integration and test), only when the user explicitly starts it.
+1. Finish 05K with the user's model results; fix what they report on the same branch.
+   Merge only on their explicit approval.
+2. Do not start S7 or any later task before the user says so.
 3. Merge a PR only after the user's explicit approval:
    `gh api -X PUT repos/atagorgun/Gear_Inspect_AI/pulls/<n>/merge -f merge_method=merge`.
    Routine per task: branch from main, own PR, Windows CI + EXE artifact, Turkish manual guide

@@ -14,9 +14,6 @@ from typing import Any
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import (
     QCloseEvent,
-    QDragEnterEvent,
-    QDragLeaveEvent,
-    QDropEvent,
     QKeySequence,
     QShortcut,
     QShowEvent,
@@ -31,14 +28,11 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPushButton,
     QScrollArea,
     QSpinBox,
-    QSplitter,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -56,17 +50,17 @@ from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
 from gearinspect.parsers.drawing_gear import READER_VERSION as DRAWING_READER_VERSION
 from gearinspect.parsers.gleason_gama import PARSER_VERSION as GLEASON_READER_VERSION
 from gearinspect.parsers.klingelnberg import PARSER_VERSION as KLINGELNBERG_READER_VERSION
-from gearinspect.persistence.repository import OpenItems, RunSummary
 
 from .common import heading, set_number_language
 from .history import HistoryPage
+from .home_page import HomePage
 from .svg_icons import icon
 from .drawings import DrawingsPage
 from .parts import PartsPage
 from .reference_page import ReferencePage
 from .library import LibraryPage
 from .new_analysis import NewAnalysisPage
-from .shell import HeaderBar, NavEntry, Sidebar, card
+from .shell import HeaderBar, NavEntry, Sidebar
 from .assistant_page import AssistantPage
 from .tasks import BackgroundTask
 from .theme import Tokens, apply_theme
@@ -95,155 +89,37 @@ NAV_GROUPS = ("nav.group.analysis", "nav.group.parts", "nav.group.data")
 HOME, NEW_ANALYSIS, HISTORY, ASSISTANT, PARTS, DRAWINGS, LIBRARY, REFERENCE, SETTINGS = range(len(PAGE_KEYS))
 
 
-def _pdf_paths(event: QDragEnterEvent | QDropEvent) -> list[Path]:
-    urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
-    return [Path(u.toLocalFile()) for u in urls if u.isLocalFile() and u.toLocalFile().lower().endswith(".pdf")]
+class DataFolderBox(QGroupBox):
+    """Data folder use and the synthetic demo (moved from Home in 05L). Numbers come from the file system."""
 
-
-class DropZone(QFrame):
-    """Accepts dropped PDF files and hands them on; it does not start an analysis by itself."""
-
-    files_dropped = Signal(list)
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setObjectName("dropZone")
-        self.setAcceptDrops(True)
-        self.setMinimumHeight(64)
-        self.label = QLabel()
-        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.label.setWordWrap(True)
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.label)
-
-    def _set_active(self, active: bool) -> None:
-        self.setProperty("active", "true" if active else "false")
-        self.style().unpolish(self)
-        self.style().polish(self)
-
-    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
-        if _pdf_paths(event):
-            self._set_active(True)
-            event.acceptProposedAction()
-
-    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:  # noqa: N802
-        self._set_active(False)
-        super().dragLeaveEvent(event)
-
-    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
-        self._set_active(False)
-        paths = _pdf_paths(event)
-        if paths:
-            event.acceptProposedAction()
-            self.files_dropped.emit(paths)
-
-
-class HomePage(QWidget):
-    """Dashboard: quick actions, drop zone, recent runs, open items, data-folder use (05A).
-
-    Every number comes from the database or the file system; nothing is estimated.
-    """
-
-    new_inspection_requested = Signal()
     demo_requested = Signal()
-    open_run_requested = Signal(str)
-    files_dropped = Signal(list)
 
     def __init__(self, tr: Translator, tokens: Tokens | None = None) -> None:
         super().__init__()
         self._tr = tr
         tk = tokens or theme_tokens()
-        self._runs: list[RunSummary] = []
-        self._open: OpenItems | None = None
         self._disk: tuple[str, dict[str, Any]] = ("home.disk_checking", {})
         self._disk_usage: FolderUsage | None = None
         self._last_message: tuple[str, dict[str, Any]] | None = None
-        self.heading = heading(QLabel())
-        self.candidate_warning = QLabel()
-        self.candidate_warning.setObjectName("warningBanner")
-        self.candidate_warning.setWordWrap(True)
-        self.disclaimer = QLabel()
-        self.disclaimer.setObjectName("muted")
-        self.disclaimer.setWordWrap(True)
-        # quick actions
-        self.actions_title = QLabel()
-        actions_card, actions = card(self.actions_title)
-        self.new_button = QPushButton()
-        self.new_button.setObjectName("primary")
-        self.new_button.setIcon(icon("file-plus", "#ffffff", None, tk.icon_size))
-        self.new_button.clicked.connect(self.new_inspection_requested)
-        self.demo_button = QPushButton()
-        self.demo_button.setIcon(icon("play", tk.text, None, tk.icon_size))
-        self.demo_button.clicked.connect(self.demo_requested)
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.new_button)
-        buttons.addWidget(self.demo_button)
-        buttons.addStretch(1)
-        actions.addLayout(buttons)
-        self.drop_zone = DropZone()
-        self.drop_zone.files_dropped.connect(self.files_dropped)
-        actions.addWidget(self.drop_zone)
-        self.demo_warning = QLabel()
-        self.demo_warning.setObjectName("muted")
-        self.demo_warning.setWordWrap(True)
-        actions.addWidget(self.demo_warning)
-        self.message = QLabel()
-        self.message.setWordWrap(True)
-        actions.addWidget(self.message)
-        # recent runs
-        self.recent_label = QLabel()
-        recent_card, recent = card(self.recent_label)
-        self.recent_list = QListWidget()
-        self.recent_list.itemActivated.connect(self._activated)
-        self.recent_hint = QLabel()
-        self.recent_hint.setObjectName("muted")
-        recent.addWidget(self.recent_list, 1)
-        recent.addWidget(self.recent_hint)
-        # open items
-        self.pending_label = QLabel()
-        pending_card, pending = card(self.pending_label)
-        self.pending_counts = QLabel()
-        self.pending_counts.setWordWrap(True)
-        self.pending_list = QListWidget()
-        self.pending_list.itemActivated.connect(self._activated)
-        pending.addWidget(self.pending_counts)
-        pending.addWidget(self.pending_list, 1)
-        # data folder
-        self.disk_title = QLabel()
-        disk_card, disk = card(self.disk_title)
         self.disk_label = QLabel()
         self.disk_label.setWordWrap(True)
         self.disk_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        disk.addWidget(self.disk_label)
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(pending_card, 1)
-        right_layout.addWidget(disk_card)
-        self.splitter = QSplitter(Qt.Orientation.Horizontal)
-        self.splitter.addWidget(recent_card)
-        self.splitter.addWidget(right)
-        self.splitter.setChildrenCollapsible(False)
-        self.splitter.setStretchFactor(0, 3)
-        self.splitter.setStretchFactor(1, 2)
+        self.demo_button = QPushButton()
+        self.demo_button.setIcon(icon("play", tk.text, None, tk.icon_size))
+        self.demo_button.clicked.connect(self.demo_requested)
+        self.demo_warning = QLabel()
+        self.demo_warning.setObjectName("muted")
+        self.demo_warning.setWordWrap(True)
+        self.message = QLabel()
+        self.message.setWordWrap(True)
+        row = QHBoxLayout()
+        row.addWidget(self.demo_button)
+        row.addStretch(1)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(10)
-        # The candidate warning already says that parts are never accepted automatically, so the
-        # older one-line disclaimer is kept for its text but not shown twice.
-        self.disclaimer.hide()
-        for w in (self.heading, self.candidate_warning, actions_card):
-            layout.addWidget(w)
-        layout.addWidget(self.splitter, 1)
-
-    # -- data ------------------------------------------------------------------------
-    def set_runs(self, runs: list[RunSummary]) -> None:
-        self._runs = runs[:10]
-        self._render_runs()
-
-    def set_open_items(self, items: OpenItems | None) -> None:
-        self._open = items
-        self._render_open()
+        layout.addWidget(self.disk_label)
+        layout.addLayout(row)
+        layout.addWidget(self.demo_warning)
+        layout.addWidget(self.message)
 
     def set_disk_usage(self, usage: FolderUsage | None, error: BaseException | None = None) -> None:
         self._disk_usage = usage
@@ -256,48 +132,6 @@ class HomePage(QWidget):
     def show_message(self, key: str, **kwargs: Any) -> None:
         self._last_message = (key, kwargs)
         self.retranslate()
-
-    def _activated(self, entry: QListWidgetItem) -> None:
-        run_id = entry.data(Qt.ItemDataRole.UserRole)
-        if run_id:
-            self.open_run_requested.emit(str(run_id))
-
-    # -- rendering -------------------------------------------------------------------
-    def _run_text(self, r: RunSummary) -> str:
-        t = self._tr.t
-        tag = t("history.synthetic") if r.is_synthetic else t("history.real")
-        text = f"[{tag}] {r.created_at[:19].replace('T', ' ')} — {t('verdict.' + r.program_verdict)}"
-        if r.drawing_verdict:
-            text += " · " + t("home.drawing_verdict", verdict=t("verdict." + r.drawing_verdict))
-        return text
-
-    def _render_runs(self) -> None:
-        t = self._tr.t
-        self.recent_list.clear()
-        if not self._runs:
-            self.recent_list.addItem(t("home.no_runs"))
-            return
-        for r in self._runs:
-            entry = QListWidgetItem(self._run_text(r))
-            entry.setData(Qt.ItemDataRole.UserRole, r.id)
-            self.recent_list.addItem(entry)
-
-    def _render_open(self) -> None:
-        t = self._tr.t
-        self.pending_list.clear()
-        o = self._open
-        if o is None:
-            self.pending_counts.setText("—")
-            return
-        if not (o.review_required or o.insufficient_data):
-            self.pending_counts.setText(t("home.pending_none", runs=o.latest_runs))
-        else:
-            self.pending_counts.setText(t("home.pending_counts", review=o.review_required,
-                                          insufficient=o.insufficient_data, runs=o.latest_runs))
-        for r in o.pending:
-            entry = QListWidgetItem(self._run_text(r))
-            entry.setData(Qt.ItemDataRole.UserRole, r.id)
-            self.pending_list.addItem(entry)
 
     def _render_disk(self) -> None:
         t = self._tr.t
@@ -314,26 +148,14 @@ class HomePage(QWidget):
 
     def retranslate(self) -> None:
         t = self._tr.t
-        self.heading.setText(t("home.heading"))
-        self.candidate_warning.setText(t("home.candidate_warning"))
-        self.disclaimer.setText(t("app.decision_support"))
-        self.actions_title.setText(t("home.quick_actions"))
-        self.new_button.setText(t("home.new_inspection"))
-        self.new_button.setToolTip(t("home.new_inspection_tip"))
+        self.setTitle(t("home.disk"))
         self.demo_button.setText(t("home.demo_button"))
         self.demo_warning.setText(t("home.demo_warning"))
-        self.drop_zone.label.setText(t("home.drop_here"))
-        self.recent_label.setText(t("home.recent"))
-        self.recent_hint.setText(t("home.open_hint"))
-        self.pending_label.setText(t("home.pending"))
-        self.disk_title.setText(t("home.disk"))
         if self._last_message:
             key, kwargs = self._last_message
             # Verdict values are stored as codes and translated at display time.
             shown = {k: t("verdict." + v) if k == "verdict" else v for k, v in kwargs.items()}
             self.message.setText(t(key, **shown))
-        self._render_runs()
-        self._render_open()
         self._render_disk()
 
 
@@ -493,6 +315,7 @@ class SettingsPage(QWidget):
         self._backup_text: tuple[str, dict[str, Any]] = ("", {})
         self._restored: Path | None = None
         self._backup_busy = False
+        self.data_folder = DataFolderBox(tr)
         self.ocr_group.setVisible(service is not None)
         self.ai_group.setVisible(service is not None)
         self.backup_group.setVisible(service is not None and service.data_root is not None)
@@ -503,6 +326,7 @@ class SettingsPage(QWidget):
         layout.addLayout(form)
         layout.addWidget(self.ocr_group)
         layout.addWidget(self.ai_group)
+        layout.addWidget(self.data_folder)
         layout.addWidget(self.backup_group)
         layout.addWidget(self.versions)
         layout.addStretch(1)
@@ -843,6 +667,7 @@ class SettingsPage(QWidget):
         self.ai_test.setText(t("settings.ai.test"))
         self.ai_note.setText(t("settings.ai.note"))
         self.ai_status.setText(t(self._ai_text[0], **self._ai_text[1]))
+        self.data_folder.retranslate()
         self.backup_group.setTitle(t("backup.title"))
         self.backup_note.setText(t("backup.note"))
         self.backup_button.setText(t("backup.create"))
@@ -887,7 +712,8 @@ class MainWindow(QMainWindow):
         self.nav.currentRowChanged.connect(self._page_changed)
         self.header.job_clicked.connect(lambda: self.nav.setCurrentRow(NEW_ANALYSIS))
         self.home.new_inspection_requested.connect(lambda: self.nav.setCurrentRow(NEW_ANALYSIS))
-        self.home.demo_requested.connect(self.run_demo)
+        self.settings.data_folder.demo_requested.connect(self.run_demo)
+        self.home.show_history_requested.connect(lambda: self.nav.setCurrentRow(HISTORY))
         self.home.open_run_requested.connect(self.open_run)
         self.home.files_dropped.connect(self.open_files)
         self.history.refresh_requested.connect(self.refresh_runs)
@@ -1046,7 +872,7 @@ class MainWindow(QMainWindow):
         if any(task.running for task in self._tasks):
             return
         task = BackgroundTask(lambda: folder_usage(self._data_dir), self)
-        task.done.connect(self.home.set_disk_usage)
+        task.done.connect(self.settings.data_folder.set_disk_usage)
         task.done.connect(lambda *_a: self._tasks.remove(task) if task in self._tasks else None)
         self._tasks.append(task)
         task.start()
@@ -1110,7 +936,7 @@ class MainWindow(QMainWindow):
 
     def run_demo(self) -> None:
         run = self._service.run_synthetic_demo()
-        self.home.show_message("home.demo_done", verdict=run.scoped_verdict.verdict.value)
+        self.settings.data_folder.show_message("home.demo_done", verdict=run.scoped_verdict.verdict.value)
         self.refresh_runs()
 
 

@@ -105,7 +105,8 @@ def test_language_switch_is_instant_everywhere(window):
     assert [lbl.text() for lbl in window.nav.group_labels.values()] == ["ANALYSIS", "PARTS", "DATA"]
     assert window.readers_label.text() == "Readers: CANDIDATE"
     assert window.offline_label.text() == "Offline"
-    assert window.home.actions_title.text() == "Quick actions"
+    assert window.home.new_button.text() == "New analysis"
+    assert window.home.tile_review.caption.text() == "Need review"
     assert window.header.job.text() == "No job running"
     window.set_language("tr")
     assert window.header.job.text() == "Çalışan iş yok"
@@ -128,11 +129,13 @@ def test_ocr_state_is_checked_in_background(window):
 # -- home dashboard ---------------------------------------------------------------------------
 
 
-def test_home_shows_candidate_warning_and_disk_use(window, qapp):
+def test_home_shows_candidate_warning_and_settings_disk_use(window, qapp):
     assert "ADAY" in window.home.candidate_warning.text()
+    assert window.home.candidate_warning.isVisibleTo(window.home)  # never only in a tool tip
     _wait(qapp, window)
-    assert window.home.disk_label.text().startswith("Toplam ")
-    assert "database" in window.home.disk_label.text()
+    # 05L: the data folder use moved from Home to Settings
+    assert window.settings.data_folder.disk_label.text().startswith("Toplam ")
+    assert "database" in window.settings.data_folder.disk_label.text()
 
 
 def test_recent_and_pending_runs_open_the_analysis(window, qapp, s2_context, write_report):
@@ -140,9 +143,12 @@ def test_recent_and_pending_runs_open_the_analysis(window, qapp, s2_context, wri
     run = service.analyze_pdf(write_report("disagreement", "tr")).run
     assert run.scoped_verdict.verdict.value == "REVIEW_REQUIRED"
     window.refresh_runs()
-    assert window.home.recent_list.count() == 1
-    assert window.home.recent_list.item(0).text().startswith("[SENTETİK]")
+    assert window.home.recent_table.rowCount() == 1
+    assert window.home.recent_table.item(0, 1).text() == "SENTETİK"
+    assert window.home.recent_table.item(0, 2).text() == "İNCELEME GEREKLİ"
     assert "İnceleme bekleyen: 1" in window.home.pending_counts.text()
+    assert window.home.tile_review.value.text() == "1" and window.home.tile_runs.value.text() == "1"
+    assert window.home.tile_review.property("tone") == "warning"
     assert window.home.pending_list.count() == 1
     entry = window.home.pending_list.item(0)
     window.home.pending_list.itemActivated.emit(entry)

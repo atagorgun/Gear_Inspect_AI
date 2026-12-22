@@ -48,7 +48,9 @@ datas = [
     (str(build_info_file), "gearinspect"),
     # translations, bundled font + its license
     *collect_data_files("gearinspect", includes=["localization/*.json", "synthetic/fonts/*",
-                                                  "ui/icons/*.svg", "ui/icons/LICENSE-lucide.txt"]),
+                                                  "ui/icons/*.svg", "ui/icons/LICENSE-lucide.txt",
+                                                  "ui/brand_assets/*.svg", "ui/brand_assets/*.jpg",
+                                                  "ui/brand_assets/ATTRIBUTION.txt"]),
     # Alembic loads env.py and the revision files from disk: ship them as source files
     *collect_data_files("gearinspect.persistence", include_py_files=True,
                         includes=["migrations/*.py", "migrations/versions/*.py"]),

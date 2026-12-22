@@ -1283,5 +1283,11 @@
   "assistant.code.TOOL_ARGUMENTS_INVALID": "invalid arguments",
   "assistant.code.PART_NOT_FOUND": "part not found",
   "assistant.code.RUN_NOT_FOUND": "analysis not found",
-  "assistant.code.DATABASE_NOT_FOUND": "database not found"
+  "assistant.code.DATABASE_NOT_FOUND": "database not found",
+  "brand.product_line": "Gear measurement inspection assistant",
+  "brand.disclaimer": "GearInspect AI is an independent engineering tool. It is not an officially approved Baykar product.",
+  "brand.credits_title": "Visual identity and photographs",
+  "common.back": "Back",
+  "common.cancel": "Cancel",
+  "common.close": "Close"
 }

@@ -1283,5 +1283,11 @@
   "assistant.code.TOOL_ARGUMENTS_INVALID": "geçersiz bağımsız değişkenler",
   "assistant.code.PART_NOT_FOUND": "parça bulunamadı",
   "assistant.code.RUN_NOT_FOUND": "analiz bulunamadı",
-  "assistant.code.DATABASE_NOT_FOUND": "veritabanı bulunamadı"
+  "assistant.code.DATABASE_NOT_FOUND": "veritabanı bulunamadı",
+  "brand.product_line": "Dişli ölçüm denetim asistanı",
+  "brand.disclaimer": "GearInspect AI bağımsız bir mühendislik aracıdır; resmî olarak onaylanmış bir Baykar ürünü değildir.",
+  "brand.credits_title": "Kurumsal görseller ve fotoğraflar",
+  "common.back": "Geri",
+  "common.cancel": "Vazgeç",
+  "common.close": "Kapat"
 }

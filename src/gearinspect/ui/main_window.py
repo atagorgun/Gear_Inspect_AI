@@ -58,7 +58,7 @@ from gearinspect.parsers.gleason_gama import PARSER_VERSION as GLEASON_READER_VE
 from gearinspect.parsers.klingelnberg import PARSER_VERSION as KLINGELNBERG_READER_VERSION
 from gearinspect.persistence.repository import OpenItems, RunSummary
 
-from .common import heading
+from .common import heading, set_number_language
 from .history import HistoryPage
 from .svg_icons import icon
 from .drawings import DrawingsPage
@@ -864,6 +864,7 @@ class MainWindow(QMainWindow):
         self._ocr_state = "checking"
         self._tasks: list[BackgroundTask] = []
         self.tokens = apply_theme(self)
+        set_number_language(tr.language)
         self.nav = Sidebar(NAV_ENTRIES, self.tokens)
         self.header = HeaderBar(self.tokens)
         self.home = HomePage(tr, self.tokens)
@@ -949,8 +950,9 @@ class MainWindow(QMainWindow):
             self._shortcut(f"Ctrl+{row + 1}", lambda r=row: self.nav.setCurrentRow(r))
         self._shortcut("Ctrl+N", lambda: self.nav.setCurrentRow(NEW_ANALYSIS))
         self._shortcut("Ctrl+B", lambda: self.nav.set_collapsed(not self.nav.collapsed))
+        # 05L: every page fits 1280x720 with the Windows task bar (Windows display scaling included).
         self.setMinimumSize(960, 600)
-        self.resize(1280, 760)
+        self.resize(1366, 768)
         self.nav.setCurrentRow(HOME)
         self.retranslate()
         self.refresh_runs()
@@ -1052,13 +1054,14 @@ class MainWindow(QMainWindow):
     def set_language(self, language: str) -> None:
         if language != self._tr.language:
             self._tr.set_language(language)
+            set_number_language(language)
             self.retranslate()
 
     def retranslate(self) -> None:
         t = self._tr.t
         self.setWindowTitle(f"{t('app.title')} {__version__}")
         self.nav.set_texts([t(key) for key in PAGE_KEYS], {g: t(g) for g in NAV_GROUPS},
-                           t("nav.toggle_tip"))
+                           t("nav.toggle_tip"), t("brand.product_line"))
         for page in self.pages:
             page.retranslate()  # type: ignore[attr-defined]
         self.header.title.setText(t(PAGE_KEYS[max(self.nav.currentRow(), 0)]))

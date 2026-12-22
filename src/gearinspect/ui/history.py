@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gearinspect.app.session import author as session_author
 from gearinspect.ai.provider import AICancelled
 from gearinspect.app import analysis_list
 from gearinspect.app.analysis_list import RunFilter, RunRow
@@ -677,7 +678,7 @@ class HistoryPage(QWidget):
         if self._selected_id is None:
             return
         dialog = LabelsDialog(self._tr, self._service.label_names(), self._service.run_labels(self._selected_id),
-                              author=self._author, parent=self)
+                              author=session_author() or self._author, parent=self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             v = dialog.values()
             self.set_labels(v["names"], author=v["author"])
@@ -701,7 +702,7 @@ class HistoryPage(QWidget):
         row = self._selected_row()
         if row is None:
             return
-        dialog = ArchiveDialog(self._tr, archive=not row.archived, author=self._author, parent=self)
+        dialog = ArchiveDialog(self._tr, archive=not row.archived, author=session_author() or self._author, parent=self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             v = dialog.values()
             self.set_archived(not row.archived, author=v["author"], reason=v["reason"])

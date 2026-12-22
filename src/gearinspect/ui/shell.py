@@ -9,13 +9,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from typing import Any
+
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QAction, QKeyEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
@@ -24,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from .branding import logo_pixmap
 from .svg_icons import icon
+from .theme import tokens as theme_tokens
 from .theme import Tokens
 
 
@@ -189,10 +193,45 @@ class HeaderBar(QFrame):
         self.job.setIconSize(QSize(tokens.icon_size - 2, tokens.icon_size - 2))
         self.job.clicked.connect(self.job_clicked)
         self._tokens = tokens
+        # 05L rev 2: the signed-in user (self-reported name, not an account) and its menu
+        self.user = QToolButton()
+        self.user.setObjectName("userButton")
+        self.user.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.user.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.user.setIcon(icon("circle-user", tokens.text, None, tokens.icon_size))
+        self.user.setIconSize(QSize(tokens.icon_size, tokens.icon_size))
+        self.user_menu = QMenu(self.user)
+        self.switch_action = QAction(icon("users", tokens.text, None, tokens.icon_size), "", self.user_menu)
+        self.sign_out_action = QAction(icon("log-out", tokens.text, None, tokens.icon_size), "", self.user_menu)
+        self.user_menu.addAction(self.switch_action)
+        self.user_menu.addAction(self.sign_out_action)
+        self.user.setMenu(self.user_menu)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4, 2, 12, 2)
         layout.addWidget(self.title, 1)
         layout.addWidget(self.job)
+        layout.addSpacing(8)
+        layout.addWidget(self.user)
+
+    def paintEvent(self, event: Any) -> None:  # noqa: N802
+        """05L rev 2: corporate rule under the page title (navy → accent, short red segment)."""
+        super().paintEvent(event)
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QColor, QLinearGradient, QPainter
+
+        t = theme_tokens()
+        painter = QPainter(self)
+        rect = QRectF(self.rect())
+        line = QRectF(rect.left(), rect.bottom() - 2, rect.width(), 2)
+        gradient = QLinearGradient(line.left(), 0, line.right(), 0)
+        gradient.setColorAt(0.0, QColor(t.navy))
+        gradient.setColorAt(0.6, QColor(t.accent_fill))
+        end = QColor(t.accent_fill)
+        end.setAlpha(0)
+        gradient.setColorAt(1.0, end)
+        painter.fillRect(line, gradient)
+        painter.fillRect(QRectF(line.left(), line.top(), 56, 2), QColor(t.brand_red))
+        painter.end()
 
     def set_job(self, text: str, running: bool, tooltip: str) -> None:
         self.job.setText(text)

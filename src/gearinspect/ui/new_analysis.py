@@ -351,7 +351,8 @@ class NewAnalysisPage(QWidget):
         self.step_report.setText(t("new.step_report"))
         self.step_drawing.setText(t("new.step_drawing"))
         self.step_start.setText(t("new.step_start"))
-        self.drawing_note.setText(t("new.drawing_tooltip"))
+        self.drawing_note.setText(t("new.drawing_short"))  # 05L rev 2: details in the tool tip
+        self.drawing_note.setToolTip(t("new.drawing_tooltip"))
         self.tabs.setTabText(0, t("new.tab_single"))
         self._render_tab_count()
         self.select_pdf.setText(t("new.select_pdf"))

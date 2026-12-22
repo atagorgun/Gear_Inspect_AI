@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gearinspect.app.session import author as session_author
 from gearinspect.app.batch import BatchMode, QueueItem
 from gearinspect.app.reference import DRAWING_COLUMNS, ItemFilter, possible_duplicates
 from gearinspect.app.services import AnalysisService
@@ -83,9 +84,6 @@ class ReferencePage(QWidget):
         self.intro = QLabel()
         self.intro.setObjectName("muted")
         self.intro.setWordWrap(True)
-        self.author_label = QLabel()
-        self.author_edit = QLineEdit()
-        self.author_edit.setMaximumWidth(220)
         self.upload = BatchPanel(tr, service)
         self.upload.title_key = "reference.upload_title"
         self.upload.set_mode(BatchMode.STORE_ONLY)
@@ -306,29 +304,24 @@ class ReferencePage(QWidget):
         dl.addWidget(self.detail_header)
         dl.addWidget(detail_scroll, 1)
         self.screens = ListDetail(self.list_tabs, detail_screen)
-        author_row = QHBoxLayout()
-        author_row.addWidget(self.intro, 1)
-        author_row.addWidget(self.author_label)
-        author_row.addWidget(self.author_edit)
         self.message.setObjectName("infoBanner")
         self.message.setVisible(False)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 10, 16, 10)
         layout.addWidget(self.heading)
-        layout.addLayout(author_row)
+        layout.addWidget(self.intro)
         layout.addWidget(self.screens, 1)
         layout.addWidget(self.message)
         self.retranslate()
 
     # -- helpers ---------------------------------------------------------------------------------
     def _author(self) -> str:
-        return self.author_edit.text().strip()
+        return session_author()  # 05L rev 2: the signed-in user
 
     def _need_author(self) -> bool:
         if self._author():
             return False
-        self._set_message("drawings.author_needed")
-        self.author_edit.setFocus()
+        self._set_message("session.no_user")
         return True
 
     def _set_message(self, key: str, **kwargs: Any) -> None:
@@ -662,8 +655,6 @@ class ReferencePage(QWidget):
         t = self._tr.t
         self.heading.setText(t("nav.reference"))
         self.intro.setText(t("reference.intro"))
-        self.author_label.setText(t("review.author"))
-        self.author_edit.setPlaceholderText(t("parts.author_hint"))
         self.search.setPlaceholderText(t("reference.search"))
         self.export_button.setText(t("reference.export"))
         self.export_button.setToolTip(t("reference.export_tip"))

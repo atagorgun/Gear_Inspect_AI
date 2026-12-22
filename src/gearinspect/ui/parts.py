@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 )
 
 from gearinspect.app.pipeline import JobStatus
+from gearinspect.app.session import author as session_author
 from gearinspect.app.services import AnalysisService, PartOverview, PartReport
 from gearinspect.domain.parts import PART_FIELDS, FieldKind, FieldScope, ObjectType, part_field
 from gearinspect.localization import Translator
@@ -346,9 +347,6 @@ class PartsPage(QWidget):
         self.new_button.clicked.connect(self._new_part_clicked)
         self.refresh_button = QPushButton()
         self.refresh_button.clicked.connect(self.refresh)
-        self.author_label = QLabel()
-        self.author_edit = QLineEdit()
-        self.author_edit.setMaximumWidth(220)
         self.message = QLabel()
         self.message.setWordWrap(True)
 
@@ -506,8 +504,6 @@ class PartsPage(QWidget):
         self.tabs.setDocumentMode(True)
         author_row = QHBoxLayout()
         author_row.addWidget(self.target_label, 1)
-        author_row.addWidget(self.author_label)
-        author_row.addWidget(self.author_edit)
         card = QWidget()
         cl = QVBoxLayout(card)
         cl.setContentsMargins(0, 0, 0, 0)
@@ -811,13 +807,12 @@ class PartsPage(QWidget):
 
     # -- helpers --------------------------------------------------------------------------------
     def _author(self) -> str:
-        return self.author_edit.text().strip()
+        return session_author()  # 05L rev 2: the signed-in user
 
     def _need_author(self) -> bool:
         if self._author():
             return False
-        self._set_message(self._tr.t("drawings.author_needed"))
-        self.author_edit.setFocus()
+        self._set_message(self._tr.t("session.no_user"))
         return True
 
     def _error(self, exc: PartRecordError) -> str:
@@ -872,8 +867,6 @@ class PartsPage(QWidget):
                                              else "archive.info_restore"))
         if dialog.exec() == QDialog.DialogCode.Accepted:
             v = dialog.values()
-            if v["author"] and not self._author():
-                self.author_edit.setText(v["author"])
             self.set_archived(self._selected not in self._archived, v["reason"], author=v["author"])
 
     def set_archived(self, archived: bool, reason: str, *, author: str | None = None) -> str | None:
@@ -899,13 +892,16 @@ class PartsPage(QWidget):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         v = dialog.values()
-        if self.create_part(**v) == "PART_SIMILAR_EXISTS":
+        result = self.create_part(**v)
+        if result == "PART_SIMILAR_EXISTS":
             t = self._tr.t
             similar = ", ".join(p.raw_code for p in self._service.parts.suggestions(v["code"]))
             answer = QMessageBox.question(self, t("parts.new"), t("drawings.similar_confirm",
                                                                  code=v["code"].strip(), similar=similar))
             if answer == QMessageBox.StandardButton.Yes:
-                self.create_part(**v, accept_similar=True)
+                result = self.create_part(**v, accept_similar=True)
+        if result is None:
+            self.open_selected()  # 05L rev 2: the new part opens in its card
 
     def create_part(self, code: str, name: str = "", customer: str = "", revision: str = "", *,
                     accept_similar: bool = False) -> str | None:
@@ -1258,8 +1254,6 @@ class PartsPage(QWidget):
         self.search.setPlaceholderText(t("parts.search"))
         self.new_button.setText(t("parts.new"))
         self.refresh_button.setText(t("history.refresh"))
-        self.author_label.setText(t("review.author"))
-        self.author_edit.setPlaceholderText(t("parts.author_hint"))
         self.list_table.setHorizontalHeaderLabels([t(k) for k in LIST_COLUMNS])
         self.open_button.setText(t("history.open"))
         self.detail_header.back_button.setText(t("nav.parts"))
@@ -1280,13 +1274,17 @@ class PartsPage(QWidget):
         self.statistics.retranslate()
         self.revision_label.setText(t("drawings.revision"))
         self.add_revision_button.setText(t("drawings.new_revision"))
-        self.drawings_note.setText(t("parts.drawings_note"))
+        self.drawings_note.setText("")  # 05L rev 2: secondary explanation in a tool tip
+        self.drawings_note.hide()
+        self.drawing_table.setToolTip(t("parts.drawings_note"))
         self.drawing_table.setHorizontalHeaderLabels([t(k) for k in DRAWING_COLUMNS])
         self.open_drawing_button.setText(t("parts.drawing.open"))
         self.import_button.setText(t("parts.import.button"))
         self.import_button.setToolTip(t("parts.import.tip"))
         self.unlink_drawing_button.setText(t("drawings.unlink"))
-        self.reports_note.setText(t("parts.reports_note"))
+        self.reports_note.setText("")
+        self.reports_note.hide()
+        self.report_table.setToolTip(t("parts.reports_note"))
         self.report_table.setHorizontalHeaderLabels([t(k) for k in REPORT_COLUMNS])
         self.open_report_button.setText(t("parts.report.open"))
         self.link_report_button.setText(t("parts.report.link"))

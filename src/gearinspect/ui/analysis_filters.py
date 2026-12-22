@@ -37,6 +37,8 @@ from gearinspect.app.analysis_list import (
 from gearinspect.domain.enums import DeviceVerdict, HumanDisposition
 from gearinspect.localization import Translator
 
+from .widgets import session_label
+
 PROGRAM_VERDICTS = ("OK", "NOK", "REVIEW_REQUIRED", "INSUFFICIENT_DATA")
 
 
@@ -221,7 +223,7 @@ class ArchiveDialog(QDialog):
         info = QLabel(t("archive.info_archive" if archive else "archive.info_restore"))
         info.setWordWrap(True)
         self.info_label = info
-        self.author = QLineEdit(author)
+        self.author = session_label(author)
         self.reason = QLineEdit()
         form = QFormLayout()
         form.addRow(t("review.author"), self.author)
@@ -256,7 +258,7 @@ class LabelsDialog(QDialog):
             self.list.addItem(entry)
         self.new_labels = QLineEdit()
         self.new_labels.setPlaceholderText(t("labels.new_placeholder"))
-        self.author = QLineEdit(author)
+        self.author = session_label(author)
         form = QFormLayout()
         form.addRow(t("labels.new"), self.new_labels)
         form.addRow(t("review.author"), self.author)

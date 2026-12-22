@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QDragEnterEvent,
@@ -69,6 +69,38 @@ class HeroPanel(QFrame):
         self.setAcceptDrops(True)
         self.setFixedHeight(HERO_HEIGHT)
         self.setMinimumWidth(200)
+        # 05L rev 2: a slow, optional background animation (blueprint gear); off in Settings
+        self._phase = 0.0
+        self._animated = False
+        self._timer = QTimer(self)
+        self._timer.setInterval(80)  # about 12 frames/s, only while visible
+        self._timer.timeout.connect(self._tick)
+
+    def set_animated(self, on: bool) -> None:
+        self._animated = bool(on)
+        self._sync_timer()
+
+    @property
+    def animated(self) -> bool:
+        return self._animated
+
+    def _sync_timer(self) -> None:
+        if self._animated and self.isVisible():
+            self._timer.start()
+        else:
+            self._timer.stop()
+
+    def _tick(self) -> None:
+        self._phase = (self._phase + 0.01) % 1.0
+        self.update()
+
+    def showEvent(self, event: Any) -> None:  # noqa: N802
+        super().showEvent(event)
+        self._sync_timer()
+
+    def hideEvent(self, event: Any) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self._timer.stop()
 
     def _photo(self, size: QSize) -> QPixmap:
         if self._scaled is not None and self._scaled[0] == size:
@@ -86,7 +118,7 @@ class HeroPanel(QFrame):
         return scaled
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        t = self._t
+        t = theme_tokens()  # the theme in use (05L rev 2: switchable)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect())
@@ -113,6 +145,9 @@ class HeroPanel(QFrame):
         clear.setAlpha(40)
         fade.setColorAt(1.0, clear)
         painter.fillRect(target, fade)
+        # engineering texture over the navy part (decorative; the gear turns slowly when animated)
+        branding.draw_blueprint(painter, QRectF(rect.left(), rect.top(), rect.width() * 0.62, rect.height()),
+                                "#ffffff", alpha=12, step=22, phase=self._phase)
         # controlled red accent line
         painter.fillRect(QRectF(rect.left(), rect.bottom() - 3, rect.width() * 0.3, 3), QColor(t.brand_red))
         if self._active:
@@ -151,6 +186,7 @@ class HomePage(QWidget):
         self._tr = tr
         tk = tokens or theme_tokens()
         self._runs: list[RunSummary] = []
+        self._user_name = ""
         self._open: OpenItems | None = None
         self.heading = heading(QLabel())  # hidden: the header shows the page title
         # hero
@@ -167,12 +203,8 @@ class HomePage(QWidget):
         self.new_button.setIcon(icon("file-plus", "#ffffff", None, tk.icon_size))
         self.new_button.setIconSize(QSize(tk.icon_size, tk.icon_size))
         self.new_button.clicked.connect(self.new_inspection_requested)
-        self.drop_hint = QLabel()
-        self.drop_hint.setObjectName("heroNote")
-        self.drop_hint.setWordWrap(True)
-        self.brand_note = QLabel()  # independent tool, not an official product (always visible)
-        self.brand_note.setObjectName("heroNote")
-        self.brand_note.setWordWrap(True)
+        self.welcome = QLabel()  # 05L rev 2: greets the signed-in user
+        self.welcome.setObjectName("heroNote")
         self.credit = QLabel(branding.CREDITS["hero"])
         self.credit.setObjectName("heroNote")
         self.credit.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
@@ -181,12 +213,11 @@ class HomePage(QWidget):
         button_row.addStretch(1)
         text = QVBoxLayout()
         text.setSpacing(6)
+        text.addWidget(self.welcome)
         text.addWidget(self.hero_title)
         text.addWidget(self.hero_text)
         text.addStretch(1)
         text.addLayout(button_row)
-        text.addWidget(self.drop_hint)
-        text.addWidget(self.brand_note)
         hero_layout = QHBoxLayout(self.hero)
         hero_layout.setContentsMargins(22, 14, 12, 10)
         hero_layout.addLayout(text, 6)
@@ -255,6 +286,11 @@ class HomePage(QWidget):
         layout.addLayout(tiles)
         layout.addLayout(lower, 1)
 
+    def set_user_name(self, name: str) -> None:
+        self._user_name = name
+        self.welcome.setText(self._tr.t("home.welcome", name=name) if name else "")
+        self.welcome.setVisible(bool(name))
+
     # -- data ------------------------------------------------------------------------
     def set_runs(self, runs: list[RunSummary]) -> None:
         self._runs = runs[:10]
@@ -299,7 +335,9 @@ class HomePage(QWidget):
                      t("disposition." + r.human_disposition) if r.human_disposition else "—")
             for column, text in enumerate(cells):
                 table.setItem(row, column, item(text, r.id if column == 0 else None))
-        self.recent_hint.setText(t("home.open_hint") if self._runs else t("home.no_runs"))
+        self.recent_hint.setText("" if self._runs else t("home.no_runs"))
+        self.recent_hint.setVisible(not self._runs)
+        self.recent_table.setToolTip(t("home.open_hint"))
 
     def _render_open(self) -> None:
         t = self._tr.t
@@ -340,8 +378,8 @@ class HomePage(QWidget):
         self.hero_text.setText(t("home.hero_text"))
         self.new_button.setText(t("home.new_inspection"))
         self.new_button.setToolTip(t("home.new_inspection_tip"))
-        self.drop_hint.setText(t("home.drop_here"))
-        self.brand_note.setText(t("brand.disclaimer"))
+        self.hero.setToolTip(t("home.drop_here"))  # 05L rev 2: secondary hint in a tool tip
+        self.set_user_name(self._user_name)
         self.candidate_warning.setText(t("home.candidate_warning"))
         self.disclaimer.setText(t("app.decision_support"))
         self.recent_label.setText(t("home.recent"))

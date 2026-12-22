@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from conftest import sign_in_as
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
@@ -364,8 +365,8 @@ def test_reference_page_upload_blind_entry_and_export(s2_context, write_report, 
         assert w.header.title.text() == "Referans veri arşivi"
         upload = page.upload
         assert page.add_paths([write_report("ok", "en")]) == 1
-        assert upload.start() is None and "adınızı" in page.message.text()  # name needed for the records
-        page.author_edit.setText("Ayşe")
+        assert upload.start() is None and "oturum açın" in page.message.text()  # a signed-in name is needed
+        sign_in_as("Ayşe")
         job = upload.start()
         assert job is not None and not w.new_analysis.start.isEnabled() and w.new_analysis.batch.blocked
         _wait(upload, qapp)

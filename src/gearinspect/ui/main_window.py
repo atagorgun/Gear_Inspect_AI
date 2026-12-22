@@ -7,11 +7,12 @@ verdict logic. Only implemented pages and actions are shown.
 from __future__ import annotations
 
 import json
+import logging
 import sys
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, Signal
 from PySide6.QtGui import (
     QCloseEvent,
     QKeySequence,
@@ -19,11 +20,14 @@ from PySide6.QtGui import (
     QShowEvent,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QFormLayout,
     QFrame,
+    QGraphicsOpacityEffect,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -47,6 +51,8 @@ from gearinspect.ai.provider import AIError, AIStatus, ModelInfo
 from gearinspect.ai.settings import KEEP_ALIVE_CHOICES, TIMEOUT_RANGE_S, AISettings
 from gearinspect.app.disk_usage import FolderUsage, folder_usage, format_bytes
 from gearinspect.app.services import AnalysisService
+from gearinspect.app.session import SESSION
+from gearinspect.app.ui_prefs import UiPrefs
 from gearinspect.domain.engine import ENGINE_VERSION
 from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
 from gearinspect.parsers.drawing_gear import READER_VERSION as DRAWING_READER_VERSION
@@ -66,7 +72,8 @@ from .new_analysis import NewAnalysisPage
 from .shell import HeaderBar, NavEntry, Sidebar
 from .assistant_page import AssistantPage
 from .tasks import BackgroundTask
-from .theme import Tokens, apply_theme, install_style_sheet
+from .login import LoginDialog
+from .theme import THEME_CHOICES, Tokens, apply_theme, install_style_sheet, resolve_theme, set_theme
 from .theme import tokens as theme_tokens
 
 # Shown in the status bar; read from the readers themselves (their status is not changed here).
@@ -91,6 +98,9 @@ PAGE_KEYS = tuple(e.key for e in NAV_ENTRIES)
 NAV_GROUPS = ("nav.group.analysis", "nav.group.parts", "nav.group.data")
 HOME, NEW_ANALYSIS, HISTORY, ASSISTANT, PARTS, DRAWINGS, LIBRARY, REFERENCE, SETTINGS = range(len(PAGE_KEYS))
 
+
+_log = logging.getLogger(__name__)
+THEME_KEYS = {"light": "settings.theme_light", "dark": "settings.theme_dark", "system": "settings.theme_system"}
 
 class DataFolderBox(QGroupBox):
     """Data folder use and the synthetic demo (moved from Home in 05L). Numbers come from the file system."""
@@ -164,6 +174,8 @@ class DataFolderBox(QGroupBox):
 
 class SettingsPage(QWidget):
     language_changed = Signal(str)
+    theme_changed = Signal(str)  # "light", "dark" or "system" (05L rev 2)
+    animations_changed = Signal(bool)
     ocr_state = Signal(str)  # "checking", "available", "unavailable" (status bar)
 
     def __init__(self, tr: Translator, data_dir: str, schema_version: str,
@@ -321,23 +333,41 @@ class SettingsPage(QWidget):
         self.ai_group.setVisible(service is not None)
         self.backup_group.setVisible(service is not None and service.data_root is not None)
         # 05L: categories on the left, one page each (each page scrolls on small screens)
-        self.theme_label, self.theme_value = QLabel(), QLabel()
+        self._data_root = Path(data_dir) if data_dir else None
+        self.prefs = UiPrefs.load(self._data_root)
+        self.theme_label = QLabel()
+        self.theme_combo = QComboBox()  # 05L rev 2: light / dark / follow the system; applied at once
+        for choice in THEME_CHOICES:
+            self.theme_combo.addItem("", choice)
+        self.theme_combo.setCurrentIndex(THEME_CHOICES.index(self.prefs.theme))
+        self.theme_combo.currentIndexChanged.connect(lambda _i: self._prefs_edited())
+        self.animations_box = QCheckBox()
+        self.animations_box.setChecked(self.prefs.animations)
+        self.animations_box.toggled.connect(lambda _on: self._prefs_edited())
         self.number_label, self.number_value = QLabel(), QLabel()
         self.number_value.setWordWrap(True)
-        self.disclaimer = QLabel()
-        self.disclaimer.setObjectName("infoBanner")
+        self.disclaimer = QLabel()  # 05L rev 2: only here, in About
+        self.disclaimer.setObjectName("muted")
         self.disclaimer.setWordWrap(True)
         self.credits = QLabel()
         self.credits.setObjectName("muted")
         self.credits.setWordWrap(True)
         self.credits.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.about_title = QLabel("GearInspect AI")
+        self.about_title.setObjectName("sectionTitle")
+        self.about_text = QLabel()
+        self.about_text.setWordWrap(True)
+        self.prototype_note = QLabel()  # the shared sign-in password is a prototype, not security
+        self.prototype_note.setObjectName("muted")
+        self.prototype_note.setWordWrap(True)
         general = QFormLayout()
         general.addRow(self.data_dir_label, self.data_dir_value)
         general.addRow("", self.data_note)
         general.addRow(self.examples_label, self.examples_value)
         appearance = QFormLayout()
         appearance.addRow(self.language_label, self.language_combo)
-        appearance.addRow(self.theme_label, self.theme_value)
+        appearance.addRow(self.theme_label, self.theme_combo)
+        appearance.addRow("", self.animations_box)
         appearance.addRow(self.number_label, self.number_value)
         system = QFormLayout()
         system.addRow(self.licenses_label, self.licenses_value)
@@ -353,7 +383,9 @@ class SettingsPage(QWidget):
             ("ocr", "scan-text", [self.ocr_group]),
             ("ai", "cpu", [self.ai_group]),
             ("data", "database", [self.data_folder, self.backup_group]),
-            ("system", "activity", [system, self.disclaimer, self.credits]),
+            ("system", "activity", [system]),
+            ("about", "info", [self.about_title, self.about_text, self.disclaimer, self.prototype_note,
+                               self.credits]),
         ]
         for key, icon_name, parts in pages:
             if key in ("ocr", "ai") and service is None:
@@ -391,6 +423,25 @@ class SettingsPage(QWidget):
         self._ocr_checked = False
         self._ai_checked = False
         self._update_backup_buttons()
+
+    # -- appearance (05L rev 2) ----------------------------------------------------------------
+    def _prefs_edited(self) -> None:
+        prefs = UiPrefs(theme=str(self.theme_combo.currentData()), animations=self.animations_box.isChecked())
+        changed_theme = prefs.theme != self.prefs.theme
+        changed_anim = prefs.animations != self.prefs.animations
+        self.prefs = prefs
+        if self._data_root is not None:
+            try:
+                prefs.save(self._data_root)
+            except OSError:
+                _log.exception("could not save interface settings")
+        if changed_theme:
+            self.theme_changed.emit(prefs.theme)
+        if changed_anim:
+            self.animations_changed.emit(prefs.animations)
+
+    def set_theme_choice(self, choice: str) -> None:
+        self.theme_combo.setCurrentIndex(THEME_CHOICES.index(choice))
 
     # -- OCR -------------------------------------------------------------------
     def show_category(self, key: str) -> None:
@@ -697,7 +748,12 @@ class SettingsPage(QWidget):
         for row, key in enumerate(self._category_keys):
             self.categories.item(row).setText(t("settings.category." + key))
         self.theme_label.setText(t("settings.theme"))
-        self.theme_value.setText(t("settings.theme_light"))
+        for i, choice in enumerate(THEME_CHOICES):
+            self.theme_combo.setItemText(i, t(THEME_KEYS[choice]))
+        self.animations_box.setText(t("settings.animations"))
+        self.animations_box.setToolTip(t("settings.animations_tip"))
+        self.about_text.setText(t("settings.about_text", version=runtime.version_text()))
+        self.prototype_note.setText(t("settings.prototype_login"))
         self.number_label.setText(t("settings.numbers"))
         self.number_value.setText(t("settings.numbers_note"))
         self.disclaimer.setText(t("brand.disclaimer"))
@@ -758,7 +814,10 @@ class MainWindow(QMainWindow):
         self._data_dir = Path(data_dir)
         self._ocr_state = "checking"
         self._tasks: list[BackgroundTask] = []
-        self.tokens = apply_theme(self, style_sheet=False)  # the style sheet follows once the widgets exist
+        prefs = UiPrefs.load(self._data_dir if data_dir else None)
+        self.animations = prefs.animations
+        # the chosen theme (05L rev 2); the style sheet follows once the widgets exist
+        self.tokens = apply_theme(self, resolve_theme(prefs.theme), style_sheet=False)
         set_number_language(tr.language)
         self.nav = Sidebar(NAV_ENTRIES, self.tokens)
         self.header = HeaderBar(self.tokens)
@@ -808,6 +867,12 @@ class MainWindow(QMainWindow):
         self.new_analysis.batch.state_changed.connect(self._sync_jobs)
         self.settings.language_changed.connect(self.set_language)
         self.settings.ocr_state.connect(self._set_ocr_state)
+        self.settings.theme_changed.connect(self.set_theme_choice)
+        self.settings.animations_changed.connect(self.set_animations)
+        # 05L rev 2: signed-in user (self-reported; not authentication)
+        self.header.switch_action.triggered.connect(lambda: self.sign_out(switch=True))
+        self.header.sign_out_action.triggered.connect(lambda: self.sign_out(switch=False))
+        SESSION.subscribe(self._session_changed)
 
         content = QWidget()
         content_layout = QVBoxLayout(content)
@@ -852,6 +917,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(960, 600)
         self.resize(1366, 768)
         install_style_sheet()  # once, now that the widgets exist (see theme.install_app_theme)
+        self.set_animations(self.animations)
         self.nav.setCurrentRow(HOME)
         self.retranslate()
         self.refresh_runs()
@@ -879,6 +945,21 @@ class MainWindow(QMainWindow):
         elif row == ASSISTANT:  # 06B: settings and part list read when shown; no AI request
             self.assistant.refresh()
         self.header.title.setText(self._tr.t(PAGE_KEYS[row]))
+        if self.animations and self.isVisible():
+            self._fade_in(self.stack.currentWidget())
+
+    def _fade_in(self, page: QWidget) -> None:
+        """Short fade of the new page (05L rev 2; off in Settings). The effect is removed afterwards."""
+        effect = QGraphicsOpacityEffect(page)
+        page.setGraphicsEffect(effect)
+        animation = QPropertyAnimation(effect, b"opacity", page)
+        animation.setDuration(140)
+        animation.setStartValue(0.35)
+        animation.setEndValue(1.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.finished.connect(lambda: page.setGraphicsEffect(None))
+        animation.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        self._fade = animation
 
     # -- navigation helpers ------------------------------------------------------------
     def open_run(self, run_id: str) -> None:
@@ -970,6 +1051,9 @@ class MainWindow(QMainWindow):
         for page in self.pages:
             page.retranslate()  # type: ignore[attr-defined]
         self.header.title.setText(t(PAGE_KEYS[max(self.nav.currentRow(), 0)]))
+        self.header.switch_action.setText(t("session.switch"))
+        self.header.sign_out_action.setText(t("session.sign_out"))
+        self._session_changed(SESSION.user)
         self._render_job()
         self.offline_label.setText(t("status.offline_short"))
         self.offline_label.setToolTip(t("status.offline"))
@@ -999,6 +1083,7 @@ class MainWindow(QMainWindow):
         self.parts.wait_for_tasks()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        SESSION.unsubscribe(self._session_changed)  # a closed window no longer follows the user
         # Do not leave a worker thread running: cancel and wait (saving is atomic).
         self.new_analysis.cancel_job()
         self.new_analysis.wait_for_job()
@@ -1012,6 +1097,79 @@ class MainWindow(QMainWindow):
         self.parts.wait_for_tasks()
         self.wait_for_tasks()
         super().closeEvent(event)
+
+    # -- session (05L rev 2) -------------------------------------------------------------------------
+    def running_jobs(self) -> list[str]:
+        """Translation keys of work still running (sign-out waits for them, never cancels silently)."""
+        busy = []
+        if self.new_analysis.running:
+            busy.append("session.busy.analysis")
+        if self.new_analysis.batch.running:
+            busy.append("session.busy.batch")
+        if self.reference.upload.running:
+            busy.append("session.busy.upload")
+        if self.settings._backup_busy:  # noqa: SLF001 - same package
+            busy.append("session.busy.backup")
+        return busy
+
+    def sign_out(self, *, switch: bool, ask: bool = True, login: Any = None) -> bool:
+        """Change user (``switch``) or sign out. Refused while work runs; asks before leaving.
+
+        ``login`` replaces the sign-in dialog (tests); it gets ``switching`` and returns the result code."""
+        t = self._tr.t
+        busy = self.running_jobs()
+        if busy:
+            QMessageBox.warning(self, t("session.busy_title"),
+                                t("session.busy_text", jobs=", ".join(t(k) for k in busy)))
+            return False
+        if ask:
+            answer = QMessageBox.question(
+                self, t("session.switch" if switch else "session.sign_out"),
+                t("session.confirm_switch" if switch else "session.confirm_sign_out"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
+        previous = SESSION.user
+        if not switch:
+            SESSION.sign_out()
+            self.hide()
+        if login is None:
+            dialog = LoginDialog(self._tr, None if not switch else self, switching=switch)
+            dialog.language_changed.connect(self.set_language)
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        else:
+            accepted = bool(login(switch))
+        if not accepted:
+            if switch:
+                return False
+            self.close()  # signed out and nobody signed in: the program ends
+            return True
+        if previous is None or SESSION.user != previous:
+            self.assistant.clear_chat()  # the chat belongs to the previous user's session
+        self.nav.setCurrentRow(HOME)
+        self.show()
+        return True
+
+    def _session_changed(self, user: Any) -> None:
+        t = self._tr.t
+        self.header.user.setText(user.full_name if user else t("session.nobody"))
+        self.home.set_user_name(user.full_name if user else "")
+        self.header.user.setToolTip(t("session.user_tip"))
+        for page in (self.drawings, self.library):
+            page.retranslate()  # read-only "recorded by" labels
+
+    # -- appearance (05L rev 2) ------------------------------------------------------------------------
+    def set_theme_choice(self, choice: str) -> None:
+        # re-styling every widget takes a moment (about 1 s on a slow machine): show a wait cursor
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            self.tokens = set_theme(choice)
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def set_animations(self, enabled: bool) -> None:
+        self.animations = bool(enabled)
+        self.home.hero.set_animated(self.animations)
 
     def run_demo(self) -> None:
         run = self._service.run_synthetic_demo()

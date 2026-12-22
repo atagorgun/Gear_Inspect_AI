@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gearinspect.app.session import author as session_author
 from gearinspect.app.library import AccessStatus, LibraryAuthority, LibraryCategory, LibraryError, LibraryImport
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
@@ -33,7 +34,7 @@ from gearinspect.localization import Translator
 from .common import heading, item
 from .svg_icons import icon
 from .theme import tokens
-from .widgets import FormDialog
+from .widgets import FormDialog, session_label
 
 _log = logging.getLogger(__name__)
 DOC_COLUMNS = ("library.col.title", "library.col.edition", "library.col.category", "library.col.authority",
@@ -69,7 +70,7 @@ class LibraryPage(QWidget):
         self.access = QComboBox()
         for s in AccessStatus:
             self.access.addItem("", s.value)
-        self.imported_by = QLineEdit()
+        self.imported_by = session_label()  # 05L rev 2: the signed-in user, read-only
         self.note = QLineEdit()
         self.authorized = QCheckBox()
         self.import_button = QPushButton()
@@ -166,6 +167,7 @@ class LibraryPage(QWidget):
 
     def open_import_dialog(self) -> int:
         self._set_message("")
+        self.imported_by.setText(session_author())
         self.import_dialog.setWindowTitle(self._tr.t("library.import_group"))
         return self.import_dialog.exec()
 
@@ -184,7 +186,7 @@ class LibraryPage(QWidget):
             title=self.title.text(), edition=self.edition.text() or None,
             category=LibraryCategory(self.category.currentData()),
             authority=LibraryAuthority(self.authority.currentData()),
-            access_status=AccessStatus(self.access.currentData()), imported_by=self.imported_by.text(),
+            access_status=AccessStatus(self.access.currentData()), imported_by=session_author(),
             authorized=self.authorized.isChecked(), language=None, note=self.note.text() or None,
         )
         try:

@@ -12,7 +12,8 @@ without a parent used to take the dark system palette). Only a light theme exist
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -62,6 +63,20 @@ class Tokens:
     ok_border: str = "#a9d8b6"
     disabled_text: str = "#9aa5b1"
     selection: str = "#d6e6f8"
+    # 05L rev 2: tokens that were literal colours, so the dark theme can change them
+    on_accent: str = "#ffffff"  # text and icons on accent / navy / red fills (same in both themes)
+    primary_disabled: str = "#9db7d6"
+    primary_disabled_text: str = "#f4f7fb"
+    brand_red_hover: str = "#a50d26"
+    scrollbar: str = "#c3ccd7"
+    scrollbar_hover: str = "#9fadbd"
+    viewer_bg: str = "#5d6b7c"  # around PDF pages (the pages themselves are never recoloured)
+    chart_left: str = "#1d5fa8"
+    chart_right: str = "#b45309"
+    chart_other: str = "#5b6775"
+    texture: str = "#1559b7"  # faint blueprint grid colour on page backgrounds
+    accent_fill: str = "#1559b7"  # primary button background (white text on it)
+    accent_fill_hover: str = "#0f4793"
     # shape and size
     radius: int = 6
     spacing: int = 8
@@ -94,12 +109,103 @@ LIGHT = Tokens(
     ok_bg="#e4f4e8",
 )
 
-THEMES: dict[str, Tokens] = {"light": LIGHT}  # light only (decision 2026-12-22)
+DARK = Tokens(
+    name="dark",
+    window="#10151c",
+    surface="#19202a",
+    surface_alt="#202834",
+    sidebar="#08142a",
+    border="#2c3644",
+    text="#e7ecf2",
+    text_muted="#a3afbd",
+    text_inverse="#eef3f8",
+    accent="#5b9cf2",
+    accent_hover="#82b4f6",
+    accent_soft="#1c2d45",
+    focus="#6aa6f4",
+    warning_text="#f5c983",
+    warning_bg="#36290f",
+    danger_text="#ffa3a3",
+    danger_bg="#3b1a1f",
+    ok_text="#94dcaa",
+    ok_bg="#16311e",
+    navy="#08142a",
+    navy_hover="#12284a",
+    navy_active="#1a3760",
+    brand_red="#d81f3a",
+    border_strong="#4a5666",
+    warning_border="#6e5524",
+    danger_border="#743139",
+    info_border="#2f4d74",
+    ok_border="#2f5d3c",
+    disabled_text="#69778a",
+    selection="#23436c",
+    primary_disabled="#2c425f",
+    primary_disabled_text="#8193aa",
+    brand_red_hover="#b5132c",
+    scrollbar="#3a4554",
+    scrollbar_hover="#56637a",
+    viewer_bg="#0b0f14",
+    chart_left="#6aa8f5",
+    chart_right="#f0a35c",
+    chart_other="#a3afbd",
+    texture="#5b9cf2",
+    accent_fill="#2a64c0",
+    accent_fill_hover="#3874d4",
+)
+
+# 05L revision 2 (user decision): light, dark, or follow the operating system.
+THEMES: dict[str, Tokens] = {"light": LIGHT, "dark": DARK}
+THEME_CHOICES = ("light", "dark", "system")
 DEFAULT_THEME = "light"
+_active = DEFAULT_THEME
+_listeners: list[Callable[[Tokens], None]] = []
 
 
-def tokens(name: str = DEFAULT_THEME) -> Tokens:
-    return THEMES.get(name, LIGHT)
+def active_theme() -> str:
+    return _active
+
+
+def tokens(name: str | None = None) -> Tokens:
+    """Tokens of ``name``, or of the theme in use when ``name`` is None."""
+    return THEMES.get(name or _active, LIGHT)
+
+
+def system_theme() -> str:
+    """"dark" or "light" as the operating system reports it (light when unknown)."""
+    hints = QGuiApplication.styleHints()
+    if not hasattr(hints, "colorScheme"):
+        return "light"
+    if hasattr(hints, "unsetColorScheme"):
+        hints.unsetColorScheme()  # read the system value, not our earlier override
+    return "dark" if hints.colorScheme() == Qt.ColorScheme.Dark else "light"
+
+
+def resolve_theme(choice: str) -> str:
+    if choice == "system":
+        return system_theme()
+    return choice if choice in THEMES else DEFAULT_THEME
+
+
+def on_theme_changed(callback: Callable[[Tokens], None]) -> None:
+    """Call ``callback(tokens)`` after a theme switch (widgets that cache colours refresh)."""
+    _listeners.append(callback)
+
+
+def set_theme(choice: str, app: QApplication | None = None) -> Tokens:
+    """Switch the whole application to ``choice`` (light / dark / system) without a restart."""
+    name = resolve_theme(choice)
+    app = app or QApplication.instance()  # type: ignore[assignment]
+    t = install_app_theme(app, name, style_sheet=app is not None and app.property("gearinspectStyleSheet") is not None)
+    for callback in list(_listeners):
+        try:
+            callback(t)
+        except RuntimeError:  # a deleted widget
+            _listeners.remove(callback)
+    if app is not None:
+        for widget in app.allWidgets():
+            widget.update()
+    return t
 
 
 def _check_mark() -> str:
@@ -137,15 +243,24 @@ QFrame#sidebar QFrame#navRule {{ background: {t.brand_red}; border: none; }}
 QToolButton#navButton {{ color: {t.sidebar_text}; background: transparent; border: none;
     border-left: 3px solid transparent; border-radius: 0; padding: {s - 1}px {s + 2}px; margin: 1px 0;
     text-align: left; }}
-QToolButton#navButton:hover {{ background: {t.navy_hover}; color: #ffffff; }}
-QToolButton#navButton:checked {{ background: {t.navy_active}; color: #ffffff; border-left-color: {t.brand_red};
+QToolButton#navButton:hover {{ background: {t.navy_hover}; color: {t.on_accent}; }}
+QToolButton#navButton:checked {{ background: {t.navy_active}; color: {t.on_accent}; border-left-color: {t.brand_red};
     font-weight: bold; }}
 QToolButton#navButton:focus {{ outline: none; background: {t.navy_hover}; }}
 QToolButton#navToggle {{ background: transparent; border: none; border-radius: {r}px; padding: {s - 2}px; }}
 QToolButton#navToggle:hover {{ background: {t.navy_hover}; }}
 
 /* header */
-QFrame#headerBar {{ background: {t.surface}; border: none; border-bottom: 1px solid {t.border}; }}
+QFrame#headerBar {{ background: {t.surface}; border: none; }}
+QToolButton#userButton {{ border: 1px solid {t.border}; border-radius: {r}px; padding: 3px 8px; background: {t.surface_alt}; }}
+QToolButton#userButton:hover {{ border-color: {t.accent}; }}
+QToolButton#userButton::menu-indicator {{ image: none; width: 0; }}
+QLabel#sessionUser {{ font-weight: 600; }}
+QWidget#loginForm {{ background: {t.surface}; }}
+QLabel#loginTitle {{ font-size: {t.heading_size + 5}pt; font-weight: 600; }}
+QLabel#loginProduct {{ color: {t.on_accent}; font-size: {t.heading_size + 9}pt; font-weight: 700; }}
+QLabel#loginTagline {{ color: {t.sidebar_text}; font-size: {t.font_size + 1}pt; }}
+QLabel#loginCredit {{ color: {t.sidebar_muted}; font-size: {t.font_size - 2}pt; }}
 QLabel#pageTitle {{ font-size: {t.heading_size}pt; font-weight: 600; padding: {s - 2}px {s * 2}px; }}
 QToolButton#jobStatus {{ border: 1px solid {t.border}; border-radius: {r}px; padding: 4px {s}px;
     background: {t.surface_alt}; }}
@@ -185,7 +300,7 @@ QLabel#statLabel {{ color: {t.text_muted}; }}
 
 /* hero (Home) */
 QFrame#hero {{ background: {t.navy}; border: none; border-radius: {r + 2}px; }}
-QFrame#hero QLabel {{ color: #ffffff; }}
+QFrame#hero QLabel {{ color: {t.on_accent}; }}
 QFrame#hero QLabel#heroTitle {{ font-size: {t.font_size + 8}pt; font-weight: 600; }}
 QFrame#hero QLabel#heroText {{ color: {t.sidebar_text}; }}
 QFrame#hero QLabel#heroNote {{ color: {t.sidebar_muted}; font-size: {t.font_size - 1}pt; }}
@@ -195,7 +310,8 @@ QFrame#stateView {{ background: {t.surface}; border: 1px solid {t.border}; borde
 QLabel#stateTitle {{ font-size: {t.font_size + 3}pt; font-weight: 600; }}
 
 /* detail header (back + title) */
-QFrame#detailHeader {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r + 2}px; }}
+QFrame#detailHeader {{ background: {t.surface}; border: 1px solid {t.border}; border-left: 3px solid {t.brand_red};
+                       border-radius: {r + 2}px; }}
 
 /* buttons */
 QPushButton, QToolButton#button {{ background: {t.surface}; border: 1px solid {t.border_strong};
@@ -204,12 +320,12 @@ QPushButton:hover, QToolButton#button:hover {{ border-color: {t.accent}; backgro
 QPushButton:pressed {{ background: {t.selection}; }}
 QPushButton:focus {{ border: 1px solid {t.focus}; }}
 QPushButton:disabled {{ color: {t.disabled_text}; background: {t.surface_alt}; border-color: {t.border}; }}
-QPushButton#primary {{ background: {t.accent}; color: #ffffff; border-color: {t.accent}; font-weight: bold; }}
-QPushButton#primary:hover {{ background: {t.accent_hover}; border-color: {t.accent_hover}; }}
-QPushButton#primary:disabled {{ background: #9db7d6; border-color: #9db7d6; color: #f4f7fb; }}
-QPushButton#hero {{ background: {t.brand_red}; color: #ffffff; border: none; font-weight: bold;
+QPushButton#primary {{ background: {t.accent_fill}; color: {t.on_accent}; border-color: {t.accent_fill}; font-weight: bold; }}
+QPushButton#primary:hover {{ background: {t.accent_fill_hover}; border-color: {t.accent_fill_hover}; }}
+QPushButton#primary:disabled {{ background: {t.primary_disabled}; border-color: {t.primary_disabled}; color: {t.primary_disabled_text}; }}
+QPushButton#hero {{ background: {t.brand_red}; color: {t.on_accent}; border: none; font-weight: bold;
     font-size: {t.font_size + 1}pt; padding: 8px {s * 2 + 4}px; }}
-QPushButton#hero:hover {{ background: #a50d26; }}
+QPushButton#hero:hover {{ background: {t.brand_red_hover}; }}
 QPushButton#flat {{ background: transparent; border: 1px solid transparent; color: {t.accent}; }}
 QPushButton#flat:hover {{ background: {t.accent_soft}; border-color: {t.accent_soft}; }}
 QToolButton#iconButton {{ background: transparent; border: 1px solid transparent; border-radius: {r}px;
@@ -270,14 +386,14 @@ QSplitter::handle:hover {{ background: {t.accent}; }}
 /* scroll bars */
 QScrollBar:vertical {{ background: transparent; width: 11px; margin: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 11px; margin: 0; }}
-QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{ background: #c3ccd7; border-radius: 4px;
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{ background: {t.scrollbar}; border-radius: 4px;
     min-height: 24px; min-width: 24px; margin: 2px; }}
-QScrollBar::handle:hover {{ background: #9fadbd; }}
+QScrollBar::handle:hover {{ background: {t.scrollbar_hover}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
 /* document viewer */
-QGraphicsView#pdfView {{ background: #5d6b7c; border: none; }}
+QGraphicsView#pdfView {{ background: {t.viewer_bg}; border: none; }}
 QFrame#viewerBar {{ background: {t.surface}; border: none; border-bottom: 1px solid {t.border}; }}
 
 /* assistant chat */
@@ -294,7 +410,7 @@ QStatusBar QLabel#readerStatus {{ color: {t.warning_text}; font-weight: bold; }}
 
 
 def build_palette(t: Tokens) -> QPalette:
-    """A complete light palette: nothing falls back to the (possibly dark) system palette."""
+    """A complete palette for ``t``: nothing falls back to the system palette (05L: no black areas)."""
     p = QPalette()
     roles = {
         QPalette.ColorRole.Window: t.window,
@@ -307,8 +423,8 @@ def build_palette(t: Tokens) -> QPalette:
         QPalette.ColorRole.Text: t.text,
         QPalette.ColorRole.Button: t.surface,
         QPalette.ColorRole.ButtonText: t.text,
-        QPalette.ColorRole.BrightText: "#ffffff",
-        QPalette.ColorRole.Light: "#ffffff",
+        QPalette.ColorRole.BrightText: t.on_accent,
+        QPalette.ColorRole.Light: t.surface if t.name == "dark" else "#ffffff",
         QPalette.ColorRole.Midlight: t.surface_alt,
         QPalette.ColorRole.Mid: t.border,
         QPalette.ColorRole.Dark: t.border_strong,
@@ -332,7 +448,7 @@ def ui_font(t: Tokens) -> QFont:
     return font
 
 
-def install_app_theme(app: QApplication | None = None, name: str = DEFAULT_THEME, *,
+def install_app_theme(app: QApplication | None = None, name: str | None = None, *,
                       style_sheet: bool = True) -> Tokens:
     """Style the whole application (idempotent): Fusion, light palette, light scheme, style sheet, font.
 
@@ -343,10 +459,12 @@ def install_app_theme(app: QApplication | None = None, name: str = DEFAULT_THEME
     app = app or QApplication.instance()  # type: ignore[assignment]
     if app is None:
         return t
+    global _active
+    _active = t.name
     if app.property("gearinspectTheme") != t.name:
         hints = QGuiApplication.styleHints()
-        if hasattr(hints, "setColorScheme"):  # Qt 6.8+: do not follow a dark Windows setting
-            hints.setColorScheme(Qt.ColorScheme.Light)
+        if hasattr(hints, "setColorScheme"):  # Qt 6.8+: the chosen theme, not the Windows setting
+            hints.setColorScheme(Qt.ColorScheme.Dark if t.name == "dark" else Qt.ColorScheme.Light)
         fusion = QStyleFactory.create("Fusion")
         if fusion is not None:
             app.setStyle(fusion)
@@ -359,7 +477,16 @@ def install_app_theme(app: QApplication | None = None, name: str = DEFAULT_THEME
     return t
 
 
-def install_style_sheet(app: QApplication | None = None, name: str = DEFAULT_THEME) -> None:
+def suspend_style_sheet(app: QApplication | None = None) -> None:
+    """Remove the application style sheet while many widgets are built (05L rev 2: the sign-in screen
+    installs it before the main window exists; building under it is several times slower)."""
+    app = app or QApplication.instance()  # type: ignore[assignment]
+    if app is not None and app.property("gearinspectStyleSheet") is not None:
+        app.setStyleSheet("")
+        app.setProperty("gearinspectStyleSheet", None)
+
+
+def install_style_sheet(app: QApplication | None = None, name: str | None = None) -> None:
     """Set the application style sheet once (nothing happens when it is already installed)."""
     t = tokens(name)
     app = app or QApplication.instance()  # type: ignore[assignment]
@@ -369,7 +496,9 @@ def install_style_sheet(app: QApplication | None = None, name: str = DEFAULT_THE
     app.setProperty("gearinspectStyleSheet", t.name)
 
 
-def apply_theme(widget: QWidget, name: str = DEFAULT_THEME, *, style_sheet: bool = True) -> Tokens:
+def apply_theme(widget: QWidget, name: str | None = None, *, style_sheet: bool = True) -> Tokens:
     """Install the application theme; ``widget`` inherits it (kept for callers of the 05A API)."""
     del widget
+    if not style_sheet:
+        suspend_style_sheet()
     return install_app_theme(None, name, style_sheet=style_sheet)

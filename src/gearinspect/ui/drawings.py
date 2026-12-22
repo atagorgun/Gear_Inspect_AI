@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gearinspect.app.session import author as session_author
 from gearinspect.app.drawings import DrawingView, GearDataReviewError, RequirementReviewError
 from gearinspect.app.pipeline import DrawingOutcome, JobStatus
 from gearinspect.app.services import AnalysisService
@@ -63,7 +64,7 @@ from .pdf_viewer import PdfViewer, ViewerWindow, open_viewer_window
 from .svg_icons import icon
 from .tasks import BackgroundTask
 from .theme import tokens
-from .widgets import DetailHeader, ListDetail, icon_button
+from .widgets import DetailHeader, ListDetail, icon_button, session_label
 
 _log = logging.getLogger(__name__)
 
@@ -152,7 +153,7 @@ class DrawingsPage(QWidget):
         self.revision_combo.setMinimumWidth(120)
         self.new_revision_button = QPushButton()
         self.new_revision_button.clicked.connect(self._new_revision_clicked)
-        self.author_edit = QLineEdit()
+        self.author_edit = session_label()  # 05L rev 2: read-only, the signed-in user
         self.reason_edit = QLineEdit()
         self.link_button = QPushButton()
         self.link_button.clicked.connect(self._link_clicked)
@@ -869,8 +870,6 @@ class DrawingsPage(QWidget):
         dialog.info_label.setText(self._tr.t("drawings.archive_info" if archive else "archive.info_restore"))
         if dialog.exec() == QDialog.DialogCode.Accepted:
             v = dialog.values()
-            if v["author"] and not self._author():
-                self.author_edit.setText(v["author"])
             self.set_archived(archive, v["reason"], author=v["author"])
 
     def set_archived(self, archived: bool, reason: str, *, author: str | None = None) -> str | None:
@@ -891,7 +890,7 @@ class DrawingsPage(QWidget):
 
     # -- parts and revisions ----------------------------------------------------------------------
     def _author(self) -> str:
-        return self.author_edit.text().strip()
+        return session_author()
 
     def _part_error(self, exc: PartRecordError) -> None:
         self._set_message(self._tr.t("drawings.part_error." + exc.code, detail=exc.detail))
@@ -912,7 +911,7 @@ class DrawingsPage(QWidget):
     def create_part(self, code: str, *, accept_similar: bool = False) -> str | None:
         """Create a part; returns None or the refusal code (a similar code is only a suggestion)."""
         if not self._author():
-            self._set_message(self._tr.t("drawings.author_needed"))
+            self._set_message(self._tr.t("session.no_user"))
             return "AUTHOR_REQUIRED"
         try:
             part = self._service.parts.create_part(code, created_by=self._author(), accept_similar=accept_similar)
@@ -938,7 +937,7 @@ class DrawingsPage(QWidget):
         if part_id is None or self._selected is None:
             return "PART_NOT_FOUND"
         if not self._author():
-            self._set_message(self._tr.t("drawings.author_needed"))
+            self._set_message(self._tr.t("session.no_user"))
             return "AUTHOR_REQUIRED"
         try:
             rev = self._service.add_drawing_revision(self._selected, part_id, text, author=self._author())
@@ -1019,6 +1018,7 @@ class DrawingsPage(QWidget):
         self.part_label.setText(t("drawings.part"))
         self.revision_label.setText(t("drawings.revision"))
         self.author_label.setText(t("review.author"))
+        self.author_edit.setText(session_author())
         self.reason_label.setText(t("drawings.reason"))
         self.reason_edit.setPlaceholderText(t("drawings.reason_hint"))
         self.new_part_button.setText(t("drawings.new_part"))

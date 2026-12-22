@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from conftest import sign_in_as
 
 QtWidgets = pytest.importorskip("PySide6.QtWidgets")
 from PySide6.QtGui import QColor, QPalette  # noqa: E402
@@ -115,9 +116,10 @@ def window(qapp, s2_context):
     w.close()
 
 
-def test_home_hero_states_independence_and_photo_credit(window):
+def test_home_hero_photo_credit_and_independence_note_only_in_about(window):
     home = window.home
-    assert "Baykar" in home.brand_note.text() and home.brand_note.isVisibleTo(home)
+    assert not hasattr(home, "brand_note")  # 05L rev 2: the note lives in Settings → About only
+    assert all("Baykar ürünü" not in w.text() for w in home.findChildren(QtWidgets.QLabel))
     assert "CC BY-SA 4.0" in home.credit.text()
     assert home.new_button.objectName() == "hero"
     home.new_button.click()
@@ -244,7 +246,7 @@ def test_parts_list_and_detail_screens(window, qapp):
     window.show()
     window.nav.setCurrentRow(4)
     p = window.parts
-    p.author_edit.setText("Synthetic Tester")
+    sign_in_as("Synthetic Tester")
     assert p.create_part("SYN-0001") is None
     p.search.setText("SYN")
     assert not p.screens.in_detail and p.list_table.rowCount() == 1
@@ -376,12 +378,13 @@ def test_settings_categories(window, qapp):
     window.show()
     window.nav.setCurrentRow(8)
     s = window.settings
-    assert s.category_keys() == ["general", "appearance", "ocr", "ai", "data", "system"]
+    assert s.category_keys() == ["general", "appearance", "ocr", "ai", "data", "system", "about"]
     assert [s.categories.item(i).text() for i in range(s.categories.count())] == [
-        "Genel", "Görünüm ve dil", "OCR", "Yerel yapay zekâ", "Veri depolama", "Sistem ve tanılama"]
-    for key, widget in (("appearance", s.language_combo), ("ocr", s.ocr_group), ("ai", s.ai_group),
+        "Genel", "Görünüm ve dil", "OCR", "Yerel yapay zekâ", "Veri depolama", "Sistem ve tanılama", "Hakkında"]
+    for key, widget in (("appearance", s.language_combo), ("appearance", s.theme_combo),
+                        ("appearance", s.animations_box), ("ocr", s.ocr_group), ("ai", s.ai_group),
                         ("data", s.data_folder), ("data", s.backup_group), ("system", s.versions),
-                        ("system", s.disclaimer)):
+                        ("about", s.disclaimer), ("about", s.prototype_note)):
         s.show_category(key)
         qapp.processEvents()
         assert widget.isVisible(), key

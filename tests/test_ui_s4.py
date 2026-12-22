@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 
 import pytest
+from conftest import sign_in_as
 
 if not os.environ.get("QT_QPA_PLATFORM"):
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -146,7 +147,7 @@ def test_library_page_import_and_search(window, pair):
     window.nav.setCurrentRow(3)
     assert "KURAL DEĞİLDİR" in lib.notice.text()
     lib.set_file(dp)
-    lib.imported_by.setText("Test")
+    sign_in_as("Test User")  # 05L rev 2: the importer's name comes from the session
     assert lib.import_selected() is None and "yetkinizi onaylamanız" in lib.message.text()
     lib.authorized.setChecked(True)
     assert lib.import_selected() is not None and lib.docs_table.rowCount() == 1

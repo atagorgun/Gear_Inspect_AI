@@ -227,6 +227,18 @@ class StateView(QFrame):
         layout.addLayout(row)
         layout.addStretch(2)
 
+    def paintEvent(self, event: Any) -> None:  # noqa: N802
+        """05L rev 2: faint blueprint texture behind empty / unavailable states (never behind data)."""
+        super().paintEvent(event)
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QPainter
+
+        from .branding import draw_blueprint
+
+        painter = QPainter(self)
+        draw_blueprint(painter, QRectF(self.rect()).adjusted(1, 1, -1, -1), tokens().texture, alpha=10, step=26)
+        painter.end()
+
     def set_icon(self, name: str, tone_colour: str | None = None) -> None:
         t = tokens()
         self._icon_name = name
@@ -384,3 +396,15 @@ class FormDialog(QDialog):
     def _accept(self) -> None:
         if self._check is None or self._check():
             self.accept()
+
+
+def session_label(fallback: str = "") -> QLabel:
+    """Read-only name of the signed-in user, shown where a dialog records who did something.
+
+    05L revision 2: names are no longer typed into every form; the session supplies them."""
+    from gearinspect.app.session import author
+
+    label = QLabel(author() or fallback)
+    label.setObjectName("sessionUser")
+    label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    return label

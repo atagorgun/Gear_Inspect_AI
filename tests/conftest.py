@@ -136,3 +136,44 @@ def write_report(tmp_path):
         return path
 
     return _write
+
+
+# -- 05L revision 2: the signed-in user replaces the per-form name fields ------------------------
+def sign_in_as(full_name: str) -> None:
+    """Sign a synthetic user in (first word = first name, rest = last name)."""
+    from gearinspect.app.session import SESSION, User
+
+    first, _, last = full_name.partition(" ")
+    SESSION.sign_in(User(first, last or "-"))
+
+
+@pytest.fixture(autouse=True)
+def _no_session_leak():
+    """Every test starts and ends with nobody signed in (the session is process-wide)."""
+    from gearinspect.app.session import SESSION
+
+    SESSION.sign_out()
+    yield
+    SESSION.sign_out()
+
+
+@pytest.fixture(autouse=True)
+def _light_theme_after_test():
+    """A test that switches to the dark theme must not leak it into the next one (05L rev 2)."""
+    yield
+    import sys
+
+    theme = sys.modules.get("gearinspect.ui.theme")
+    if theme is not None and theme.active_theme() != "light":
+        theme.set_theme("light")
+    # Delete the closed (hidden) top-level windows that tests leave behind: a theme switch re-styles
+    # every live widget, so leftovers from earlier tests would make later switches very slow.
+    widgets = sys.modules.get("PySide6.QtWidgets")
+    app = widgets.QApplication.instance() if widgets is not None else None
+    if app is not None:
+        from PySide6.QtCore import QCoreApplication, QEvent
+
+        for top in app.topLevelWidgets():
+            if not top.isVisible():
+                top.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

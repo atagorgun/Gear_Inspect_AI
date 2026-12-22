@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
 
 from gearinspect.localization import Translator
 
+from .widgets import session_label
+
 
 class ReviewDialog(QDialog):
     """mode 'correct': new value + unit + separator; mode 'confirm': reason only."""
@@ -41,7 +43,7 @@ class ReviewDialog(QDialog):
             form.addRow(QLabel(t("review.unit")), self.unit)
             form.addRow(QLabel(t("review.separator")), self.separator)
         self.reason = QLineEdit()
-        self.author = QLineEdit()
+        self.author = session_label()  # 05L rev 2: the signed-in user, not typed again
         form.addRow(QLabel(t("review.reason")), self.reason)
         form.addRow(QLabel(t("review.author")), self.author)
         note = QLabel(t("review.note"))
@@ -128,7 +130,7 @@ class GearValueDialog(QDialog):
         self.value = QLineEdit()
         form.addRow(QLabel(t("gear.dialog.value")), self.value)
         self.reason = QLineEdit()
-        self.author = QLineEdit()
+        self.author = session_label()  # 05L rev 2: the signed-in user, not typed again
         form.addRow(QLabel(t("review.reason")), self.reason)
         form.addRow(QLabel(t("review.author")), self.author)
         note = QLabel(t("gear.dialog.note"))

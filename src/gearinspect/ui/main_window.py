@@ -356,7 +356,13 @@ class SettingsPage(QWidget):
             return None
         self._ocr_checked = True
         self._set_ocr("settings.ocr.checking")
-        return self._run(self._service.ocr_status, self._ocr_done)
+        # only the latest check is shown: an earlier one that ends later (for example the check started when
+        # the window opened, before a program was chosen) must not overwrite the newer result
+        self._ocr_check_id = getattr(self, "_ocr_check_id", 0) + 1
+        check_id = self._ocr_check_id
+        return self._run(self._service.ocr_status,
+                         lambda status, error: self._ocr_done(status, error) if check_id == self._ocr_check_id
+                         else None)
 
     def _choose_ocr_program(self) -> None:
         name = "tesseract.exe" if sys.platform == "win32" else "tesseract"

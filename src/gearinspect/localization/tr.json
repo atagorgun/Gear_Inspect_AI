@@ -1317,5 +1317,7 @@
   "viewer.no_document": "Gösterilen belge yok",
   "viewer.hint": "Kaynağını sayfada görmek için bir satır seçin. Fare tekerleği yakınlaştırır, sürükleyerek kaydırın.",
   "viewer.not_stored": "Bu kayıt için kaynak dosya saklanmıyor",
-  "viewer.render_failed": "Sayfa gösterilemedi"
+  "viewer.render_failed": "Sayfa gösterilemedi",
+  "drawings.link_edit": "Parça bağlantısı…",
+  "drawings.link_title": "Teknik resmi parçaya ve revizyona bağla"
 }

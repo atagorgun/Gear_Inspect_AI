@@ -13,7 +13,6 @@ from typing import Any
 from uuid import UUID
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -54,15 +53,17 @@ from .dialogs import GearValueDialog, ReviewDialog
 from .gear_view import (
     GEAR_COLUMNS,
     NO_VALUE,
-    RENDER_SCALE,
-    evidence_crop,
     evidence_dict,
     gear_name,
     gear_rows,
     gear_summary_lines,
     gear_value_text,
 )
+from .pdf_viewer import PdfViewer, ViewerWindow, open_viewer_window
+from .svg_icons import icon
 from .tasks import BackgroundTask
+from .theme import tokens
+from .widgets import DetailHeader, ListDetail, icon_button
 
 _log = logging.getLogger(__name__)
 
@@ -114,7 +115,6 @@ class DrawingsPage(QWidget):
         self._selected_gear: str | None = None
         self._selected_req: str | None = None
         self._tasks: list[BackgroundTask] = []
-        self._page_cache: dict[tuple[str, int], bytes | None] = {}
         self._busy = False
 
         self.heading = heading(QLabel())
@@ -179,10 +179,29 @@ class DrawingsPage(QWidget):
         link_layout.addWidget(self.link_state)
         link_layout.addLayout(form)
         link_layout.addLayout(link_buttons)
+        # 05L: the part link and revision form opens on demand (it used to sit on the page)
+        self.link_dialog = QDialog(self)
+        self.link_dialog.setModal(True)
+        self.link_close = QPushButton()
+        self.link_close.clicked.connect(self.link_dialog.accept)
+        dialog_layout = QVBoxLayout(self.link_dialog)
+        dialog_layout.addWidget(self.link_group)
+        close_row = QHBoxLayout()
+        close_row.addStretch(1)
+        close_row.addWidget(self.link_close)
+        dialog_layout.addLayout(close_row)
+        self.link_summary = QLabel()
+        self.link_summary.setObjectName("infoBanner")
+        self.link_summary.setWordWrap(True)
+        self.link_edit_button = QPushButton()
+        self.link_edit_button.clicked.connect(self.open_link_dialog)
+        link_row = QHBoxLayout()
+        link_row.addWidget(self.link_summary, 1)
+        link_row.addWidget(self.link_edit_button, 0, Qt.AlignmentFlag.AlignTop)
         summary_tab = QWidget()
         st = QVBoxLayout(summary_tab)
+        st.addLayout(link_row)
         st.addWidget(self.summary)
-        st.addWidget(self.link_group)
         st.addStretch(1)
         summary_scroll = QScrollArea()
         summary_scroll.setWidgetResizable(True)
@@ -249,51 +268,74 @@ class DrawingsPage(QWidget):
         self.evidence_text = QLabel()
         self.evidence_text.setWordWrap(True)
         self.evidence_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.evidence_image = QLabel()
-        self.evidence_image.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        self._evidence_scroll = QScrollArea()
-        self._evidence_scroll.setWidgetResizable(True)
-        self._evidence_scroll.setWidget(self.evidence_image)
-        evidence = QWidget()
-        ev_layout = QVBoxLayout(evidence)
+        self.evidence_text.setMinimumWidth(120)
+        self.viewer = PdfViewer(tr, self._render_page, self._page_count)  # 05L: the whole drawing, zoomable
+        self.viewer.open_window_requested.connect(self.open_viewer_window)
+        self._viewer_window: ViewerWindow | None = None
+        self.evidence_panel = QWidget()
+        ev_layout = QVBoxLayout(self.evidence_panel)
         ev_layout.setContentsMargins(0, 0, 0, 0)
         ev_layout.addWidget(self.evidence_text)
-        ev_layout.addWidget(self._evidence_scroll, 1)
-
-        right = QSplitter(Qt.Orientation.Vertical)
-        right.addWidget(self.tabs)
-        right.addWidget(evidence)
-        right.setStretchFactor(0, 3)
-        right.setStretchFactor(1, 2)
-        right.setChildrenCollapsible(False)
-        right.setSizes([420, 260])  # evidence image gets a usable height from the start
-        self._evidence_scroll.setMinimumHeight(120)
+        ev_layout.addWidget(self.viewer, 1)
+        self.tabs.setDocumentMode(True)
+        self.lower = QSplitter(Qt.Orientation.Horizontal)
+        self.lower.addWidget(self.tabs)
+        self.lower.addWidget(self.evidence_panel)
+        self.lower.setStretchFactor(0, 1)
+        self.lower.setStretchFactor(1, 1)
+        self.lower.setSizes([520, 520])
         # 05E: archive (hide; logged, never deleted)
         self._archived: set[str] = set()
         self.archive_button = QPushButton()
         self.archive_button.clicked.connect(self._archive_clicked)
         self.show_archived = QCheckBox()
         self.show_archived.toggled.connect(lambda _on: self.refresh())
-        split = QSplitter(Qt.Orientation.Horizontal)
-        split.addWidget(self.list_table)
-        split.addWidget(right)
-        split.setStretchFactor(0, 2)
-        split.setStretchFactor(1, 3)
-        split.setChildrenCollapsible(False)
-
+        tk = tokens()
+        # -- list screen (05L) --------------------------------------------------------------------
+        self.upload_button.setObjectName("primary")
+        self.upload_button.setIcon(icon("upload", "#ffffff", None, tk.icon_size))
+        self.refresh_button.setIcon(icon("refresh-cw", tk.text, None, tk.icon_size))
+        self.open_button = QPushButton()
+        self.open_button.clicked.connect(self.open_selected)
+        self.list_table.cellActivated.connect(lambda _r, _c: self.open_selected())
+        self.list_table.cellDoubleClicked.connect(lambda _r, _c: self.open_selected())
+        self.list_table.setAlternatingRowColors(True)
+        self.list_table.setShowGrid(False)
+        self.list_table.horizontalHeader().setStretchLastSection(True)
+        self.scope_note.setObjectName("infoBanner")
         top = QHBoxLayout()
-        top.addWidget(self.heading)
-        top.addStretch(1)
-        top.addWidget(self.upload_button)
-        top.addWidget(self.reread_button)
-        top.addWidget(self.refresh_button)
-        top.addWidget(self.archive_button)
         top.addWidget(self.show_archived)
+        top.addStretch(1)
+        top.addWidget(self.refresh_button)
+        top.addWidget(self.open_button)
+        top.addWidget(self.upload_button)
+        list_screen = QWidget()
+        ll = QVBoxLayout(list_screen)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.addLayout(top)
+        ll.addWidget(self.scope_note)
+        ll.addWidget(self.list_table, 1)
+        # -- detail screen ----------------------------------------------------------------------------
+        self.detail_header = DetailHeader()
+        self.detail_header.back.connect(self.show_list)
+        self.preview_toggle = icon_button("panel-right-close", checkable=True)
+        self.preview_toggle.setChecked(True)
+        self.preview_toggle.toggled.connect(self.set_preview_visible)
+        for w in (self.reread_button, self.archive_button, self.preview_toggle):
+            self.detail_header.actions.addWidget(w)
+        detail_screen = QWidget()
+        dl = QVBoxLayout(detail_screen)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.addWidget(self.detail_header)
+        dl.addWidget(self.lower, 1)
+        self.screens = ListDetail(list_screen, detail_screen)
+        self.message.setObjectName("infoBanner")
+        self.message.setVisible(False)
         layout = QVBoxLayout(self)
-        layout.addLayout(top)
-        layout.addWidget(self.scope_note)
+        layout.setContentsMargins(16, 10, 16, 10)
+        layout.addWidget(self.heading)
+        layout.addWidget(self.screens, 1)
         layout.addWidget(self.message)
-        layout.addWidget(split, 1)
         self.retranslate()
 
     # -- data ------------------------------------------------------------------------------------
@@ -310,6 +352,7 @@ class DrawingsPage(QWidget):
         self._selected_gear = self._selected_req = None
         self._render_list()
         self._render_selected()
+        self.open_selected()
 
     def _on_select_drawing(self) -> None:
         rows = self.list_table.selectionModel().selectedRows()
@@ -399,6 +442,9 @@ class DrawingsPage(QWidget):
         self.link_group.setEnabled(has_reading)
         self.link_state.setText(t("drawings.link_state", state=self._link_text(row.document_id))
                                 if row is not None else "")
+        self.link_summary.setText(self.link_state.text() or t("drawings.none_selected"))
+        self.link_edit_button.setEnabled(has_reading)
+        self._render_header()
         if has_reading:  # the part lists are read only when a drawing can be linked
             self._fill_parts()
 
@@ -575,11 +621,11 @@ class DrawingsPage(QWidget):
         row = self._row()
         self.reread_button.setEnabled(row is not None and not self._busy)
         self.upload_button.setEnabled(not self._busy)
-        self.evidence_image.clear()
         ev = (gear.evidence[0] if gear is not None and gear.evidence else
               req.evidence[0] if req is not None and req.evidence else None)
         if gear is None and req is None:
             self.evidence_text.setText(t("drawings.select_value") if self._view else "")
+            self._show_page(row.document_id if row is not None else None, 0, None)
             return
         if ev is None:
             text = t("evidence.none")
@@ -599,24 +645,68 @@ class DrawingsPage(QWidget):
             self.evidence_text.setText(t("evidence.requirement", page=ev.page_index + 1, region=region,
                                          text=ev.original_text, method=ev.extraction_method,
                                          state=t("state." + state)))
-        pixmap = self._evidence_pixmap(evidence_dict(ev))
-        if pixmap is None:
+        d = evidence_dict(ev)
+        if not self._show_page(d["document_id"], d["page_index"], d.get("bbox"), d.get("rotation", 0)):
             self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))
-        else:
-            self.evidence_image.setPixmap(pixmap)
 
-    def _evidence_pixmap(self, ev: dict[str, Any]) -> QPixmap | None:
-        key = (ev["document_id"], ev["page_index"])
-        if key not in self._page_cache:
-            try:
-                self._page_cache[key] = self._service.page_image(ev["document_id"], ev["page_index"], RENDER_SCALE)
-            except Exception:  # rendering is optional; evidence text stays visible
-                _log.exception("page render failed")
-                self._page_cache[key] = None
-        png = self._page_cache[key]
-        if png is None:
-            return None
-        return evidence_crop(png, ev, self._evidence_scroll.viewport().width() - 4)
+    # -- document viewer (05L) ----------------------------------------------------------------------
+    def _show_page(self, document_id: str | None, page: int, bbox: dict[str, Any] | None,
+                   rotation: int = 0) -> bool:
+        if document_id is None:
+            self.viewer.clear()
+            return False
+        if bbox is None and self.viewer.document_id == document_id:
+            ok = True  # keep the page and zoom the person chose
+        else:
+            ok = self.viewer.show_evidence(document_id, page, bbox, rotation)
+        if self._viewer_window is not None and self._viewer_window.isVisible():
+            self._viewer_window.follow(self.viewer)
+        return ok
+
+    def _render_page(self, document_id: str, page: int, scale: float) -> bytes | None:
+        return self._service.page_image(document_id, page, scale)
+
+    def _page_count(self, document_id: str) -> int | None:
+        return self._service.page_count(document_id)
+
+    def open_viewer_window(self) -> ViewerWindow:
+        self._viewer_window = open_viewer_window(self, self._tr, self.viewer, self._render_page, self._page_count,
+                                                 self._tr.t("viewer.window_title"), self._viewer_window)
+        return self._viewer_window
+
+    def set_preview_visible(self, visible: bool) -> None:
+        self.evidence_panel.setVisible(visible)
+        self.preview_toggle.blockSignals(True)
+        self.preview_toggle.setChecked(visible)
+        self.preview_toggle.blockSignals(False)
+        tk = tokens()
+        self.preview_toggle.setIcon(icon("panel-right-close" if visible else "panel-right-open", tk.text, None,
+                                         tk.icon_size))
+
+    # -- list / detail screens (05L) ---------------------------------------------------------------
+    def open_selected(self) -> None:
+        if self._row() is not None:
+            self.screens.show_detail()
+            self._render_header()
+
+    def show_list(self) -> None:
+        self.screens.show_list()
+
+    def open_link_dialog(self) -> None:
+        if self._view is None:
+            return
+        self._fill_parts()
+        self.link_dialog.setWindowTitle(self._tr.t("drawings.link_title"))
+        self.link_dialog.exec()
+
+    def _render_header(self) -> None:
+        t = self._tr.t
+        row = self._row()
+        if row is None:
+            self.detail_header.set(t("drawings.none_selected"))
+            return
+        kind = t("drawings.synthetic") if row.synthetic else t("drawings.authorized")
+        self.detail_header.set(row.original_name, f"{kind} · {self._link_text(row.document_id)}")
 
     # -- reading (background) -------------------------------------------------------------------
     def _choose_files(self) -> None:
@@ -904,6 +994,7 @@ class DrawingsPage(QWidget):
     # -- texts --------------------------------------------------------------------------------------
     def _set_message(self, text: str) -> None:
         self.message.setText(text)
+        self.message.setVisible(bool(text))
 
     def retranslate(self) -> None:
         t = self._tr.t
@@ -918,6 +1009,13 @@ class DrawingsPage(QWidget):
                                  "drawings.tab.history")):
             self.tabs.setTabText(i, t(key))
         self.link_group.setTitle(t("drawings.link_group"))
+        self.link_edit_button.setText(t("drawings.link_edit"))
+        self.link_close.setText(t("common.close"))
+        self.open_button.setText(t("history.open"))
+        self.detail_header.back_button.setText(t("nav.drawings"))
+        self.preview_toggle.setToolTip(t("viewer.toggle"))
+        self.preview_toggle.setAccessibleName(t("viewer.toggle"))
+        self.viewer.retranslate()
         self.part_label.setText(t("drawings.part"))
         self.revision_label.setText(t("drawings.revision"))
         self.author_label.setText(t("review.author"))

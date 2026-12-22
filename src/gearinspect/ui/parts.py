@@ -34,7 +34,6 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
-    QSplitter,
     QStackedWidget,
     QTableWidget,
     QTabWidget,
@@ -52,7 +51,10 @@ from .analysis_filters import ArchiveDialog
 from .comparison_tab import ComparisonTab
 from .statistics_tab import StatisticsTab
 from .common import heading, item
+from .svg_icons import icon
 from .tasks import BackgroundTask
+from .theme import tokens
+from .widgets import DetailHeader, ListDetail
 
 _log = logging.getLogger(__name__)
 
@@ -347,38 +349,26 @@ class PartsPage(QWidget):
         self.author_label = QLabel()
         self.author_edit = QLineEdit()
         self.author_edit.setMaximumWidth(220)
-        top = QHBoxLayout()
-        top.addWidget(self.search, 1)
-        top.addWidget(self.show_archived)
-        top.addWidget(self.new_button)
-        top.addWidget(self.refresh_button)
-        top.addSpacing(12)
-        top.addWidget(self.author_label)
-        top.addWidget(self.author_edit)
         self.message = QLabel()
         self.message.setWordWrap(True)
 
         self.list_table = _table(len(LIST_COLUMNS))
         self.list_table.itemSelectionChanged.connect(self._on_select_part)
 
-        # card header and quick actions
-        self.card_title = heading(QLabel())
-        self.card_title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        # card header and quick actions (05L: the header of the part detail screen)
+        self.detail_header = DetailHeader()
+        self.card_title = self.detail_header.title
         self.analysis_button = QPushButton()
         self.analysis_button.setObjectName("primary")
         self.analysis_button.clicked.connect(self.start_analysis)
         self.upload_button = QPushButton()
         self.upload_button.clicked.connect(self._choose_drawings)
-        actions = QHBoxLayout()
-        actions.addWidget(self.analysis_button)
-        actions.addWidget(self.upload_button)
-        actions.addStretch(1)
         self.book_button = QPushButton()  # 05I: part workbook in the interface language
         self.book_button.clicked.connect(self._book_clicked)
-        actions.addWidget(self.book_button)
         self.archive_button = QPushButton()
         self.archive_button.clicked.connect(self._archive_clicked)
-        actions.addWidget(self.archive_button)
+        for w in (self.upload_button, self.book_button, self.archive_button, self.analysis_button):
+            self.detail_header.actions.addWidget(w)
         self.target_label = QLabel()
         self.target_label.setObjectName("muted")
         self.target_label.setWordWrap(True)
@@ -513,12 +503,15 @@ class PartsPage(QWidget):
                     notes_tab, history_scroll):
             self.tabs.addTab(tab, "")
 
+        self.tabs.setDocumentMode(True)
+        author_row = QHBoxLayout()
+        author_row.addWidget(self.target_label, 1)
+        author_row.addWidget(self.author_label)
+        author_row.addWidget(self.author_edit)
         card = QWidget()
         cl = QVBoxLayout(card)
         cl.setContentsMargins(0, 0, 0, 0)
-        cl.addWidget(self.card_title)
-        cl.addLayout(actions)
-        cl.addWidget(self.target_label)
+        cl.addLayout(author_row)
         cl.addWidget(self.tabs, 1)
         self.empty_card = QLabel()
         self.empty_card.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -528,19 +521,46 @@ class PartsPage(QWidget):
         self.card_stack.addWidget(self.empty_card)
         self.card_stack.addWidget(card)
 
-        self.splitter = QSplitter(Qt.Orientation.Horizontal)
-        self.splitter.addWidget(self.list_table)
-        self.splitter.addWidget(self.card_stack)
-        self.splitter.setChildrenCollapsible(False)
-        self.splitter.setStretchFactor(0, 2)
-        self.splitter.setStretchFactor(1, 3)
-        self.splitter.setSizes([360, 940])
-
+        tk = tokens()
+        # -- list screen (05L): full width; double-click or Enter opens the part ---------------
+        self.search.addAction(icon("search", tk.text_muted, None, tk.icon_size), QLineEdit.ActionPosition.LeadingPosition)
+        self.new_button.setIcon(icon("file-plus", "#ffffff", None, tk.icon_size))
+        self.refresh_button.setIcon(icon("refresh-cw", tk.text, None, tk.icon_size))
+        self.open_button = QPushButton()
+        self.open_button.clicked.connect(self.open_selected)
+        self.list_table.cellActivated.connect(lambda _r, _c: self.open_selected())
+        self.list_table.cellDoubleClicked.connect(lambda _r, _c: self.open_selected())
+        self.list_table.horizontalHeader().setStretchLastSection(True)
+        self.list_empty = QLabel()
+        self.list_empty.setObjectName("muted")
+        self.list_empty.setWordWrap(True)
+        top = QHBoxLayout()
+        top.addWidget(self.search, 1)
+        top.addWidget(self.show_archived)
+        top.addWidget(self.refresh_button)
+        top.addWidget(self.open_button)
+        top.addWidget(self.new_button)
+        list_screen = QWidget()
+        ll = QVBoxLayout(list_screen)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.addLayout(top)
+        ll.addWidget(self.list_table, 1)
+        ll.addWidget(self.list_empty)
+        # -- detail screen: header, author, tabs -------------------------------------------------
+        self.detail_header.back.connect(self.show_list)
+        detail_screen = QWidget()
+        dl = QVBoxLayout(detail_screen)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.addWidget(self.detail_header)
+        dl.addWidget(self.card_stack, 1)
+        self.screens = ListDetail(list_screen, detail_screen)
+        self.message.setObjectName("infoBanner")
+        self.message.setVisible(False)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 10, 16, 10)
         layout.addWidget(self.heading)
-        layout.addLayout(top)
+        layout.addWidget(self.screens, 1)
         layout.addWidget(self.message)
-        layout.addWidget(self.splitter, 1)
 
     # -- data -----------------------------------------------------------------------------------
     def refresh(self) -> None:
@@ -553,6 +573,15 @@ class PartsPage(QWidget):
         self._selected = part_id
         _select_data(self.list_table, part_id)
         self._load_selected()
+        self.open_selected()
+
+    # -- list / detail screens (05L) ---------------------------------------------------------------
+    def open_selected(self) -> None:
+        if self._selected is not None and self.card_stack.currentIndex() == 1:
+            self.screens.show_detail()
+
+    def show_list(self) -> None:
+        self.screens.show_list()
 
     def _on_select_part(self) -> None:
         data = _selected_data(self.list_table)
@@ -584,6 +613,8 @@ class PartsPage(QWidget):
         self.list_table.blockSignals(False)
         t = self._tr.t
         self.empty_card.setText(t("parts.empty_none") if not self._rows else t("parts.empty_select"))
+        self.list_empty.setText(self.empty_card.text() if not rows else "")
+        self.list_empty.setVisible(not rows)
 
     def _load_selected(self) -> None:
         part = self._service.parts.get_part(self._selected) if self._selected else None
@@ -821,6 +852,7 @@ class PartsPage(QWidget):
 
     def _set_message(self, text: str) -> None:
         self.message.setText(text)
+        self.message.setVisible(bool(text))
 
     def _changed(self, message: str) -> None:
         self._set_message(message)
@@ -1229,6 +1261,8 @@ class PartsPage(QWidget):
         self.author_label.setText(t("review.author"))
         self.author_edit.setPlaceholderText(t("parts.author_hint"))
         self.list_table.setHorizontalHeaderLabels([t(k) for k in LIST_COLUMNS])
+        self.open_button.setText(t("history.open"))
+        self.detail_header.back_button.setText(t("nav.parts"))
         self.analysis_button.setText(t("parts.start_analysis"))
         self.analysis_button.setToolTip(t("parts.start_analysis_tip"))
         self.upload_button.setText(t("parts.upload_drawing"))

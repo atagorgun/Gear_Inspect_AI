@@ -1317,5 +1317,7 @@
   "viewer.no_document": "No document shown",
   "viewer.hint": "Select a row to see its source on the page. Mouse wheel zooms, drag to move.",
   "viewer.not_stored": "The source file is not stored for this record",
-  "viewer.render_failed": "The page could not be shown"
+  "viewer.render_failed": "The page could not be shown",
+  "drawings.link_edit": "Part link…",
+  "drawings.link_title": "Link the drawing to a part and revision"
 }

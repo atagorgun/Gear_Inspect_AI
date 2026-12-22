@@ -234,3 +234,58 @@ def test_demo_run_without_stored_file_shows_viewer_state(window, qapp):
     h.results_table.selectRow(0)
     assert h.viewer.document_id is None
     assert h.viewer.empty.title.text()  # an explanation, not an empty or black area
+
+
+# -- Parts and Drawings: list / detail (stage 4) ---------------------------------------------------
+
+
+def test_parts_list_and_detail_screens(window, qapp):
+    window.resize(1280, 680)
+    window.show()
+    window.nav.setCurrentRow(4)
+    p = window.parts
+    p.author_edit.setText("Synthetic Tester")
+    assert p.create_part("SYN-0001") is None
+    p.search.setText("SYN")
+    assert not p.screens.in_detail and p.list_table.rowCount() == 1
+    p.list_table.selectRow(0)
+    p.list_table.cellActivated.emit(0, 0)
+    assert p.screens.in_detail and p.card_title.text() == "SYN-0001"
+    assert [p.tabs.tabText(i) for i in range(p.tabs.count())][4:6] == ["Karşılaştırma", "İstatistikler"]
+    p.detail_header.back_button.click()
+    assert not p.screens.in_detail and p.search.text() == "SYN"
+
+
+def test_drawings_detail_viewer_and_link_form_on_demand(window, s2_context, qapp):
+    from pathlib import Path
+
+    from PySide6.QtCore import QTimer
+
+    _ctx, service = s2_context
+    root = Path(__file__).resolve().parents[1] / "examples" / "drawings"
+    service.analyze_pdf(root / "SYNTHETIC_GRADE_TR_REPORT.pdf", drawing=root / "SYNTHETIC_GRADE_TR_DRAWING.pdf")
+    window.resize(1366, 728)
+    window.show()
+    window.nav.setCurrentRow(5)
+    d = window.drawings
+    d.refresh()
+    assert not d.screens.in_detail and not d.link_group.isVisible()
+    d.list_table.selectRow(0)
+    d.list_table.cellActivated.emit(0, 0)
+    assert d.screens.in_detail
+    qapp.processEvents()
+    assert d.viewer.document_id == d._selected  # the whole drawing, before a value is chosen
+    d.tabs.setCurrentIndex(2)
+    d.req_table.selectRow(0)
+    assert d.viewer.highlight_item is not None
+    assert "SYNTHETIC_GRADE_TR_DRAWING.pdf" in d.detail_header.title.text()
+    # the part link form opens only when asked for
+    seen = []
+    QTimer.singleShot(0, lambda: (seen.append(d.link_group.isVisible()), d.link_dialog.accept()))
+    d.link_edit_button.click()
+    assert seen == [True]
+    win = d.open_viewer_window()
+    assert win.viewer.document_id == d.viewer.document_id
+    win.close()
+    d.detail_header.back_button.click()
+    assert not d.screens.in_detail

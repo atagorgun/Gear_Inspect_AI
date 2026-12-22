@@ -98,13 +98,19 @@ class ElidedLabel(QLabel):
     def full_text(self) -> str:
         return self._full
 
+    def text(self) -> str:  # the full text (what is shown may be shortened with "…")
+        return self._full
+
+    def setText(self, text: str) -> None:  # noqa: N802
+        self.set_full_text(text)
+
     def resizeEvent(self, event: Any) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._elide()
 
     def _elide(self) -> None:
         metrics = self.fontMetrics()
-        super().setText(metrics.elidedText(self._full, Qt.TextElideMode.ElideMiddle, max(self.width(), 40)))
+        QLabel.setText(self, metrics.elidedText(self._full, Qt.TextElideMode.ElideMiddle, max(self.width(), 40)))
 
 
 class StatTile(QFrame):

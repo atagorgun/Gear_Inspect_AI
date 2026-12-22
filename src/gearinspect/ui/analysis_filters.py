@@ -104,19 +104,19 @@ class FilterPanel(QFrame):
         dates.addWidget(self.to_check)
         dates.addWidget(self.date_to)
         dates.addStretch(1)
-        # three columns of (caption, control); short enough for 1366-pixel screens
-        cells = ((self._captions[0], dates), (self._captions[1], self.part_combo),
+        # 05L: dates on their own row, then two columns of (caption, control): fits 1280-pixel screens
+        # with Windows display scaling
+        grid.addWidget(self._captions[0], 0, 0)
+        grid.addLayout(dates, 0, 1, 1, 3)
+        cells = ((self._captions[1], self.part_combo),
                  (self._captions[2], self.vendor_combo), (self._captions[3], self.program_combo),
                  (self._captions[4], self.device_combo), (self._captions[5], self.human_combo),
                  (self._captions[6], self.drawing_combo), (self._captions[7], self.data_combo),
                  (self._captions[8], self.label_combo))
         for i, (caption, control) in enumerate(cells):
-            row, col = divmod(i, 3)
-            grid.addWidget(caption, row, col * 2)
-            if isinstance(control, QHBoxLayout):
-                grid.addLayout(control, row, col * 2 + 1)
-            else:
-                grid.addWidget(control, row, col * 2 + 1)
+            row, col = divmod(i, 2)
+            grid.addWidget(caption, row + 1, col * 2)
+            grid.addWidget(control, row + 1, col * 2 + 1)
         bottom = QHBoxLayout()
         self.archived_caption = QLabel()
         bottom.addWidget(self.archived_caption)
@@ -124,8 +124,9 @@ class FilterPanel(QFrame):
         bottom.addWidget(self.latest_check)
         bottom.addStretch(1)
         bottom.addWidget(self.clear_button)
-        grid.addLayout(bottom, 3, 0, 1, 6)
-        grid.setColumnStretch(5, 1)
+        grid.addLayout(bottom, 5, 0, 1, 4)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
         self.retranslate()
 
     def set_choices(self, parts: list[tuple[str, str]], vendors: list[str], labels: list[str]) -> None:

@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -107,6 +108,12 @@ class ElidedLabel(QLabel):
     def resizeEvent(self, event: Any) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._elide()
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - it shortens itself, so it never forces a width
+        return QSize(60, super().minimumSizeHint().height())
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(min(self.fontMetrics().horizontalAdvance(self._full) + 4, 480), super().sizeHint().height())
 
     def _elide(self) -> None:
         metrics = self.fontMetrics()
@@ -259,11 +266,50 @@ class DetailHeader(QFrame):
         text.addWidget(self.subtitle)
         self.actions = QHBoxLayout()
         self.actions.setSpacing(6)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 4, 10, 4)
-        layout.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignTop)
-        layout.addLayout(text, 1)
-        layout.addLayout(self.actions)
+        self.actions.setContentsMargins(0, 0, 0, 0)
+        self._actions_box = QWidget()
+        self._actions_box.setLayout(self.actions)
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(6, 4, 10, 4)
+        self._grid.setHorizontalSpacing(8)
+        self._grid.setVerticalSpacing(4)
+        self._grid.addWidget(self.back_button, 0, 0, Qt.AlignmentFlag.AlignTop)
+        self._grid.addLayout(text, 0, 1)
+        self._grid.setColumnStretch(1, 1)
+        self._wrapped = False
+        self._place_actions(False)
+
+    # The actions sit right of the title; when the header is too narrow (small screen, display
+    # scaling, long translations) they move to a second row instead of pushing the window wider.
+    def _place_actions(self, wrapped: bool) -> None:
+        self._grid.removeWidget(self._actions_box)
+        if wrapped:
+            self._grid.addWidget(self._actions_box, 1, 1, 1, 2, Qt.AlignmentFlag.AlignRight)
+        else:
+            self._grid.addWidget(self._actions_box, 0, 2, Qt.AlignmentFlag.AlignTop)
+        self._wrapped = wrapped
+
+    def _needed_width(self) -> int:
+        margins = self._grid.contentsMargins()
+        return (self.back_button.sizeHint().width() + self.title.sizeHint().width()
+                + self._actions_box.sizeHint().width() + 2 * self._grid.horizontalSpacing()
+                + margins.left() + margins.right())
+
+    def resizeEvent(self, event: Any) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        wrap = self.width() < self._needed_width()
+        if wrap != self._wrapped:
+            self._place_actions(wrap)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        margins = self._grid.contentsMargins()
+        width = max(self.back_button.sizeHint().width() + 80 + self._grid.horizontalSpacing(),
+                    self._actions_box.minimumSizeHint().width()) + margins.left() + margins.right()
+        return QSize(width, super().minimumSizeHint().height())
+
+    @property
+    def actions_wrapped(self) -> bool:
+        return self._wrapped
 
     def set(self, title: str, subtitle: str = "") -> None:
         self.title.set_full_text(title)

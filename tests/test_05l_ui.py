@@ -388,3 +388,29 @@ def test_settings_categories(window, qapp):
     assert "Baykar" in s.disclaimer.text() and "CC BY-SA 4.0" in s.credits.text()
     s.show_category("appearance")
     assert "7,5" in s.number_value.text()  # the display-only decimal comma is explained
+
+
+# -- small screens -----------------------------------------------------------------------------------
+
+
+def test_detail_header_moves_actions_below_the_title_when_narrow(qapp):
+    from PySide6.QtWidgets import QPushButton
+
+    from gearinspect.ui.widgets import DetailHeader
+
+    header = DetailHeader()
+    header.set("SYNTHETIC_A_VERY_LONG_FILE_NAME_FOR_A_MEASUREMENT_REPORT_" * 2 + ".pdf", "subtitle")
+    for text in ("Add drawing…", "Explanation", "Export to Excel…", "Archive…"):
+        header.actions.addWidget(QPushButton(text))
+    header.resize(1400, 80)
+    header.show()
+    qapp.processEvents()
+    assert not header.actions_wrapped
+    header.resize(520, 80)
+    qapp.processEvents()
+    assert header.actions_wrapped
+    assert header.minimumSizeHint().width() < header._actions_box.sizeHint().width() + 60  # never title + actions
+    assert header.title.text().endswith(".pdf") and header.title.toolTip() == header.title.text()
+    header.resize(1400, 80)
+    qapp.processEvents()
+    assert not header.actions_wrapped

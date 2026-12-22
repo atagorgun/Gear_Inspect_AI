@@ -332,29 +332,44 @@ def ui_font(t: Tokens) -> QFont:
     return font
 
 
-def install_app_theme(app: QApplication | None = None, name: str = DEFAULT_THEME) -> Tokens:
-    """Style the whole application (idempotent): Fusion, light palette, light scheme, style sheet, font."""
+def install_app_theme(app: QApplication | None = None, name: str = DEFAULT_THEME, *,
+                      style_sheet: bool = True) -> Tokens:
+    """Style the whole application (idempotent): Fusion, light palette, light scheme, style sheet, font.
+
+    ``style_sheet=False`` leaves the style sheet for ``install_style_sheet`` (05L: the main window
+    builds its widgets first and then installs it once; polishing every widget while it is added
+    under an application style sheet made the start several times slower)."""
     t = tokens(name)
     app = app or QApplication.instance()  # type: ignore[assignment]
     if app is None:
         return t
-    if app.property("gearinspectTheme") == t.name:
-        return t
-    hints = QGuiApplication.styleHints()
-    if hasattr(hints, "setColorScheme"):  # Qt 6.8+: do not follow a dark Windows setting
-        hints.setColorScheme(Qt.ColorScheme.Light)
-    fusion = QStyleFactory.create("Fusion")
-    if fusion is not None:
-        app.setStyle(fusion)
-        app.setProperty("gearinspectStyle", fusion.name())
-    app.setPalette(build_palette(t))
-    app.setFont(ui_font(t))
-    app.setStyleSheet(build_qss(t))
-    app.setProperty("gearinspectTheme", t.name)
+    if app.property("gearinspectTheme") != t.name:
+        hints = QGuiApplication.styleHints()
+        if hasattr(hints, "setColorScheme"):  # Qt 6.8+: do not follow a dark Windows setting
+            hints.setColorScheme(Qt.ColorScheme.Light)
+        fusion = QStyleFactory.create("Fusion")
+        if fusion is not None:
+            app.setStyle(fusion)
+            app.setProperty("gearinspectStyle", fusion.name())
+        app.setPalette(build_palette(t))
+        app.setFont(ui_font(t))
+        app.setProperty("gearinspectTheme", t.name)
+    if style_sheet:
+        install_style_sheet(app, name)
     return t
 
 
-def apply_theme(widget: QWidget, name: str = DEFAULT_THEME) -> Tokens:
+def install_style_sheet(app: QApplication | None = None, name: str = DEFAULT_THEME) -> None:
+    """Set the application style sheet once (nothing happens when it is already installed)."""
+    t = tokens(name)
+    app = app or QApplication.instance()  # type: ignore[assignment]
+    if app is None or app.property("gearinspectStyleSheet") == t.name:
+        return
+    app.setStyleSheet(build_qss(t))
+    app.setProperty("gearinspectStyleSheet", t.name)
+
+
+def apply_theme(widget: QWidget, name: str = DEFAULT_THEME, *, style_sheet: bool = True) -> Tokens:
     """Install the application theme; ``widget`` inherits it (kept for callers of the 05A API)."""
     del widget
-    return install_app_theme(None, name)
+    return install_app_theme(None, name, style_sheet=style_sheet)

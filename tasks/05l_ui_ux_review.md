@@ -1,9 +1,24 @@
 # 05L — Comprehensive UI/UX, visual design and function improvements
 
-Part of `tasks/05_ui_and_data_management.md`. **Not started.** Runs after 06B and before 05K
-(user decision 2026-12-18). Starts only when the user initiates it. The user will set the UI/UX change
-list separately first (2026-12-22). Already noted for it: the Settings page layout problems seen in the
-06A/06B Windows check.
+Part of `tasks/05_ui_and_data_management.md`. **Implemented 2026-12-22 (one PR, six stage commits);
+waiting for the user's Windows manual check (`docs/MANUAL_TEST_05L.md`) and merge.** Runs after 06B and
+before 05K. Plan approved by the user on 2026-12-22 with decisions recorded in `docs/DECISIONS.md`
+(2026-12-22, 05L) and the result described in `docs/UI_DESIGN.md` ("05L redesign").
+
+## Stages (one commit each)
+1. Design system, light theme fix (no black backgrounds under a dark Windows setting), corporate
+   identity (logo, photos with credits, "not an officially approved Baykar product" note), shell.
+2. Home and New analysis (Single / Batch tabs; demo and data folder moved to Settings).
+3. Analyses list and detail screens; document viewer on pypdfium2 (zoom, pan, fit, pages, separate window).
+4. Parts and Drawings list and detail screens; drawing part link form on demand.
+5. Standards and documents (add form on demand) and Reference archive (upload tab, detail screen).
+6. Assistant chat (session memory only) and categorized Settings.
+Then: screen-size checks (1280×720 … 1920×1080, Windows scaling), start-time fix, screenshots, docs.
+
+## Not done here (left for later, needs the user)
+- Dark theme and personal theme options: the user chose light only.
+- A real local-model test of the assistant chat (no model installed; 05K).
+- Manual check on Windows at 100 / 125 / 150 % scaling (`docs/MANUAL_TEST_05L.md`).
 
 ## Scope (as given by the user)
 - Professional, modern application design.

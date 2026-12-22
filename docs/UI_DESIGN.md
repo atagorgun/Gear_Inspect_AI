@@ -138,3 +138,47 @@ Sidebar group PARTS: "Parts library" (Ctrl+4), then "Drawings" (Ctrl+5). Loaded 
   - sources ([S1] kind · name · date · page); double-click or Enter opens the analysis, part or drawing;
   - query log.
 
+
+## 05L redesign (2026-12-22)
+
+Decisions: `docs/DECISIONS.md` (2026-12-22, 05L). Light theme only, Segoe UI, corporate identity
+(Baykar logo and licensed photos, with a visible note that the tool is not an officially approved
+Baykar product).
+
+**Design system** (`ui/theme.py`, `ui/widgets.py`)
+- Tokens: dark navy sidebar (`navy #0b1f3a`), accent blue `#1559b7`, controlled red (`brand_red #c8102e`)
+  for the brand rule and the Home call to action only, light grey work area `#eef1f5`, white surfaces.
+  Status colours keep their meaning (OK green, review amber, NOK red, info blue) and are always paired with text.
+- The theme is installed for the whole application (Fusion, light palette, light colour scheme,
+  style sheet): no page depends on the Windows dark/light setting. Literal colours live only in `theme.py`.
+- Shared widgets: `StatTile`, `VerdictCard`, `StateView` (empty / unavailable states with actions),
+  `DetailHeader` (back, elided title, actions that move under the title on narrow screens),
+  `ListDetail` (list and detail in one window; the list keeps its state), `FormDialog`, banners.
+- Tabs: flat underline style. Check boxes and radio buttons are styled explicitly (visible box and check mark).
+- Numbers: decimal comma in Turkish, display only (`ui/common.num`).
+
+**Screens**
+- Home: hero panel (photo with credit, "New analysis", PDF drop), the reader-status warning, four
+  indicators (analyses, review pending, insufficient data, synthetic), recent analyses table
+  (double-click opens), pending items. Demo and data folder moved to Settings → Data storage.
+- New analysis: tabs Single analysis (three steps: report, optional drawing, start) and Batch import.
+- Analyses: full-width list (search, filters on demand, sort, paging, export). Detail screen: three
+  separate verdict cards (device, program, human) with their scopes in full, labels and archive, tabs
+  Report limits / Drawing requirements / Gear data (drawing) / Record history, the review actions of
+  the open tab, and the document viewer.
+- Document viewer (`ui/pdf_viewer.py`, pypdfium2): mouse-wheel zoom around the pointer, drag to pan,
+  fit width / page, page navigation, the selected value's region outlined and centred, re-rendered at
+  the zoom's resolution; hideable and resizable panel; the same view in a separate maximisable window.
+- Parts and Drawings: list and detail screens; the parts tabs (incl. comparison and statistics) are
+  unchanged; the drawing part link form opens on demand; drawings use the document viewer.
+- Standards and documents: search and the library fill the page; "Add document…" opens the import form.
+- Reference data: Archive and Add-to-archive (upload queue) tabs; an item opens in its detail screen
+  (document, group and set, values, seals).
+- Assistant: chat (plain-text bubbles, session memory only, "New chat"), scope bar, input at the
+  bottom, the selected answer's origin, sources and tool calls beside it; a state screen with
+  "Go to Settings" and "Test connection" when local AI is off or has no model (no request on opening).
+- Settings: categories General, Appearance and language, OCR, Local AI, Data storage, System and diagnostics.
+
+**Screen sizes**: every page fits 1280×720, 1366×768, 1536×864 and 1920×1080 minus the task bar
+(1280×720 and 1536×864 are 1920×1080 at 150 % and 125 % display scaling), checked by
+`tests/test_05a_shell.py::test_every_page_fits_common_screens` on Linux and Windows CI.

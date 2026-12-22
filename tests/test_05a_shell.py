@@ -212,7 +212,8 @@ def long_path_window(qapp, tmp_path):
     ctx.engine.dispose()
 
 
-@pytest.mark.parametrize("size", [(1366, 768), (1920, 1080)])
+# 05L: 1280 x 720 is also 1920 x 1080 at 150 % Windows display scaling, 1536 x 864 the same at 125 %
+@pytest.mark.parametrize("size", [(1280, 720), (1366, 768), (1536, 864), (1920, 1080)])
 def test_every_page_fits_common_screens(long_path_window, qapp, size):
     window = long_path_window
     assert len(window.settings.data_dir_value.text()) > 150

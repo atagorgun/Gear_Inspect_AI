@@ -14,13 +14,13 @@ from PySide6.QtGui import QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 ICON_NAMES = (
-    "activity", "arrow-left", "book-open", "check", "chevron-left", "chevron-right", "circle-check", "clock", "cpu",
+    "activity", "arrow-left", "book-open", "check", "chevron-left", "chevron-right", "clock", "cpu",
     "database", "drafting-compass", "expand", "external-link", "file-plus", "file-text", "file-up",
     "folder-open", "funnel", "hard-drive", "house", "info", "languages", "list", "loader", "maximize-2",
-    "message-square-text", "octagon-alert", "package", "panel-left-close", "panel-left-open",
-    "panel-right-close", "panel-right-open", "plane", "play", "refresh-cw", "scan-text", "search",
+    "message-square-text", "package", "panel-left-close", "panel-left-open",
+    "panel-right-close", "panel-right-open", "play", "refresh-cw", "scan-text", "search",
     "send-horizontal", "settings", "shield-alert", "sliders-horizontal", "triangle-alert", "upload", "wifi-off",
-    "x", "zoom-in", "zoom-out",
+    "zoom-in", "zoom-out",
 )
 
 

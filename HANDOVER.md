@@ -57,12 +57,16 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
   - Manual Windows guides: `docs/MANUAL_TEST_06A.md`, `docs/MANUAL_TEST_06B.md`.
   - Windows manual checks passed with no functional issue (2026-12-22). No real local model was
     installed, so no real-model test was done. PR #20 merged to main on the user's instruction.
+- **05L UI/UX redesign** (2026-12-22, plan and decisions approved by the user; six stage commits, one PR,
+  not merged): design system and light theme fix, corporate identity, list/detail screens, pypdfium2
+  document viewer, assistant chat (session memory only), categorized Settings, screen-size checks.
+  Manual Windows guide: `docs/MANUAL_TEST_05L.md`. Waiting for the user's Windows check and merge.
 - Details, commands and test counts for every task are in `docs/PROGRESS.md`.
 
 ## 3. Roadmap and dependencies
 - 04D (further Klingelnberg work) is **suspended**. Open items K1–K7, G1–G7 and D1–D9 are listed in
   `docs/KLN_OPEN_ITEMS_04D.md`.
-- Order: 05A → … → 05J → 06A → 06B (done) → 05L → 05K → S7.
+- Order: 05A → … → 05J → 06A → 06B (done) → 05L (implemented, PR open) → 05K → S7.
   06C comes later, together with 04D (depends on 04D, 05G, 05K).
 - Dependency table: `tasks/05_ui_and_data_management.md`.
 
@@ -84,18 +88,18 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 - AI never changes values, tolerances or verdicts.
 - The app works fully without AI.
 - The program never downloads a model; the user installs models and records their licences.
-- The assistant is read-only (no write tool, read-only connection) and never stores the conversation.
+- The assistant is read-only (no write tool, read-only connection) and never writes the conversation
+  anywhere; since 05L the chat is kept in memory for the session only.
 
 ## 4. Not completed
-- No open task. 06A–06B are merged (PR #20). A test with a real local model is still outstanding.
-- 05L, 05K, S7, 06C: not started. 04D: suspended.
-- 05L must not start yet: the user will decide the UI/UX changes separately before 05L begins.
-  The known Settings page layout problems are part of that list (§7).
+- 05L is implemented; its PR waits for the user's Windows manual check and merge.
+- A test with a real local model is still outstanding (also for the assistant chat).
+- 05K, S7, 06C: not started. 04D: suspended. 05K must not start before the user says so.
 
 ## 5. Next task and how to start it
-1. Wait for the user. They will first set the UI/UX change list for 05L.
-2. Next task: **05L** (UI/UX review, screen by screen with the user), only when the user explicitly
-   starts it and on the change list they give. Do not take 05L design decisions in advance.
+1. Wait for the user's Windows check of 05L (`docs/MANUAL_TEST_05L.md`); fix what they report on the
+   same branch. Merge only on their explicit approval.
+2. Next task: **05K** (integration and test), only when the user explicitly starts it.
 3. Merge a PR only after the user's explicit approval:
    `gh api -X PUT repos/atagorgun/Gear_Inspect_AI/pulls/<n>/merge -f merge_method=merge`.
    Routine per task: branch from main, own PR, Windows CI + EXE artifact, Turkish manual guide
@@ -103,9 +107,8 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
    no next task without user approval.
 
 ## 6. PRs, branches and CI
-- **Open PR:** none for the 06 batch. Documentation updates after the merge are on
-  `claude/optimistic-meitner-a0r9nm` (see `docs/PROGRESS.md`, entry "PR #20 merged").
-- **main:** merge of PR #20 (06A–06B), merge commit `e0f35e5`.
+- **Open PR:** 05L from `claude/optimistic-meitner-a0r9nm` (see `docs/PROGRESS.md`, entry "05L").
+- **main:** merge of PR #21 (documentation after 06A–06B), merge commit `3261fc1`.
 - **Other remote branches:** older task branches, already merged or historical:
   - `claude/04b…`, `04c…`, `04c1…`, `05a…`, `05b…`, `05c…`, `05d…`;
   - `task-04a…`, `blind-compare…`, `compare-fixes…`, `hopeful-bohr-6xaig7`.
@@ -135,25 +138,23 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
   - A drawing used in an analysis whose report fails is still registered.
   - A report link check uses the part number read from the report; a report without a part number is linked without a check.
 - **Parts library (05D):**
-  - Numbers are shown with a decimal point even in Turkish (left to 05L).
+  - Numbers: since 05L the interface shows a decimal comma in Turkish (display only).
   - "Take values into revision" does not copy drawing requirements into the part.
   - Notes are append-only (parts and drawings can be archived since 05E; notes cannot).
 - **Batch 05E–05J limits:**
-  - 05G: no reading/OCR started from the archive page; the page is dense (noted for 05L).
+  - 05G: no reading/OCR started from the archive page.
   - 05H: conflicts are shown, not resolved or stored; comparison is a part card tab only.
   - 05I: no batch summary workbook; the part workbook uses the interface language.
   - 05J: statistics per part only (no sidebar page); trend in analysis-date order (printed dates are
     not parsed); synthetic reports have no serial, so piece counts are exercised only by unit tests.
 - **Batch 06A–06B limits:**
-  - The Settings page has visual layout problems seen in the Windows check (2026-12-22). They are
-    deferred to 05L by the user; nothing is changed before then.
   - No real local model has been tested yet (none installed on the test machine).
   - Tested only with a scripted provider and a fake runtime on 127.0.0.1, not with a real model. Small
     models may produce many rejected answers, in which case the template is shown.
   - The number check only proves a number occurs in the data, not that it is used correctly.
   - The assistant can do statistics for one part only. No tolerance or grade tools.
-  - The sidebar reuses the `scan-text` icon (a dedicated icon would need a new download; open for 05L).
-- **Startup:** window construction is about 0.12 s (offscreen). Keep startup and disk use low.
+- **Startup:** window construction and first show about 0.45 s offscreen (0.29 s before 05L; the
+  style sheet is installed after the widgets are built). Keep startup and disk use low.
 - **Migrations:** head is `0008_reference_archive`; 0001–0008 are all additive. Existing tests assert the head
   revision; update those assertions when a migration is added (never weaken other checks).
 - **Local environment:**
@@ -166,7 +167,10 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 - **UI:**
   - QPainter charts; no pandas or PyQtGraph.
   - Lucide SVG icons (ISC), only from the approved local copy of lucide-static 1.94.0; no new downloads.
-  - Light theme now, with dark-ready tokens.
+  - Light theme only (05L decision); the app installs its own palette, so a dark Windows setting does not apply.
+  - Corporate identity with a visible "not an officially approved Baykar product" note (05L).
+  - List and detail screens in the same window; occasional forms open on demand; critical warnings
+    and verdict scopes stay on the page, never only in a tooltip (05L).
   - Minimum clicks, collapsible menu, resizable panels, tabs instead of crowded screens.
   - Unfinished features are never shown as working.
 - **Data handling:**
@@ -182,7 +186,8 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
   - Module and pressure angle are normal-plane values; transverse-plane values are not imported.
   - A similar part code is a suggestion only. A part-number or revision mismatch needs confirmation and a reason.
   - No automatic latest revision.
-- **05L:** do not take its design decisions in advance; they are made with the user, screen by screen.
+- **05L:** decisions in `docs/DECISIONS.md` (2026-12-22, 05L); result in `docs/UI_DESIGN.md`.
+  Document viewer uses pypdfium2 (no PyMuPDF). Assistant chat history in memory for the session only.
 - **Dependencies:** no new dependency without the user's approval; no paid APIs or cloud services.
 
 ## 9. Security and validation rules (must be kept)

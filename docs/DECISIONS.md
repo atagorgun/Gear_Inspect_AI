@@ -363,3 +363,43 @@ Record date, affected requirements, proposed change, reason, validation implicat
 - The Settings page layout problems are deferred to 05L.
 - 05L does not start yet. The UI/UX changes will be decided separately with the user before 05L begins.
 
+
+## 2026-12-22 — 05L UI/UX redesign (user decisions and implementation decisions)
+User decisions (05L plan approved 2026-12-22):
+- **Corporate identity:** the repository is private; the Baykar logo and publicly available, permitted
+  photographs of real Baykar aircraft may be used for a corporate, professional engineering look. The
+  application must not suggest that it is an officially approved Baykar product. Implemented as a visible
+  note on Home and in Settings → System ("GearInspect AI is an independent engineering tool. It is not an
+  officially approved Baykar product."). Assets and their licences: `src/gearinspect/ui/brand_assets/`
+  (`ATTRIBUTION.txt`) and `docs/DEPENDENCIES.md`. The photos are CC BY-SA 4.0 (Wikimedia Commons; author
+  and licence are shown on the Home photo and in Settings → System).
+- **Icons:** Lucide (ISC) approved; 25 more icons copied byte-identical from lucide-static 1.94.0 (43 in all).
+- **Document viewer:** the user approved a "PyMuPDF-based" viewer. PyMuPDF is **not** used: the project
+  already renders pages with **pypdfium2** (Apache-2.0/BSD-3), so the viewer is built on it and
+  PySide6's QGraphicsView. No new dependency (PyMuPDF is AGPL; QtPdf is not in PySide6-Essentials).
+- **List and detail:** separate screens in the same window (Analyses, Parts, Drawings, Reference archive).
+  Back returns to the list with search, filters, sort, selection and scroll position unchanged.
+- **Assistant history:** kept in memory for the session only (supersedes the 06B "one question at a time,
+  nothing kept" page behaviour). Nothing is written to disk; "New chat" or closing the program forgets it.
+  Each question is still answered on its own (earlier turns are not sent to the model), so the checks of
+  06B apply to every answer unchanged.
+- **Theme:** light only. The application installs its own light palette and Fusion style, so a dark
+  Windows setting no longer produces black backgrounds. **Font:** Segoe UI (fallbacks Noto Sans, DejaVu Sans, Arial).
+- **Turkish decimal comma:** display only. Numbers shown in the interface use a comma in Turkish
+  (`ui/common.num`); the database, the engine's arithmetic and the Excel files keep their values unchanged.
+- **Delivery:** six stages as separate commits in one PR; no merge without the user.
+
+Implementation decisions:
+- Demo data and the data folder (disk use) moved from Home to Settings → Data storage.
+- Settings categories: General / Appearance and language / OCR / Local AI / Data storage / System and diagnostics.
+- Forms used occasionally open on demand: the drawing part link and revision form (Drawings), the
+  document import form (Standards and documents). Critical scope notes and warnings stay on the page (not
+  only in tooltips): reader status, verdict scopes on the three verdict cards, "imported documents are
+  not rules", the drawing scope note.
+- The application style sheet is installed after the main window has built its widgets (start time
+  about 0.45 s instead of about 1.1 s in this environment).
+- Fixes found during the review: invisible check box and radio button indicators under the theme;
+  the Reference archive metadata labels were never shown; a stale OCR check could overwrite a newer
+  program choice in Settings.
+- Unchanged: frozen readers, decision engine, verdict separation, history/revisions, data security,
+  offline operation, translations kept for both languages.

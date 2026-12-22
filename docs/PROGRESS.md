@@ -979,3 +979,55 @@ Gate: 06B done. Batch 06A–06B complete; stop here (05L, 05K, 04D and 06C not s
 - PR #20 merged to main (merge commit `e0f35e5`).
 - Next: 05L is not started. The user will set the UI/UX change list separately.
 
+
+## 2026-12-22 — 05L UI/UX redesign (`tasks/05l_ui_ux_review.md`)
+Plan approved by the user with decisions 1–9 (`docs/DECISIONS.md`, 2026-12-22, 05L). Six stage commits on
+`claude/optimistic-meitner-a0r9nm`, one PR, not merged.
+
+### Implemented
+1. Design system (`ui/theme.py`, `ui/widgets.py`): navy / blue / controlled red tokens, application-wide
+   light theme (Fusion, palette, light colour scheme), Segoe UI. Corporate identity (`ui/branding.py`,
+   `ui/brand_assets/`): Baykar logo, two CC BY-SA 4.0 photos with credits, the "not an officially approved
+   Baykar product" note. Decimal comma for Turkish in the display only (`ui/common.num`).
+2. Home (`ui/home_page.py`: hero, indicators, recent analyses, pending items) and New analysis
+   (Single / Batch tabs). Demo and data folder moved to Settings.
+3. Analyses list / detail screens (`ListDetail`, state kept on return); document viewer
+   (`ui/pdf_viewer.py`, pypdfium2): wheel zoom, pan, fit, pages, region outline, separate window,
+   hideable resizable panel. `services.page_count`.
+4. Parts and Drawings list / detail; drawing part link form on demand; drawings use the viewer.
+5. Standards and documents (import form on demand); Reference archive (upload tab, detail screen).
+6. Assistant chat (plain-text bubbles, session memory only, New chat, state screen with Go to Settings /
+   Test connection); Settings in six categories.
+- QA fixes: invisible check box / radio indicators under the theme; Reference archive metadata labels never
+  shown; stale OCR check overwriting a newer program choice; AI limits row and other pages too wide for
+  1280×720; detail headers wrap their actions; style sheet installed after the widgets are built.
+- Icons: 25 Lucide icons added (byte-identical, lucide-static 1.94.0; 43 in all; unused ones removed).
+- No change to frozen readers (hashes checked: klingelnberg e8bdfbd0b7fd, base 421ab81e543b, registry
+  2310bc144e5c, cells 06c2bca267e4, tesseract 91f68475feb7), the engine, domain, history or migrations.
+
+### Tests
+- New `tests/test_05l_ui.py` covers:
+  - theme under a dark system palette, brand assets and attribution, decimal comma, tokens;
+  - Home and the New analysis tabs;
+  - list/detail state kept on return, viewer zoom, pan, window and preview toggle;
+  - Parts, Drawings, Library and Reference screens;
+  - the assistant state screen, Settings categories, check box indicator style and header wrap.
+- `test_05a_shell::test_every_page_fits_common_screens` now also covers 1280×720 and 1536×864 (Windows scaling).
+- Adapted tests keep their strength: the evidence image became the viewer (document, page, outline,
+  red pixels in its snapshot); assistant answer bubbles; Settings categories; built-in self-test checks the viewer.
+- Python 3.12: 983 passed, 1 skipped (PyInstaller not installed in `.venv`). Python 3.13: 984 passed.
+- `--smoke-test`, `--self-test` and the Linux build (`packaging/build.py`, BUILD OK): passed.
+
+### Performance (offscreen, this container)
+- Main window construction and first show: about 0.45 s (main before 05L: about 0.29 s; before the
+  style-sheet change about 1.1 s).
+- Page switch 1–33 ms; opening an analysis about 76 ms; first row → evidence render about 170 ms, then about 10 ms.
+
+### Known gaps
+- No real local model tested (assistant chat only with the scripted provider and fake runtime).
+- Windows display scaling is checked by layout minimum sizes (Linux and Windows CI) and screenshots on
+  Linux; the user's manual check at 100 / 125 / 150 % is still needed (`docs/MANUAL_TEST_05L.md`).
+- 1366×768 at 125 % scaling (about 1093×614 logical) is below the window minimum (960×600 fits, but
+  Home needs about 620 px height); not a target of this task.
+
+Gate: 05L implemented; waiting for Windows CI, the user's manual check and merge. 05K not started.

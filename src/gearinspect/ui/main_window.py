@@ -66,7 +66,7 @@ from .new_analysis import NewAnalysisPage
 from .shell import HeaderBar, NavEntry, Sidebar
 from .assistant_page import AssistantPage
 from .tasks import BackgroundTask
-from .theme import Tokens, apply_theme
+from .theme import Tokens, apply_theme, install_style_sheet
 from .theme import tokens as theme_tokens
 
 # Shown in the status bar; read from the readers themselves (their status is not changed here).
@@ -80,7 +80,7 @@ NAV_ENTRIES = (
     NavEntry("nav.home", "house", None),
     NavEntry("nav.new_analysis", "file-plus", "nav.group.analysis"),
     NavEntry("nav.history", "list", "nav.group.analysis"),
-    NavEntry("nav.assistant", "scan-text", "nav.group.analysis"),
+    NavEntry("nav.assistant", "message-square-text", "nav.group.analysis"),
     NavEntry("nav.parts", "package", "nav.group.parts"),
     NavEntry("nav.drawings", "drafting-compass", "nav.group.parts"),
     NavEntry("nav.library", "book-open", "nav.group.data"),
@@ -758,7 +758,7 @@ class MainWindow(QMainWindow):
         self._data_dir = Path(data_dir)
         self._ocr_state = "checking"
         self._tasks: list[BackgroundTask] = []
-        self.tokens = apply_theme(self)
+        self.tokens = apply_theme(self, style_sheet=False)  # the style sheet follows once the widgets exist
         set_number_language(tr.language)
         self.nav = Sidebar(NAV_ENTRIES, self.tokens)
         self.header = HeaderBar(self.tokens)
@@ -848,9 +848,10 @@ class MainWindow(QMainWindow):
             self._shortcut(f"Ctrl+{row + 1}", lambda r=row: self.nav.setCurrentRow(r))
         self._shortcut("Ctrl+N", lambda: self.nav.setCurrentRow(NEW_ANALYSIS))
         self._shortcut("Ctrl+B", lambda: self.nav.set_collapsed(not self.nav.collapsed))
-        # 05L: every page fits 1280x720 with the Windows task bar (Windows display scaling included).
+        # 05L: every page fits 1280x720 with the Windows task bar (1920x1080 at 150 % display scaling).
         self.setMinimumSize(960, 600)
         self.resize(1366, 768)
+        install_style_sheet()  # once, now that the widgets exist (see theme.install_app_theme)
         self.nav.setCurrentRow(HOME)
         self.retranslate()
         self.refresh_runs()

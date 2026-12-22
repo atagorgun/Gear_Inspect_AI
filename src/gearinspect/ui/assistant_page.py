@@ -1,22 +1,29 @@
-"""06B: read-only assistant page - scope, question, checked answer and clickable sources.
+"""06B / 05L: read-only assistant page - a chat with scope, checked answers and clickable sources.
 
-The page only shows what ``AnalysisService.ask_assistant`` returns. Nothing typed here or
-answered by the model is stored; closing the program forgets the conversation.
+The page only shows what ``AnalysisService.ask_assistant`` returns. The conversation is kept in
+memory for this session only: nothing typed here or answered by the model is stored, and closing
+the program (or "New chat") forgets it. Each question is answered on its own (no earlier turn is
+sent to the model). Model text is always shown as plain text, never as markup.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
+    QSplitter,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -28,72 +35,151 @@ from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 
 from .common import heading
+from .svg_icons import icon
 from .tasks import BackgroundTask
+from .theme import tokens
+from .widgets import StateView
+
+
+@dataclass
+class Turn:
+    """One question and what came back (an answer, or a message key when it failed)."""
+
+    question: str
+    scope: str
+    answer: AssistantAnswer | None = None
+    error: tuple[str, dict[str, Any]] | None = None
+
+
+def _bubble(text: str, name: str) -> QLabel:
+    label = QLabel(text)
+    label.setObjectName(name)
+    label.setTextFormat(Qt.TextFormat.PlainText)  # model output is never rendered as markup
+    label.setWordWrap(True)
+    label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    return label
 
 
 class AssistantPage(QWidget):
     open_run_requested = Signal(str)
     open_part_requested = Signal(str)
     open_drawing_requested = Signal(str)
+    open_settings_requested = Signal()
+    test_connection_requested = Signal()
 
     def __init__(self, tr: Translator, service: AnalysisService) -> None:
         super().__init__()
         self._tr = tr
         self._service = service
         self._task: BackgroundTask | None = None
-        self._answer: AssistantAnswer | None = None
+        self._answer: AssistantAnswer | None = None  # the answer whose sources are shown
+        self._turns: list[Turn] = []  # this session only (memory); never written anywhere
         self._message = ("", {})
+        tk = tokens()
         self.heading = heading(QLabel())
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         self.notice.setObjectName("infoBanner")
-        self.unavailable = QLabel()
-        self.unavailable.setWordWrap(True)
-        self.unavailable.setObjectName("warningBanner")
+
+        # state screen when local AI is off or has no model (no request is made to find out)
+        self.unavailable = StateView("cpu")
+        self.settings_button = self.unavailable.add_button(QPushButton())
+        self.settings_button.setObjectName("primary")
+        self.settings_button.clicked.connect(self.open_settings_requested)
+        self.test_button = self.unavailable.add_button(QPushButton())
+        self.test_button.clicked.connect(self.test_connection_requested)
+
+        # scope bar
         self.scope_label = QLabel()
         self.scope = QComboBox()
         self.scope.setMinimumContentsLength(12)
         self.scope.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.new_chat = QPushButton()
+        self.new_chat.setIcon(icon("refresh-cw", tk.text, None, tk.icon_size))
+        self.new_chat.clicked.connect(self.clear_chat)
         scope_row = QHBoxLayout()
         scope_row.addWidget(self.scope_label)
         scope_row.addWidget(self.scope, 1)
-        self.question_label = QLabel()
+        scope_row.addWidget(self.new_chat)
+
+        # transcript
+        self.transcript = QWidget()
+        self.transcript.setObjectName("chat")
+        self._chat_layout = QVBoxLayout(self.transcript)
+        self._chat_layout.setContentsMargins(12, 12, 12, 12)
+        self._chat_layout.setSpacing(10)
+        self._chat_layout.addStretch(1)
+        self.empty_chat = QLabel()
+        self.empty_chat.setObjectName("muted")
+        self.empty_chat.setWordWrap(True)
+        self.empty_chat.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._chat_layout.addWidget(self.empty_chat)
+        self.chat_scroll = QScrollArea()
+        self.chat_scroll.setObjectName("chatScroll")
+        self.chat_scroll.setWidgetResizable(True)
+        self.chat_scroll.setFrameShape(QFrame.Shape.StyledPanel)
+        self.chat_scroll.setWidget(self.transcript)
+        self.bubbles: list[QLabel] = []
+
+        # input at the bottom
+        self.question_label = QLabel()  # accessible name of the input
         self.question = QPlainTextEdit()
-        self.question.setMaximumHeight(90)
+        self.question.setFixedHeight(64)
         self.question.setTabChangesFocus(True)
         self.ask_button = QPushButton()
+        self.ask_button.setObjectName("primary")
+        self.ask_button.setIcon(icon("send-horizontal", "#ffffff", None, tk.icon_size))
         self.ask_button.setDefault(True)
         self.ask_button.clicked.connect(self.ask)
         self.status = QLabel()
+        self.status.setObjectName("muted")
         self.status.setWordWrap(True)
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.ask_button)
-        buttons.addWidget(self.status, 1)
+        input_row = QHBoxLayout()
+        input_row.addWidget(self.question, 1)
+        input_row.addWidget(self.ask_button, 0, Qt.AlignmentFlag.AlignBottom)
+
+        # sources of the selected answer
+        self.sources_label = QLabel()
+        self.sources_label.setObjectName("sectionTitle")
         self.origin = QLabel()
         self.origin.setWordWrap(True)
         self.origin.setObjectName("muted")
-        self.answer = QPlainTextEdit()
-        self.answer.setReadOnly(True)  # plain text: model output is never rendered as markup
-        self.sources_label = QLabel()
         self.sources = QListWidget()
-        self.sources.setMaximumHeight(140)
         self.sources.itemActivated.connect(self._open_source)
         self.calls = QLabel()
         self.calls.setWordWrap(True)
         self.calls.setObjectName("muted")
+        side = QWidget()
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.addWidget(self.sources_label)
+        sl.addWidget(self.origin)
+        sl.addWidget(self.sources, 1)
+        sl.addWidget(self.calls)
+
+        chat_box = QWidget()
+        cl = QVBoxLayout(chat_box)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.addLayout(scope_row)
+        cl.addWidget(self.chat_scroll, 1)
+        cl.addLayout(input_row)
+        cl.addWidget(self.status)
+        self.split = QSplitter(Qt.Orientation.Horizontal)
+        self.split.addWidget(chat_box)
+        self.split.addWidget(side)
+        self.split.setStretchFactor(0, 3)
+        self.split.setStretchFactor(1, 1)
+        self.split.setChildrenCollapsible(False)
+        self.split.setSizes([700, 280])
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self.split)
+        self.stack.addWidget(self.unavailable)
+
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 10, 16, 10)
         layout.addWidget(self.heading)
         layout.addWidget(self.notice)
-        layout.addWidget(self.unavailable)
-        layout.addLayout(scope_row)
-        layout.addWidget(self.question_label)
-        layout.addWidget(self.question)
-        layout.addLayout(buttons)
-        layout.addWidget(self.origin)
-        layout.addWidget(self.answer, 1)
-        layout.addWidget(self.sources_label)
-        layout.addWidget(self.sources)
-        layout.addWidget(self.calls)
+        layout.addWidget(self.stack, 1)
         self.ask_button.setEnabled(False)  # until refresh() (page shown) has read the settings
         self.retranslate()
 
@@ -101,6 +187,10 @@ class AssistantPage(QWidget):
     @property
     def running(self) -> bool:
         return self._task is not None
+
+    @property
+    def turns(self) -> list[Turn]:
+        return list(self._turns)
 
     def refresh(self) -> None:
         """Scope list and availability (small local reads; no AI request). Called when the page is shown."""
@@ -126,9 +216,22 @@ class AssistantPage(QWidget):
     def _render_state(self) -> None:
         available = self._service.assistant_available()
         self.unavailable.setVisible(not available)
+        self.stack.setCurrentWidget(self.split if available or self._task is not None else self.unavailable)
         self.ask_button.setEnabled(available or self._task is not None)
         self.question.setEnabled(available and self._task is None)
         self.scope.setEnabled(available and self._task is None)
+        self.new_chat.setEnabled(self._task is None and bool(self._turns))
+
+    def clear_chat(self) -> None:
+        """Forget the conversation (it was never stored)."""
+        if self._task is not None:
+            return
+        self._turns.clear()
+        self._answer = None
+        self._show("")
+        self._render_chat()
+        self._render_answer()
+        self._render_state()
 
     # -- asking --------------------------------------------------------------------------------
     def ask(self) -> BackgroundTask | None:
@@ -147,6 +250,9 @@ class AssistantPage(QWidget):
             self._show("assistant.too_long", limit=MAX_QUESTION)
             return None
         scope = self.scope.currentData() or None
+        self._turns.append(Turn(question, self.scope.currentText()))
+        self.question.clear()
+        self._render_chat()
         language = self._tr.language
         holder: list[BackgroundTask] = []
         task = BackgroundTask(lambda: self._service.ask_assistant(
@@ -164,17 +270,87 @@ class AssistantPage(QWidget):
         self._task = None
         self.ask_button.setText(self._tr.t("assistant.ask"))
         self._render_state()
+        turn = self._turns[-1] if self._turns else None
         if isinstance(error, AICancelled):
-            self._show("assistant.cancelled")
+            message: tuple[str, dict[str, Any]] = ("assistant.cancelled", {})
+        elif isinstance(error, QuestionError):
+            message = ("assistant.failed", {"code": error.code})
+        elif error is not None or not isinstance(result, AssistantAnswer):
+            message = ("assistant.failed", {"code": getattr(error, "code", type(error).__name__)})
+        else:
+            if turn is not None:
+                turn.answer = result
+            self._answer = result
+            self._show("")
+            self._render_chat()
+            self._render_answer()
             return
-        if isinstance(error, QuestionError):
-            self._show("assistant.failed", code=error.code)
-            return
-        if error is not None or not isinstance(result, AssistantAnswer):
-            self._show("assistant.failed", code=getattr(error, "code", type(error).__name__))
-            return
-        self._answer = result
-        self._show("")
+        if turn is not None:
+            turn.error = message
+        self._show(message[0], **message[1])
+        self._render_chat()
+
+    # -- transcript --------------------------------------------------------------------------------
+    def _render_chat(self) -> None:
+        t = self._tr.t
+        while self._chat_layout.count() > 2:  # keep the top stretch and the empty-chat note
+            entry = self._chat_layout.takeAt(2)
+            old = entry.widget()
+            if old is not None:
+                old.hide()  # gone at once (deleteLater alone left it painted under the new turn)
+                old.setParent(None)
+                old.deleteLater()
+        self.bubbles = []
+        self.empty_chat.setVisible(not self._turns)
+        for turn in self._turns:
+            scope = t("assistant.chat.scope", scope=turn.scope) if turn.scope else ""
+            self._add_bubble(turn.question, "bubbleUser", scope, right=True)
+            if turn.answer is not None:
+                a = turn.answer
+                origin = (t("assistant.origin.ai", model=a.origin[3:]) if a.origin.startswith("AI:")
+                          else t("assistant.origin.template", reason=a.fallback_reason or "—"))
+                bubble = self._add_bubble(a.text, "bubbleAssistant", origin)
+                more = QPushButton(t("assistant.chat.sources", count=len(a.sources)))
+                more.setObjectName("flat")
+                more.clicked.connect(lambda _c=False, answer=a: self._select_answer(answer))
+                bubble.parentWidget().layout().itemAt(0).layout().addWidget(more, 0, Qt.AlignmentFlag.AlignLeft)
+            elif turn.error is not None:
+                self._add_bubble(t(turn.error[0], **turn.error[1]), "bubbleError")
+            elif self._task is not None:
+                self._add_bubble(t("assistant.running"), "bubbleAssistant")
+        QTimer.singleShot(0, self._scroll_to_end)
+
+    def _add_bubble(self, text: str, name: str, caption: str = "", *, right: bool = False) -> QLabel:
+        """A bubble about four fifths of the chat wide: the question on the right, answers on the left."""
+        holder = QWidget()
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(0, 0, 0, 0)
+        column = QVBoxLayout()
+        column.setSpacing(2)
+        bubble = _bubble(text, name)
+        column.addWidget(bubble)
+        if caption:
+            note = QLabel(caption)
+            note.setObjectName("muted")
+            note.setTextFormat(Qt.TextFormat.PlainText)
+            note.setWordWrap(True)
+            note.setAlignment(Qt.AlignmentFlag.AlignRight if right else Qt.AlignmentFlag.AlignLeft)
+            column.addWidget(note)
+        if right:
+            row.addStretch(1)
+        row.addLayout(column, 4)
+        if not right:
+            row.addStretch(1)
+        self._chat_layout.addWidget(holder)
+        self.bubbles.append(bubble)
+        return bubble
+
+    def _scroll_to_end(self) -> None:
+        bar = self.chat_scroll.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def _select_answer(self, answer: AssistantAnswer) -> None:
+        self._answer = answer
         self._render_answer()
 
     def _render_answer(self) -> None:
@@ -182,11 +358,9 @@ class AssistantPage(QWidget):
         t = self._tr.t
         self.sources.clear()
         if a is None:
-            self.answer.clear()
-            self.origin.clear()
+            self.origin.setText(t("assistant.sources_empty"))
             self.calls.clear()
             return
-        self.answer.setPlainText(a.text)
         if a.origin.startswith("AI:"):
             self.origin.setText(t("assistant.origin.ai", model=a.origin[3:]))
         else:
@@ -198,6 +372,11 @@ class AssistantPage(QWidget):
             self.sources.addItem(entry)
         log = ", ".join(f"{c.tool} ({self._call_status(c.status)})" for c in a.calls)
         self.calls.setText(t("assistant.calls", calls=log or "—"))
+
+    def answer_text(self, index: int = -1) -> str:
+        """Text of an answer in the conversation (default: the latest)."""
+        answers = [turn.answer for turn in self._turns if turn.answer is not None]
+        return answers[index].text if answers else ""
 
     def _call_status(self, status: str) -> str:
         for key in ("assistant.call." + status, "assistant.code." + status):
@@ -231,14 +410,20 @@ class AssistantPage(QWidget):
         t = self._tr.t
         self.heading.setText(t("nav.assistant"))
         self.notice.setText(t("assistant.notice"))
-        self.unavailable.setText(t("assistant.unavailable"))
+        self.unavailable.set(t("assistant.unavailable_title"), t("assistant.unavailable"))
+        self.settings_button.setText(t("assistant.go_settings"))
+        self.test_button.setText(t("settings.ai.test"))
         self.scope_label.setText(t("assistant.scope"))
         if self.scope.count():
             self.scope.setItemText(0, t("assistant.scope.all"))
+        self.new_chat.setText(t("assistant.new_chat"))
         self.question_label.setText(t("assistant.question"))
+        self.question.setAccessibleName(t("assistant.question"))
         self.question.setPlaceholderText(t("assistant.question_hint"))
         self.ask_button.setText(t("assistant.stop" if self._task is not None else "assistant.ask"))
         self.sources_label.setText(t("assistant.sources"))
+        self.empty_chat.setText(t("assistant.chat.empty"))
         key, kwargs = self._message
         self.status.setText(t(key, **kwargs) if key else "")
+        self._render_chat()
         self._render_answer()

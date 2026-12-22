@@ -166,6 +166,14 @@ def collect(target: Path) -> list[str]:
     entries.append(("Lucide icons (lucide-static)", "1.94.0", "ISC (icons derived from Feather: MIT)",
                     "https://lucide.dev", "lucide", ["LICENSE-lucide.txt"]))
 
+    # 05L visual identity: Baykar wordmark (trademark) and two CC BY-SA 4.0 photographs
+    (target / "brand_assets").mkdir()
+    attribution = files("gearinspect.ui.brand_assets").joinpath("ATTRIBUTION.txt")
+    (target / "brand_assets" / "ATTRIBUTION.txt").write_text(attribution.read_text("utf-8"), encoding="utf-8")
+    entries.append(("Visual identity assets (logo, photographs)", "-",
+                    "Logo: Baykar trademark; photographs: CC BY-SA 4.0 (authors in ATTRIBUTION.txt)",
+                    "https://creativecommons.org/licenses/by-sa/4.0/", "brand_assets", ["ATTRIBUTION.txt"]))
+
     lines = [
         "GearInspect AI - third-party components and licenses",
         "=" * 52,

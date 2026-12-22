@@ -260,7 +260,7 @@ class BatchPanel(QGroupBox):
 
     def retranslate(self) -> None:
         t = self._tr.t
-        self.setTitle(t(self.title_key))
+        self.setTitle(t(self.title_key) if self.title_key else "")
         self.add_files.setText(t("batch.add_files"))
         self.add_folder.setText(t("batch.add_folder"))
         for i in range(self.mode.count()):

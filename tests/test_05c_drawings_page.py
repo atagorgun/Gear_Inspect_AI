@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 import pytest
+from conftest import sign_in_as
 from sqlalchemy import func, select, text
 
 from gearinspect.app import pipeline
@@ -371,7 +372,7 @@ def test_page_links_part_and_revision_with_mismatch_check(s2_context, qapp):
     try:
         _read(page, [UNVERIFIED], qapp)
         assert page.create_part("SYN-0001") == "AUTHOR_REQUIRED"
-        page.author_edit.setText("Synthetic Tester")
+        sign_in_as("Synthetic Tester")
         assert page.create_part("SYN-0001") is None
         assert page.create_part("SYN-0002") == "PART_SIMILAR_EXISTS"  # suggestion only
         assert len(service.parts.list_parts()) == 1

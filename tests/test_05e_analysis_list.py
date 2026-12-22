@@ -5,6 +5,7 @@ import time
 from uuid import uuid4
 
 import pytest
+from conftest import sign_in_as
 from sqlalchemy import select
 
 from gearinspect.app import analysis_list
@@ -334,7 +335,7 @@ def test_part_archive_is_logged_and_keeps_links(populated, qapp):
     service.parts.link_run(str(first.id), part.id, author="Synthetic Tester")
     page = PartsPage(Translator("tr"), service)
     page.retranslate()
-    page.author_edit.setText("Synthetic Tester")
+    sign_in_as("Synthetic Tester")
     page.refresh()
     page.select_part(part.id)
     assert page.set_archived(True, "") == "REASON_REQUIRED"
@@ -367,7 +368,7 @@ def test_drawing_archive_is_logged_and_keeps_readings(s2_context, qapp):
     doc_id = str(outcome.document_id)
     readings = len(service.drawing_readings(doc_id))
     page = DrawingsPage(Translator("en"), service)
-    page.author_edit.setText("Synthetic Tester")
+    sign_in_as("Synthetic Tester")
     page.refresh()
     page.select_drawing(doc_id)
     assert page.archive_button.isEnabled() and page.archive_button.text() == "Archive…"

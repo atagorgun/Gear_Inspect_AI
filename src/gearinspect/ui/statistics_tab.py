@@ -36,13 +36,18 @@ from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 
 from .common import item
-from .theme import LIGHT
+from .theme import tokens
 
 COLUMNS = ("stats.col.parameter", "stats.col.reports", "stats.col.evaluated", "stats.col.nok",
            "stats.col.unresolved", "stats.col.rows")
 # Flank series: colour AND marker shape differ (never colour alone)
-SERIES = {"LEFT": ("#1d5fa8", "circle"), "RIGHT": ("#b45309", "square")}
-OTHER_SERIES = ("#5b6775", "triangle")
+SERIES = {"LEFT": ("chart_left", "circle"), "RIGHT": ("chart_right", "square")}  # theme token, shape
+OTHER_SERIES = ("chart_other", "triangle")
+
+
+def _series(flank: str) -> tuple[str, str]:
+    role, shape = SERIES.get(flank, OTHER_SERIES)
+    return getattr(tokens(), role), shape
 
 
 def _counts(t: Any, family: str, counts: dict[str, int]) -> str:
@@ -70,8 +75,8 @@ class TrendChart(QWidget):
     def paintEvent(self, _event: Any) -> None:  # noqa: N802 (Qt name)
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(self.rect(), QColor(LIGHT.surface))
-        muted, text = QColor(LIGHT.text_muted), QColor(LIGHT.text)
+        p.fillRect(self.rect(), QColor(tokens().surface))
+        muted, text = QColor(tokens().text_muted), QColor(tokens().text)
         if self.trend is None or not self.trend.points:
             p.setPen(muted)
             p.drawText(self.rect().adjusted(12, 12, -12, -12), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
@@ -96,11 +101,11 @@ class TrendChart(QWidget):
             return area.bottom() - float((v - lo) / span) * area.height()
 
         # axes and grid: bottom, top and zero lines with their values
-        p.setPen(QPen(QColor(LIGHT.border), 1))
+        p.setPen(QPen(QColor(tokens().border), 1))
         p.drawRect(area)
         for v in sorted({lo, hi, Decimal(0)}):
             yy = y(v)
-            p.setPen(QPen(QColor(LIGHT.border), 1, Qt.PenStyle.DashLine if v == 0 else Qt.PenStyle.SolidLine))
+            p.setPen(QPen(QColor(tokens().border), 1, Qt.PenStyle.DashLine if v == 0 else Qt.PenStyle.SolidLine))
             p.drawLine(QPointF(area.left(), yy), QPointF(area.right(), yy))
             p.setPen(muted)
             p.drawText(QRectF(0, yy - fm.height() / 2, left - 6, fm.height()),
@@ -120,14 +125,14 @@ class TrendChart(QWidget):
                     p.drawLine(QPointF(x(pt.order) - half, y(b)), QPointF(x(pt.order) + half, y(b)))
         # points
         for pt in pts:
-            colour, shape = SERIES.get(pt.flank, OTHER_SERIES)
+            colour, shape = _series(pt.flank)
             c = QPointF(x(pt.order) + (-2 if pt.flank == "LEFT" else 2 if pt.flank == "RIGHT" else 0), y(pt.value))
             p.setPen(QPen(QColor(colour), 1))
             p.setBrush(QColor(colour))
             _marker(p, c, shape, 4)
             if pt.verdict == "NOK":
                 p.setBrush(Qt.BrushStyle.NoBrush)
-                p.setPen(QPen(QColor(LIGHT.danger_text), 2))
+                p.setPen(QPen(QColor(tokens().danger_text), 2))
                 p.drawEllipse(c, 8, 8)
         # legend
         lx = area.left()
@@ -319,8 +324,8 @@ class StatisticsTab(QWidget):
             self.chart.show_trend(None, t("stats.refused." + self.trend.refused), [], "")
             return
         flanks = sorted({pt.flank for pt in self.trend.points})
-        legend = [(t("flank." + f), *SERIES.get(f, OTHER_SERIES)) for f in flanks]
-        legend.append((t("stats.nok_marker"), LIGHT.danger_text, "circle"))
+        legend = [(t("flank." + f), *_series(f)) for f in flanks]
+        legend.append((t("stats.nok_marker"), tokens().danger_text, "circle"))
         self.chart.show_trend(self.trend, "", legend,
                               t("stats.axis", parameter=self.trend.parameter_id, unit=self.trend.unit))
         self.chart.setToolTip(t("stats.chart_tip"))

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 import pytest
+from conftest import sign_in_as
 from sqlalchemy import text
 
 from gearinspect.app.backup import db_digest
@@ -314,7 +315,7 @@ def test_page_creates_and_edits_a_part_without_documents(s2_context, qapp):
     try:
         assert page.card_stack.currentIndex() == 0 and "New part" in page.empty_card.text()
         assert page.create_part("SYN-0001") == "AUTHOR_REQUIRED"
-        page.author_edit.setText(AUTHOR)
+        sign_in_as(AUTHOR)
         assert page.create_part("SYN-0001", name="Synthetic pinion", revision="B") is None
         assert page.list_table.rowCount() == 1 and page.card_stack.currentIndex() == 1
         assert page.card_title.text() == "SYN-0001 — Synthetic pinion"
@@ -353,7 +354,7 @@ def test_upload_from_card_links_drawing_to_part_and_revision(s2_context, qapp):
     _ctx, service = s2_context
     page = _page(service, "en")
     try:
-        page.author_edit.setText(AUTHOR)
+        sign_in_as(AUTHOR)
         page.create_part("SYN-0001", revision="B")
         task = page.upload_drawings([UNVERIFIED])
         assert task is not None
@@ -378,7 +379,7 @@ def test_start_analysis_from_card_links_the_new_run(s2_context, qapp):
         window.nav.setCurrentRow(mw.PARTS)
         assert window.header.title.text() == "Parça kütüphanesi"
         page = window.parts
-        page.author_edit.setText(AUTHOR)
+        sign_in_as(AUTHOR)
         page.create_part("SYN-0001", revision="B")
         assert page.start_analysis()
         assert window.stack.currentWidget() is window.new_analysis
@@ -404,7 +405,7 @@ def test_start_analysis_does_not_link_a_report_of_another_part(s2_context, qapp)
     try:
         window.nav.setCurrentRow(mw.PARTS)
         page = window.parts
-        page.author_edit.setText(AUTHOR)
+        sign_in_as(AUTHOR)
         page.create_part("SYN-7700")
         page.start_analysis()
         window.new_analysis.start_analysis(UNVERIFIED_REPORT)  # report says SYN-0001

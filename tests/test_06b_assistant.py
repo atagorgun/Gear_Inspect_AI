@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import OperationalError
 
@@ -338,8 +339,13 @@ def test_assistant_page_answers_opens_sources_and_stops(world, qapp):
         assert task is not None and page.ask_button.text() == "Durdur" and not page.question.isEnabled()
         assert task.wait(15000)
         assert "Bulunan verilerden şablon" in page.origin.text() and "APPROVAL_LANGUAGE" in page.origin.text()
-        assert page.answer.toPlainText().startswith("Parça SYN-0001: 2 bağlı rapor")
-        assert page.sources.count() >= 3 and "Onaylandı" not in page.answer.toPlainText()
+        assert page.answer_text().startswith("Parça SYN-0001: 2 bağlı rapor")
+        assert page.sources.count() >= 3 and "Onaylandı" not in page.answer_text()
+        # 05L: the answer is shown as a plain-text chat bubble after the question (no markup)
+        assert [b.objectName() for b in page.bubbles] == ["bubbleUser", "bubbleAssistant"]
+        assert page.bubbles[0].text() == "Bu parçanın raporları?"
+        assert page.bubbles[1].text() == page.answer_text()
+        assert page.bubbles[1].textFormat() == Qt.TextFormat.PlainText
         row = next(i for i in range(page.sources.count()) if "Analiz" in page.sources.item(i).text())
         page.sources.itemActivated.emit(page.sources.item(row))
         assert window.nav.currentRow() == mw.HISTORY
@@ -349,10 +355,15 @@ def test_assistant_page_answers_opens_sources_and_stops(world, qapp):
         window.nav.setCurrentRow(mw.ASSISTANT)
         # a running question can be stopped with the same button
         fake.delay = 1.0
+        assert page.question.toPlainText() == ""  # 05L chat: the input is emptied once a question is sent
+        page.question.setPlainText("Bu parçanın raporları?")
         task = page.ask()
         assert page.ask() is task and "Durduruluyor" in page.status.text()
         assert task.wait(15000)
         assert "Durduruldu" in page.status.text() and page.ask_button.text() == "Sor"
+        assert page.bubbles[-1].objectName() == "bubbleError" and len(page.turns) == 2
+        page.clear_chat()  # the session-only conversation is forgotten
+        assert page.turns == [] and page.bubbles == [] and page.sources.count() == 0
         window.set_language("en")
         assert page.ask_button.text() == "Ask" and window.header.title.text() == "Assistant"
     finally:

@@ -363,3 +363,83 @@ Record date, affected requirements, proposed change, reason, validation implicat
 - The Settings page layout problems are deferred to 05L.
 - 05L does not start yet. The UI/UX changes will be decided separately with the user before 05L begins.
 
+
+## 2026-12-22 — 05L UI/UX redesign (user decisions and implementation decisions)
+User decisions (05L plan approved 2026-12-22):
+- **Corporate identity:** the repository is private; the Baykar logo and publicly available, permitted
+  photographs of real Baykar aircraft may be used for a corporate, professional engineering look. The
+  application must not suggest that it is an officially approved Baykar product. Implemented as a visible
+  note on Home and in Settings → System ("GearInspect AI is an independent engineering tool. It is not an
+  officially approved Baykar product."). Assets and their licences: `src/gearinspect/ui/brand_assets/`
+  (`ATTRIBUTION.txt`) and `docs/DEPENDENCIES.md`. The photos are CC BY-SA 4.0 (Wikimedia Commons; author
+  and licence are shown on the Home photo and in Settings → System).
+- **Icons:** Lucide (ISC) approved; 25 more icons copied byte-identical from lucide-static 1.94.0 (43 in all).
+- **Document viewer:** the user approved a "PyMuPDF-based" viewer. PyMuPDF is **not** used: the project
+  already renders pages with **pypdfium2** (Apache-2.0/BSD-3), so the viewer is built on it and
+  PySide6's QGraphicsView. No new dependency (PyMuPDF is AGPL; QtPdf is not in PySide6-Essentials).
+- **List and detail:** separate screens in the same window (Analyses, Parts, Drawings, Reference archive).
+  Back returns to the list with search, filters, sort, selection and scroll position unchanged.
+- **Assistant history:** kept in memory for the session only (supersedes the 06B "one question at a time,
+  nothing kept" page behaviour). Nothing is written to disk; "New chat" or closing the program forgets it.
+  Each question is still answered on its own (earlier turns are not sent to the model), so the checks of
+  06B apply to every answer unchanged.
+- **Theme:** light only. The application installs its own light palette and Fusion style, so a dark
+  Windows setting no longer produces black backgrounds. **Font:** Segoe UI (fallbacks Noto Sans, DejaVu Sans, Arial).
+- **Turkish decimal comma:** display only. Numbers shown in the interface use a comma in Turkish
+  (`ui/common.num`); the database, the engine's arithmetic and the Excel files keep their values unchanged.
+- **Delivery:** six stages as separate commits in one PR; no merge without the user.
+
+Implementation decisions:
+- Demo data and the data folder (disk use) moved from Home to Settings → Data storage.
+- Settings categories: General / Appearance and language / OCR / Local AI / Data storage / System and diagnostics.
+- Forms used occasionally open on demand: the drawing part link and revision form (Drawings), the
+  document import form (Standards and documents). Critical scope notes and warnings stay on the page (not
+  only in tooltips): reader status, verdict scopes on the three verdict cards, "imported documents are
+  not rules", the drawing scope note.
+- The application style sheet is installed after the main window has built its widgets (start time
+  about 0.45 s instead of about 1.1 s in this environment).
+- Fixes found during the review: invisible check box and radio button indicators under the theme;
+  the Reference archive metadata labels were never shown; a stale OCR check could overwrite a newer
+  program choice in Settings.
+- Unchanged: frozen readers, decision engine, verdict separation, history/revisions, data security,
+  offline operation, translations kept for both languages.
+
+## 2026-12-22 — 05L revision 2 (user decisions after the Windows check of PR #22)
+User decisions:
+- **Sign-in screen** at program start: first name, last name (both required) and a password. For now the
+  password is the same for everybody: `admin`. **This is not authentication or authorisation**: the shared
+  password is a prototype gate and protects nothing, the name is self-reported (as the name fields it
+  replaces were), there are no accounts or roles, and nothing about the user is stored on disk.
+  This changes the CLAUDE.md line "No roles/login system in scope" only as far as the user asked: a
+  sign-in screen, still no accounts, roles, permissions or authentication.
+  - The signed-in name is written into new audit records (part creation, drawing upload and links,
+    value corrections and confirmations, human decisions, labels, archiving, reference data,
+    library imports). The per-form name fields are removed; dialogs show the name read-only.
+  - Existing records are never changed: they keep the name they were recorded with.
+  - "Change user" and "Sign out" in the user menu (top right). Both are refused while an analysis, a
+    batch import, an archive upload or a backup runs, and ask first because unsaved input is discarded.
+    Cancelling "Change user" keeps the current user; cancelling the sign-in after "Sign out" ends the program.
+    The assistant chat (session memory) is cleared when the user changes.
+- **Theme:** light, dark or "use the system theme", applied at once without a restart and saved in the data
+  folder (`settings/ui.json`). Supersedes "light theme only" (05L). PDF pages are never recoloured.
+  "System" reads the Windows setting when the program starts or when the option is chosen.
+- **Simplification:** the "not an officially approved Baykar product" note appears only in
+  Settings → About. Secondary explanations are shortened or moved into tool tips; critical warnings
+  (candidate readers, verdict scopes, missing data, human decision, "documents are not rules", AI cannot
+  change values) stay on screen.
+- **Visual identity:** stronger corporate identity on the sign-in screen, the Home hero, page headers
+  (navy → blue rule with a short red segment), detail headers (red edge) and empty states (faint
+  blueprint texture). Decorative only, never behind measurement tables, drawings or reports. Optional
+  slow background animation (Home) and a short page fade; both can be turned off in Settings.
+- **Local AI:** no change to the Ollama integration and no model installed; real-model validation stays
+  in 05K. The assistant follows the theme and keeps its "not available" state screen.
+
+Implementation decisions:
+- Theme tokens: one `Tokens` set per theme (`ui/theme.py`); icons are drawn in their theme colour at paint
+  time, so a switch needs no restart; charts read the tokens when painting. Text contrast meets WCAG AA
+  (4.5:1) in both themes and the OK / review / NOK colours keep distinct hues (tests).
+- Five more Lucide icons from the same local lucide-static 1.94.0 copy (`circle-user`, `eye`, `eye-off`,
+  `log-out`, `users`); the blueprint texture is drawn with QPainter (no new image file).
+- Root cause of the Windows finding "New part does nothing": in 05L the name field moved into the part
+  detail screen while the "New part" button stayed on the list screen, so the list screen asked for a
+  name with no field to type it in. The session name fixes it; a new part now opens in its card.

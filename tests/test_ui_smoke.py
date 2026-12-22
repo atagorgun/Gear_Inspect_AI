@@ -67,7 +67,9 @@ def test_language_switch_keeps_state(window):
 
 def test_demo_is_marked_synthetic_and_listed(window):
     window.run_demo()
-    assert window.home.recent_list.count() == 1
-    assert window.home.recent_list.item(0).text().startswith("[SENTETİK]")
-    assert "SENTETİK DEMO" in window.home.demo_warning.text()
+    assert window.home.recent_table.rowCount() == 1
+    assert window.home.recent_table.item(0, 1).text() == "SENTETİK"
+    # 05L: the demo button and its warning moved to Settings
+    assert "SENTETİK DEMO" in window.settings.data_folder.demo_warning.text()
+    assert "Sentetik demo analizi kaydedildi" in window.settings.data_folder.message.text()
     assert window.history.runs_table.item(0, 1).text() == "SENTETİK"

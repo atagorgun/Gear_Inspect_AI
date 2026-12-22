@@ -2,12 +2,39 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QTableWidgetItem
 
 from gearinspect.domain.quantities import Quantity
+
+
+# 05L: Turkish screens show decimal numbers with a comma (decision 2026-12-22). This is display
+# only: the database, the engine's Decimal arithmetic, exports and Excel files keep their own
+# format. The main window sets the language; pages built on their own keep the point.
+_number_language = "en"
+_DECIMAL = re.compile(r"(?<![\w.,])(-?\d+)\.(\d+)(?!\d|\.\w)")
+
+
+def set_number_language(language: str) -> None:
+    global _number_language
+    _number_language = language
+
+
+def number_language() -> str:
+    return _number_language
+
+
+def num(text: str) -> str:
+    """Decimal numbers inside ``text`` in the display convention (``12.5`` -> ``12,5`` in Turkish).
+
+    Version strings (``1.2.3``), dates, times and file names are left as they are.
+    """
+    if _number_language != "tr" or "." not in text:
+        return text
+    return _DECIMAL.sub(r"\1,\2", text)
 
 
 def heading(label: QLabel) -> QLabel:
@@ -30,7 +57,7 @@ def um(value: str | None) -> str:
     """Canonical mm text -> exact µm text for display."""
     if value is None:
         return "—"
-    return format(Quantity.of(value, "mm").to("µm").normalize() + 0, "f")
+    return num(format(Quantity.of(value, "mm").to("µm").normalize() + 0, "f"))
 
 
 def limits_text(bound: dict[str, Any] | None) -> str:
@@ -47,7 +74,7 @@ def requirement_text(req: dict[str, Any]) -> str:
         rule = req.get("rule") or {}
         return rule.get("raw_text") or "—"
     lo, hi = req.get("raw_lower") or "—", req.get("raw_upper") or "—"
-    return f"{lo} … {hi} {req.get('raw_unit') or ''}".strip()
+    return num(f"{lo} … {hi} {req.get('raw_unit') or ''}".strip())
 
 
 def drawing_summary_text(tr: Any, snap: dict[str, Any]) -> str:

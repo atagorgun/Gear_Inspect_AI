@@ -25,6 +25,7 @@ from gearinspect.localization import Translator
 from gearinspect.parsers.reconcile import Reading, ReconcileStatus, reconcile
 from gearinspect.ocr import user_settings
 from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
+from gearinspect.parsers.pdf_text import page_count as pdf_page_count
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
 from gearinspect.persistence.repository import OpenItems, Repository, RunSummary
@@ -217,6 +218,13 @@ class AnalysisService:
         if doc is None or not doc["stored_path"] or self._store is None:
             return None
         return render_page_png(self._store.read(doc["stored_path"]), page_index, scale=scale)
+
+    def page_count(self, document_id: UUID | str) -> int | None:
+        """Pages of a stored source document (05L viewer); None if the file is not stored."""
+        doc = self._repo.get_document(document_id)
+        if doc is None or not doc["stored_path"] or self._store is None:
+            return None
+        return pdf_page_count(self._store.read(doc["stored_path"]))
 
     # -- local AI (optional, lazy; never writes results) -----------------------------------
     def ai_settings(self) -> AISettings:

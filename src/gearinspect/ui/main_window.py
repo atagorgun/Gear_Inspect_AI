@@ -7,38 +7,38 @@ verdict logic. Only implemented pages and actions are shown.
 from __future__ import annotations
 
 import json
+import logging
 import sys
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, Signal
 from PySide6.QtGui import (
     QCloseEvent,
-    QDragEnterEvent,
-    QDragLeaveEvent,
-    QDropEvent,
     QKeySequence,
     QShortcut,
     QShowEvent,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QFormLayout,
     QFrame,
+    QGraphicsOpacityEffect,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPushButton,
     QScrollArea,
     QSpinBox,
-    QSplitter,
+    QListWidget,
+    QListWidgetItem,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -51,25 +51,29 @@ from gearinspect.ai.provider import AIError, AIStatus, ModelInfo
 from gearinspect.ai.settings import KEEP_ALIVE_CHOICES, TIMEOUT_RANGE_S, AISettings
 from gearinspect.app.disk_usage import FolderUsage, folder_usage, format_bytes
 from gearinspect.app.services import AnalysisService
+from gearinspect.app.session import SESSION
+from gearinspect.app.ui_prefs import UiPrefs
 from gearinspect.domain.engine import ENGINE_VERSION
 from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
 from gearinspect.parsers.drawing_gear import READER_VERSION as DRAWING_READER_VERSION
 from gearinspect.parsers.gleason_gama import PARSER_VERSION as GLEASON_READER_VERSION
 from gearinspect.parsers.klingelnberg import PARSER_VERSION as KLINGELNBERG_READER_VERSION
-from gearinspect.persistence.repository import OpenItems, RunSummary
 
-from .common import heading
+from .branding import CREDITS
+from .common import heading, set_number_language
 from .history import HistoryPage
+from .home_page import HomePage
 from .svg_icons import icon
 from .drawings import DrawingsPage
 from .parts import PartsPage
 from .reference_page import ReferencePage
 from .library import LibraryPage
 from .new_analysis import NewAnalysisPage
-from .shell import HeaderBar, NavEntry, Sidebar, card
+from .shell import HeaderBar, NavEntry, Sidebar
 from .assistant_page import AssistantPage
 from .tasks import BackgroundTask
-from .theme import Tokens, apply_theme
+from .login import LoginDialog
+from .theme import THEME_CHOICES, Tokens, apply_theme, install_style_sheet, resolve_theme, set_theme
 from .theme import tokens as theme_tokens
 
 # Shown in the status bar; read from the readers themselves (their status is not changed here).
@@ -83,7 +87,7 @@ NAV_ENTRIES = (
     NavEntry("nav.home", "house", None),
     NavEntry("nav.new_analysis", "file-plus", "nav.group.analysis"),
     NavEntry("nav.history", "list", "nav.group.analysis"),
-    NavEntry("nav.assistant", "scan-text", "nav.group.analysis"),
+    NavEntry("nav.assistant", "message-square-text", "nav.group.analysis"),
     NavEntry("nav.parts", "package", "nav.group.parts"),
     NavEntry("nav.drawings", "drafting-compass", "nav.group.parts"),
     NavEntry("nav.library", "book-open", "nav.group.data"),
@@ -95,155 +99,40 @@ NAV_GROUPS = ("nav.group.analysis", "nav.group.parts", "nav.group.data")
 HOME, NEW_ANALYSIS, HISTORY, ASSISTANT, PARTS, DRAWINGS, LIBRARY, REFERENCE, SETTINGS = range(len(PAGE_KEYS))
 
 
-def _pdf_paths(event: QDragEnterEvent | QDropEvent) -> list[Path]:
-    urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
-    return [Path(u.toLocalFile()) for u in urls if u.isLocalFile() and u.toLocalFile().lower().endswith(".pdf")]
+_log = logging.getLogger(__name__)
+THEME_KEYS = {"light": "settings.theme_light", "dark": "settings.theme_dark", "system": "settings.theme_system"}
 
+class DataFolderBox(QGroupBox):
+    """Data folder use and the synthetic demo (moved from Home in 05L). Numbers come from the file system."""
 
-class DropZone(QFrame):
-    """Accepts dropped PDF files and hands them on; it does not start an analysis by itself."""
-
-    files_dropped = Signal(list)
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setObjectName("dropZone")
-        self.setAcceptDrops(True)
-        self.setMinimumHeight(64)
-        self.label = QLabel()
-        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.label.setWordWrap(True)
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.label)
-
-    def _set_active(self, active: bool) -> None:
-        self.setProperty("active", "true" if active else "false")
-        self.style().unpolish(self)
-        self.style().polish(self)
-
-    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
-        if _pdf_paths(event):
-            self._set_active(True)
-            event.acceptProposedAction()
-
-    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:  # noqa: N802
-        self._set_active(False)
-        super().dragLeaveEvent(event)
-
-    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
-        self._set_active(False)
-        paths = _pdf_paths(event)
-        if paths:
-            event.acceptProposedAction()
-            self.files_dropped.emit(paths)
-
-
-class HomePage(QWidget):
-    """Dashboard: quick actions, drop zone, recent runs, open items, data-folder use (05A).
-
-    Every number comes from the database or the file system; nothing is estimated.
-    """
-
-    new_inspection_requested = Signal()
     demo_requested = Signal()
-    open_run_requested = Signal(str)
-    files_dropped = Signal(list)
 
     def __init__(self, tr: Translator, tokens: Tokens | None = None) -> None:
         super().__init__()
         self._tr = tr
         tk = tokens or theme_tokens()
-        self._runs: list[RunSummary] = []
-        self._open: OpenItems | None = None
         self._disk: tuple[str, dict[str, Any]] = ("home.disk_checking", {})
         self._disk_usage: FolderUsage | None = None
         self._last_message: tuple[str, dict[str, Any]] | None = None
-        self.heading = heading(QLabel())
-        self.candidate_warning = QLabel()
-        self.candidate_warning.setObjectName("warningBanner")
-        self.candidate_warning.setWordWrap(True)
-        self.disclaimer = QLabel()
-        self.disclaimer.setObjectName("muted")
-        self.disclaimer.setWordWrap(True)
-        # quick actions
-        self.actions_title = QLabel()
-        actions_card, actions = card(self.actions_title)
-        self.new_button = QPushButton()
-        self.new_button.setObjectName("primary")
-        self.new_button.setIcon(icon("file-plus", "#ffffff", None, tk.icon_size))
-        self.new_button.clicked.connect(self.new_inspection_requested)
-        self.demo_button = QPushButton()
-        self.demo_button.setIcon(icon("play", tk.text, None, tk.icon_size))
-        self.demo_button.clicked.connect(self.demo_requested)
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.new_button)
-        buttons.addWidget(self.demo_button)
-        buttons.addStretch(1)
-        actions.addLayout(buttons)
-        self.drop_zone = DropZone()
-        self.drop_zone.files_dropped.connect(self.files_dropped)
-        actions.addWidget(self.drop_zone)
-        self.demo_warning = QLabel()
-        self.demo_warning.setObjectName("muted")
-        self.demo_warning.setWordWrap(True)
-        actions.addWidget(self.demo_warning)
-        self.message = QLabel()
-        self.message.setWordWrap(True)
-        actions.addWidget(self.message)
-        # recent runs
-        self.recent_label = QLabel()
-        recent_card, recent = card(self.recent_label)
-        self.recent_list = QListWidget()
-        self.recent_list.itemActivated.connect(self._activated)
-        self.recent_hint = QLabel()
-        self.recent_hint.setObjectName("muted")
-        recent.addWidget(self.recent_list, 1)
-        recent.addWidget(self.recent_hint)
-        # open items
-        self.pending_label = QLabel()
-        pending_card, pending = card(self.pending_label)
-        self.pending_counts = QLabel()
-        self.pending_counts.setWordWrap(True)
-        self.pending_list = QListWidget()
-        self.pending_list.itemActivated.connect(self._activated)
-        pending.addWidget(self.pending_counts)
-        pending.addWidget(self.pending_list, 1)
-        # data folder
-        self.disk_title = QLabel()
-        disk_card, disk = card(self.disk_title)
         self.disk_label = QLabel()
         self.disk_label.setWordWrap(True)
         self.disk_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        disk.addWidget(self.disk_label)
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(pending_card, 1)
-        right_layout.addWidget(disk_card)
-        self.splitter = QSplitter(Qt.Orientation.Horizontal)
-        self.splitter.addWidget(recent_card)
-        self.splitter.addWidget(right)
-        self.splitter.setChildrenCollapsible(False)
-        self.splitter.setStretchFactor(0, 3)
-        self.splitter.setStretchFactor(1, 2)
+        self.demo_button = QPushButton()
+        self.demo_button.setIcon(icon("play", tk.text, None, tk.icon_size))
+        self.demo_button.clicked.connect(self.demo_requested)
+        self.demo_warning = QLabel()
+        self.demo_warning.setObjectName("muted")
+        self.demo_warning.setWordWrap(True)
+        self.message = QLabel()
+        self.message.setWordWrap(True)
+        row = QHBoxLayout()
+        row.addWidget(self.demo_button)
+        row.addStretch(1)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(10)
-        # The candidate warning already says that parts are never accepted automatically, so the
-        # older one-line disclaimer is kept for its text but not shown twice.
-        self.disclaimer.hide()
-        for w in (self.heading, self.candidate_warning, actions_card):
-            layout.addWidget(w)
-        layout.addWidget(self.splitter, 1)
-
-    # -- data ------------------------------------------------------------------------
-    def set_runs(self, runs: list[RunSummary]) -> None:
-        self._runs = runs[:10]
-        self._render_runs()
-
-    def set_open_items(self, items: OpenItems | None) -> None:
-        self._open = items
-        self._render_open()
+        layout.addWidget(self.disk_label)
+        layout.addLayout(row)
+        layout.addWidget(self.demo_warning)
+        layout.addWidget(self.message)
 
     def set_disk_usage(self, usage: FolderUsage | None, error: BaseException | None = None) -> None:
         self._disk_usage = usage
@@ -256,48 +145,6 @@ class HomePage(QWidget):
     def show_message(self, key: str, **kwargs: Any) -> None:
         self._last_message = (key, kwargs)
         self.retranslate()
-
-    def _activated(self, entry: QListWidgetItem) -> None:
-        run_id = entry.data(Qt.ItemDataRole.UserRole)
-        if run_id:
-            self.open_run_requested.emit(str(run_id))
-
-    # -- rendering -------------------------------------------------------------------
-    def _run_text(self, r: RunSummary) -> str:
-        t = self._tr.t
-        tag = t("history.synthetic") if r.is_synthetic else t("history.real")
-        text = f"[{tag}] {r.created_at[:19].replace('T', ' ')} — {t('verdict.' + r.program_verdict)}"
-        if r.drawing_verdict:
-            text += " · " + t("home.drawing_verdict", verdict=t("verdict." + r.drawing_verdict))
-        return text
-
-    def _render_runs(self) -> None:
-        t = self._tr.t
-        self.recent_list.clear()
-        if not self._runs:
-            self.recent_list.addItem(t("home.no_runs"))
-            return
-        for r in self._runs:
-            entry = QListWidgetItem(self._run_text(r))
-            entry.setData(Qt.ItemDataRole.UserRole, r.id)
-            self.recent_list.addItem(entry)
-
-    def _render_open(self) -> None:
-        t = self._tr.t
-        self.pending_list.clear()
-        o = self._open
-        if o is None:
-            self.pending_counts.setText("—")
-            return
-        if not (o.review_required or o.insufficient_data):
-            self.pending_counts.setText(t("home.pending_none", runs=o.latest_runs))
-        else:
-            self.pending_counts.setText(t("home.pending_counts", review=o.review_required,
-                                          insufficient=o.insufficient_data, runs=o.latest_runs))
-        for r in o.pending:
-            entry = QListWidgetItem(self._run_text(r))
-            entry.setData(Qt.ItemDataRole.UserRole, r.id)
-            self.pending_list.addItem(entry)
 
     def _render_disk(self) -> None:
         t = self._tr.t
@@ -314,31 +161,21 @@ class HomePage(QWidget):
 
     def retranslate(self) -> None:
         t = self._tr.t
-        self.heading.setText(t("home.heading"))
-        self.candidate_warning.setText(t("home.candidate_warning"))
-        self.disclaimer.setText(t("app.decision_support"))
-        self.actions_title.setText(t("home.quick_actions"))
-        self.new_button.setText(t("home.new_inspection"))
-        self.new_button.setToolTip(t("home.new_inspection_tip"))
+        self.setTitle(t("home.disk"))
         self.demo_button.setText(t("home.demo_button"))
         self.demo_warning.setText(t("home.demo_warning"))
-        self.drop_zone.label.setText(t("home.drop_here"))
-        self.recent_label.setText(t("home.recent"))
-        self.recent_hint.setText(t("home.open_hint"))
-        self.pending_label.setText(t("home.pending"))
-        self.disk_title.setText(t("home.disk"))
         if self._last_message:
             key, kwargs = self._last_message
             # Verdict values are stored as codes and translated at display time.
             shown = {k: t("verdict." + v) if k == "verdict" else v for k, v in kwargs.items()}
             self.message.setText(t(key, **shown))
-        self._render_runs()
-        self._render_open()
         self._render_disk()
 
 
 class SettingsPage(QWidget):
     language_changed = Signal(str)
+    theme_changed = Signal(str)  # "light", "dark" or "system" (05L rev 2)
+    animations_changed = Signal(bool)
     ocr_state = Signal(str)  # "checking", "available", "unavailable" (status bar)
 
     def __init__(self, tr: Translator, data_dir: str, schema_version: str,
@@ -416,7 +253,7 @@ class SettingsPage(QWidget):
             combo.setMinimumContentsLength(16)
             combo.currentIndexChanged.connect(lambda _i: self._render_model_note())
         self.ai_endpoint_label, self.ai_model_label, self.ai_vision_label = QLabel(), QLabel(), QLabel()
-        self.ai_limits_label, self.ai_timeout_label, self.ai_unload_label = QLabel(), QLabel(), QLabel()
+        self.ai_timeout_label, self.ai_unload_label = QLabel(), QLabel()
         self.ai_timeout = QSpinBox()
         self.ai_timeout.setRange(int(TIMEOUT_RANGE_S[0]), int(TIMEOUT_RANGE_S[1]))
         self.ai_timeout.setSuffix(" s")
@@ -441,11 +278,9 @@ class SettingsPage(QWidget):
         ai_form.addRow(self.ai_endpoint_label, self.ai_endpoint)
         ai_form.addRow(self.ai_model_label, self.ai_model)
         ai_form.addRow(self.ai_vision_label, self.ai_vision_model)
-        limits = QHBoxLayout()
-        for w in (self.ai_timeout_label, self.ai_timeout, self.ai_unload_label, self.ai_unload):
-            limits.addWidget(w)
-        limits.addStretch(1)
-        ai_form.addRow(self.ai_limits_label, limits)
+        # 05L: one limit per row (side by side they widened the page beyond small screens)
+        ai_form.addRow(self.ai_timeout_label, self.ai_timeout)
+        ai_form.addRow(self.ai_unload_label, self.ai_unload)
         ai_form.addRow("", self.ai_model_note)
         ai_buttons = QHBoxLayout()
         ai_buttons.addWidget(self.ai_save)
@@ -493,32 +328,129 @@ class SettingsPage(QWidget):
         self._backup_text: tuple[str, dict[str, Any]] = ("", {})
         self._restored: Path | None = None
         self._backup_busy = False
+        self.data_folder = DataFolderBox(tr)
         self.ocr_group.setVisible(service is not None)
         self.ai_group.setVisible(service is not None)
         self.backup_group.setVisible(service is not None and service.data_root is not None)
-        # 06A: the settings grow with each feature; they scroll instead of needing a tall screen.
-        content = QWidget()
-        layout = QVBoxLayout(content)
-        layout.addWidget(self.heading)
-        layout.addLayout(form)
-        layout.addWidget(self.ocr_group)
-        layout.addWidget(self.ai_group)
-        layout.addWidget(self.backup_group)
-        layout.addWidget(self.versions)
-        layout.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setWidget(content)
+        # 05L: categories on the left, one page each (each page scrolls on small screens)
+        self._data_root = Path(data_dir) if data_dir else None
+        self.prefs = UiPrefs.load(self._data_root)
+        self.theme_label = QLabel()
+        self.theme_combo = QComboBox()  # 05L rev 2: light / dark / follow the system; applied at once
+        for choice in THEME_CHOICES:
+            self.theme_combo.addItem("", choice)
+        self.theme_combo.setCurrentIndex(THEME_CHOICES.index(self.prefs.theme))
+        self.theme_combo.currentIndexChanged.connect(lambda _i: self._prefs_edited())
+        self.animations_box = QCheckBox()
+        self.animations_box.setChecked(self.prefs.animations)
+        self.animations_box.toggled.connect(lambda _on: self._prefs_edited())
+        self.number_label, self.number_value = QLabel(), QLabel()
+        self.number_value.setWordWrap(True)
+        self.disclaimer = QLabel()  # 05L rev 2: only here, in About
+        self.disclaimer.setObjectName("muted")
+        self.disclaimer.setWordWrap(True)
+        self.credits = QLabel()
+        self.credits.setObjectName("muted")
+        self.credits.setWordWrap(True)
+        self.credits.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.about_title = QLabel("GearInspect AI")
+        self.about_title.setObjectName("sectionTitle")
+        self.about_text = QLabel()
+        self.about_text.setWordWrap(True)
+        self.prototype_note = QLabel()  # the shared sign-in password is a prototype, not security
+        self.prototype_note.setObjectName("muted")
+        self.prototype_note.setWordWrap(True)
+        general = QFormLayout()
+        general.addRow(self.data_dir_label, self.data_dir_value)
+        general.addRow("", self.data_note)
+        general.addRow(self.examples_label, self.examples_value)
+        appearance = QFormLayout()
+        appearance.addRow(self.language_label, self.language_combo)
+        appearance.addRow(self.theme_label, self.theme_combo)
+        appearance.addRow("", self.animations_box)
+        appearance.addRow(self.number_label, self.number_value)
+        system = QFormLayout()
+        system.addRow(self.licenses_label, self.licenses_value)
+        system.addRow("", self.versions)
+        self.categories = QListWidget()
+        self.categories.setObjectName("categoryList")
+        self.category_stack = QStackedWidget()
+        tk = theme_tokens()
+        self._category_keys: list[str] = []
+        pages = [
+            ("general", "sliders-horizontal", [general]),
+            ("appearance", "languages", [appearance]),
+            ("ocr", "scan-text", [self.ocr_group]),
+            ("ai", "cpu", [self.ai_group]),
+            ("data", "database", [self.data_folder, self.backup_group]),
+            ("system", "activity", [system]),
+            ("about", "info", [self.about_title, self.about_text, self.disclaimer, self.prototype_note,
+                               self.credits]),
+        ]
+        for key, icon_name, parts in pages:
+            if key in ("ocr", "ai") and service is None:
+                continue
+            body = QWidget()
+            body_layout = QVBoxLayout(body)
+            body_layout.setContentsMargins(4, 0, 8, 0)
+            for part in parts:
+                if isinstance(part, QFormLayout):
+                    body_layout.addLayout(part)
+                else:
+                    body_layout.addWidget(part)
+            body_layout.addStretch(1)
+            page = QScrollArea()
+            page.setObjectName("plain")
+            page.setWidgetResizable(True)
+            page.setFrameShape(QFrame.Shape.NoFrame)
+            page.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            page.setWidget(body)
+            self.category_stack.addWidget(page)
+            entry = QListWidgetItem(icon(icon_name, tk.text, None, tk.icon_size), "")
+            self.categories.addItem(entry)
+            self._category_keys.append(key)
+        self.categories.currentRowChanged.connect(self.category_stack.setCurrentIndex)
+        self.categories.setCurrentRow(0)
+        self.categories.setFixedWidth(220)
+        body_row = QHBoxLayout()
+        body_row.setSpacing(16)
+        body_row.addWidget(self.categories)
+        body_row.addWidget(self.category_stack, 1)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scroll)
+        outer.setContentsMargins(16, 10, 16, 10)
+        outer.addWidget(self.heading)
+        outer.addLayout(body_row, 1)
         self._ocr_checked = False
         self._ai_checked = False
         self._update_backup_buttons()
 
+    # -- appearance (05L rev 2) ----------------------------------------------------------------
+    def _prefs_edited(self) -> None:
+        prefs = UiPrefs(theme=str(self.theme_combo.currentData()), animations=self.animations_box.isChecked())
+        changed_theme = prefs.theme != self.prefs.theme
+        changed_anim = prefs.animations != self.prefs.animations
+        self.prefs = prefs
+        if self._data_root is not None:
+            try:
+                prefs.save(self._data_root)
+            except OSError:
+                _log.exception("could not save interface settings")
+        if changed_theme:
+            self.theme_changed.emit(prefs.theme)
+        if changed_anim:
+            self.animations_changed.emit(prefs.animations)
+
+    def set_theme_choice(self, choice: str) -> None:
+        self.theme_combo.setCurrentIndex(THEME_CHOICES.index(choice))
+
     # -- OCR -------------------------------------------------------------------
+    def show_category(self, key: str) -> None:
+        if key in self._category_keys:
+            self.categories.setCurrentRow(self._category_keys.index(key))
+
+    def category_keys(self) -> list[str]:
+        return list(self._category_keys)
+
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         super().showEvent(event)
         if not self._ocr_checked:
@@ -532,7 +464,13 @@ class SettingsPage(QWidget):
             return None
         self._ocr_checked = True
         self._set_ocr("settings.ocr.checking")
-        return self._run(self._service.ocr_status, self._ocr_done)
+        # only the latest check is shown: an earlier one that ends later (for example the check started when
+        # the window opened, before a program was chosen) must not overwrite the newer result
+        self._ocr_check_id = getattr(self, "_ocr_check_id", 0) + 1
+        check_id = self._ocr_check_id
+        return self._run(self._service.ocr_status,
+                         lambda status, error: self._ocr_done(status, error) if check_id == self._ocr_check_id
+                         else None)
 
     def _choose_ocr_program(self) -> None:
         name = "tesseract.exe" if sys.platform == "win32" else "tesseract"
@@ -807,6 +745,19 @@ class SettingsPage(QWidget):
     def retranslate(self) -> None:
         t = self._tr.t
         self.heading.setText(t("settings.heading"))
+        for row, key in enumerate(self._category_keys):
+            self.categories.item(row).setText(t("settings.category." + key))
+        self.theme_label.setText(t("settings.theme"))
+        for i, choice in enumerate(THEME_CHOICES):
+            self.theme_combo.setItemText(i, t(THEME_KEYS[choice]))
+        self.animations_box.setText(t("settings.animations"))
+        self.animations_box.setToolTip(t("settings.animations_tip"))
+        self.about_text.setText(t("settings.about_text", version=runtime.version_text()))
+        self.prototype_note.setText(t("settings.prototype_login"))
+        self.number_label.setText(t("settings.numbers"))
+        self.number_value.setText(t("settings.numbers_note"))
+        self.disclaimer.setText(t("brand.disclaimer"))
+        self.credits.setText(t("brand.credits_title") + "\n" + "\n".join(CREDITS.values()))
         self.language_label.setText(t("settings.language"))
         for i, code in enumerate(SUPPORTED_LANGUAGES):
             self.language_combo.setItemText(i, t("lang." + code))
@@ -832,7 +783,6 @@ class SettingsPage(QWidget):
         self.ai_endpoint_label.setText(t("settings.ai.endpoint"))
         self.ai_model_label.setText(t("settings.ai.model"))
         self.ai_vision_label.setText(t("settings.ai.vision_model"))
-        self.ai_limits_label.setText(t("settings.ai.limits"))
         self.ai_timeout_label.setText(t("settings.ai.timeout"))
         self.ai_timeout.setToolTip(t("settings.ai.timeout_tip"))
         self.ai_unload_label.setText(t("settings.ai.unload"))
@@ -843,6 +793,7 @@ class SettingsPage(QWidget):
         self.ai_test.setText(t("settings.ai.test"))
         self.ai_note.setText(t("settings.ai.note"))
         self.ai_status.setText(t(self._ai_text[0], **self._ai_text[1]))
+        self.data_folder.retranslate()
         self.backup_group.setTitle(t("backup.title"))
         self.backup_note.setText(t("backup.note"))
         self.backup_button.setText(t("backup.create"))
@@ -863,7 +814,11 @@ class MainWindow(QMainWindow):
         self._data_dir = Path(data_dir)
         self._ocr_state = "checking"
         self._tasks: list[BackgroundTask] = []
-        self.tokens = apply_theme(self)
+        prefs = UiPrefs.load(self._data_dir if data_dir else None)
+        self.animations = prefs.animations
+        # the chosen theme (05L rev 2); the style sheet follows once the widgets exist
+        self.tokens = apply_theme(self, resolve_theme(prefs.theme), style_sheet=False)
+        set_number_language(tr.language)
         self.nav = Sidebar(NAV_ENTRIES, self.tokens)
         self.header = HeaderBar(self.tokens)
         self.home = HomePage(tr, self.tokens)
@@ -886,7 +841,8 @@ class MainWindow(QMainWindow):
         self.nav.currentRowChanged.connect(self._page_changed)
         self.header.job_clicked.connect(lambda: self.nav.setCurrentRow(NEW_ANALYSIS))
         self.home.new_inspection_requested.connect(lambda: self.nav.setCurrentRow(NEW_ANALYSIS))
-        self.home.demo_requested.connect(self.run_demo)
+        self.settings.data_folder.demo_requested.connect(self.run_demo)
+        self.home.show_history_requested.connect(lambda: self.nav.setCurrentRow(HISTORY))
         self.home.open_run_requested.connect(self.open_run)
         self.home.files_dropped.connect(self.open_files)
         self.history.refresh_requested.connect(self.refresh_runs)
@@ -903,12 +859,20 @@ class MainWindow(QMainWindow):
         self.assistant.open_run_requested.connect(self.open_run)
         self.assistant.open_part_requested.connect(self.open_part)
         self.assistant.open_drawing_requested.connect(self.open_drawing)
+        self.assistant.open_settings_requested.connect(lambda: self.nav.setCurrentRow(SETTINGS))
+        self.assistant.test_connection_requested.connect(self._test_ai_from_assistant)
         self.reference.changed.connect(self.refresh_disk_usage)
         self.reference.upload.state_changed.connect(self._sync_jobs)
         self.new_analysis.job_state_changed.connect(self._sync_jobs)
         self.new_analysis.batch.state_changed.connect(self._sync_jobs)
         self.settings.language_changed.connect(self.set_language)
         self.settings.ocr_state.connect(self._set_ocr_state)
+        self.settings.theme_changed.connect(self.set_theme_choice)
+        self.settings.animations_changed.connect(self.set_animations)
+        # 05L rev 2: signed-in user (self-reported; not authentication)
+        self.header.switch_action.triggered.connect(lambda: self.sign_out(switch=True))
+        self.header.sign_out_action.triggered.connect(lambda: self.sign_out(switch=False))
+        SESSION.subscribe(self._session_changed)
 
         content = QWidget()
         content_layout = QVBoxLayout(content)
@@ -949,8 +913,11 @@ class MainWindow(QMainWindow):
             self._shortcut(f"Ctrl+{row + 1}", lambda r=row: self.nav.setCurrentRow(r))
         self._shortcut("Ctrl+N", lambda: self.nav.setCurrentRow(NEW_ANALYSIS))
         self._shortcut("Ctrl+B", lambda: self.nav.set_collapsed(not self.nav.collapsed))
+        # 05L: every page fits 1280x720 with the Windows task bar (1920x1080 at 150 % display scaling).
         self.setMinimumSize(960, 600)
-        self.resize(1280, 760)
+        self.resize(1366, 768)
+        install_style_sheet()  # once, now that the widgets exist (see theme.install_app_theme)
+        self.set_animations(self.animations)
         self.nav.setCurrentRow(HOME)
         self.retranslate()
         self.refresh_runs()
@@ -978,6 +945,21 @@ class MainWindow(QMainWindow):
         elif row == ASSISTANT:  # 06B: settings and part list read when shown; no AI request
             self.assistant.refresh()
         self.header.title.setText(self._tr.t(PAGE_KEYS[row]))
+        if self.animations and self.isVisible():
+            self._fade_in(self.stack.currentWidget())
+
+    def _fade_in(self, page: QWidget) -> None:
+        """Short fade of the new page (05L rev 2; off in Settings). The effect is removed afterwards."""
+        effect = QGraphicsOpacityEffect(page)
+        page.setGraphicsEffect(effect)
+        animation = QPropertyAnimation(effect, b"opacity", page)
+        animation.setDuration(140)
+        animation.setStartValue(0.35)
+        animation.setEndValue(1.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.finished.connect(lambda: page.setGraphicsEffect(None))
+        animation.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        self._fade = animation
 
     # -- navigation helpers ------------------------------------------------------------
     def open_run(self, run_id: str) -> None:
@@ -987,6 +969,12 @@ class MainWindow(QMainWindow):
     def open_part(self, part_id: str) -> None:
         self.nav.setCurrentRow(PARTS)
         self.parts.select_part(part_id)
+
+    def _test_ai_from_assistant(self) -> None:
+        """From the assistant's state screen: show the local AI settings and test the connection (asked for)."""
+        self.nav.setCurrentRow(SETTINGS)
+        self.settings.show_category("ai")
+        self.settings.check_ai()
 
     def open_drawing(self, document_id: str) -> None:
         self.nav.setCurrentRow(DRAWINGS)
@@ -1044,7 +1032,7 @@ class MainWindow(QMainWindow):
         if any(task.running for task in self._tasks):
             return
         task = BackgroundTask(lambda: folder_usage(self._data_dir), self)
-        task.done.connect(self.home.set_disk_usage)
+        task.done.connect(self.settings.data_folder.set_disk_usage)
         task.done.connect(lambda *_a: self._tasks.remove(task) if task in self._tasks else None)
         self._tasks.append(task)
         task.start()
@@ -1052,16 +1040,20 @@ class MainWindow(QMainWindow):
     def set_language(self, language: str) -> None:
         if language != self._tr.language:
             self._tr.set_language(language)
+            set_number_language(language)
             self.retranslate()
 
     def retranslate(self) -> None:
         t = self._tr.t
         self.setWindowTitle(f"{t('app.title')} {__version__}")
         self.nav.set_texts([t(key) for key in PAGE_KEYS], {g: t(g) for g in NAV_GROUPS},
-                           t("nav.toggle_tip"))
+                           t("nav.toggle_tip"), t("brand.product_line"))
         for page in self.pages:
             page.retranslate()  # type: ignore[attr-defined]
         self.header.title.setText(t(PAGE_KEYS[max(self.nav.currentRow(), 0)]))
+        self.header.switch_action.setText(t("session.switch"))
+        self.header.sign_out_action.setText(t("session.sign_out"))
+        self._session_changed(SESSION.user)
         self._render_job()
         self.offline_label.setText(t("status.offline_short"))
         self.offline_label.setToolTip(t("status.offline"))
@@ -1091,6 +1083,7 @@ class MainWindow(QMainWindow):
         self.parts.wait_for_tasks()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        SESSION.unsubscribe(self._session_changed)  # a closed window no longer follows the user
         # Do not leave a worker thread running: cancel and wait (saving is atomic).
         self.new_analysis.cancel_job()
         self.new_analysis.wait_for_job()
@@ -1105,9 +1098,82 @@ class MainWindow(QMainWindow):
         self.wait_for_tasks()
         super().closeEvent(event)
 
+    # -- session (05L rev 2) -------------------------------------------------------------------------
+    def running_jobs(self) -> list[str]:
+        """Translation keys of work still running (sign-out waits for them, never cancels silently)."""
+        busy = []
+        if self.new_analysis.running:
+            busy.append("session.busy.analysis")
+        if self.new_analysis.batch.running:
+            busy.append("session.busy.batch")
+        if self.reference.upload.running:
+            busy.append("session.busy.upload")
+        if self.settings._backup_busy:  # noqa: SLF001 - same package
+            busy.append("session.busy.backup")
+        return busy
+
+    def sign_out(self, *, switch: bool, ask: bool = True, login: Any = None) -> bool:
+        """Change user (``switch``) or sign out. Refused while work runs; asks before leaving.
+
+        ``login`` replaces the sign-in dialog (tests); it gets ``switching`` and returns the result code."""
+        t = self._tr.t
+        busy = self.running_jobs()
+        if busy:
+            QMessageBox.warning(self, t("session.busy_title"),
+                                t("session.busy_text", jobs=", ".join(t(k) for k in busy)))
+            return False
+        if ask:
+            answer = QMessageBox.question(
+                self, t("session.switch" if switch else "session.sign_out"),
+                t("session.confirm_switch" if switch else "session.confirm_sign_out"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
+        previous = SESSION.user
+        if not switch:
+            SESSION.sign_out()
+            self.hide()
+        if login is None:
+            dialog = LoginDialog(self._tr, None if not switch else self, switching=switch)
+            dialog.language_changed.connect(self.set_language)
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        else:
+            accepted = bool(login(switch))
+        if not accepted:
+            if switch:
+                return False
+            self.close()  # signed out and nobody signed in: the program ends
+            return True
+        if previous is None or SESSION.user != previous:
+            self.assistant.clear_chat()  # the chat belongs to the previous user's session
+        self.nav.setCurrentRow(HOME)
+        self.show()
+        return True
+
+    def _session_changed(self, user: Any) -> None:
+        t = self._tr.t
+        self.header.user.setText(user.full_name if user else t("session.nobody"))
+        self.home.set_user_name(user.full_name if user else "")
+        self.header.user.setToolTip(t("session.user_tip"))
+        for page in (self.drawings, self.library):
+            page.retranslate()  # read-only "recorded by" labels
+
+    # -- appearance (05L rev 2) ------------------------------------------------------------------------
+    def set_theme_choice(self, choice: str) -> None:
+        # re-styling every widget takes a moment (about 1 s on a slow machine): show a wait cursor
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            self.tokens = set_theme(choice)
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def set_animations(self, enabled: bool) -> None:
+        self.animations = bool(enabled)
+        self.home.hero.set_animated(self.animations)
+
     def run_demo(self) -> None:
         run = self._service.run_synthetic_demo()
-        self.home.show_message("home.demo_done", verdict=run.scoped_verdict.verdict.value)
+        self.settings.data_folder.show_message("home.demo_done", verdict=run.scoped_verdict.verdict.value)
         self.refresh_runs()
 
 

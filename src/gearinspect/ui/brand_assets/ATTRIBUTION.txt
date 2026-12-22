@@ -1,0 +1,29 @@
+GearInspect AI - visual identity assets
+========================================
+
+GearInspect AI is an independent engineering tool. It is not an officially approved
+Baykar product. The Baykar name and logo are trademarks of Baykar; they are used here
+for the internal corporate look of the tool at the user's request (decision 2026-12-22,
+repository private). Do not redistribute this folder outside that context.
+
+baykar_logo.svg
+  Source: official Baykar website (https://baykartech.com, site logo file).
+  Trademark of Baykar. Shipped unmodified (recoloured only at render time).
+
+hero_tb3.jpg
+  "Bayraktar TB3 on the runway of TCG Anadolu - 1" by Ata Barış, 17 April 2023 (own work).
+  https://commons.wikimedia.org/wiki/File:Bayraktar_TB3_on_the_runway_of_TCG_Anadolu_-_1.jpg
+  Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Changes: resized to 1600 px wide and re-encoded as JPEG. The adapted file is
+  shared under the same licence (CC BY-SA 4.0).
+
+akinci.jpg
+  "Bayraktar Akıncı TurkishArmy Teknofest2021 (1)" by CeeGee, 24 September 2021 (own work).
+  https://commons.wikimedia.org/wiki/File:Bayraktar_Ak%C4%B1nc%C4%B1_TurkishArmy_Teknofest2021_(1).jpg
+  Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Changes: resized to 1600 px wide and re-encoded as JPEG. The adapted file is
+  shared under the same licence (CC BY-SA 4.0).
+
+No file here is downloaded at runtime.

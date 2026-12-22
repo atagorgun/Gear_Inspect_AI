@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -19,16 +20,21 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSplitter,
     QTableWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from gearinspect.app.session import author as session_author
 from gearinspect.app.library import AccessStatus, LibraryAuthority, LibraryCategory, LibraryError, LibraryImport
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 
 from .common import heading, item
+from .svg_icons import icon
+from .theme import tokens
+from .widgets import FormDialog, session_label
 
 _log = logging.getLogger(__name__)
 DOC_COLUMNS = ("library.col.title", "library.col.edition", "library.col.category", "library.col.authority",
@@ -64,10 +70,9 @@ class LibraryPage(QWidget):
         self.access = QComboBox()
         for s in AccessStatus:
             self.access.addItem("", s.value)
-        self.imported_by = QLineEdit()
+        self.imported_by = session_label()  # 05L rev 2: the signed-in user, read-only
         self.note = QLineEdit()
         self.authorized = QCheckBox()
-        self.authorized.setMinimumWidth(120)  # long text must not widen the window (tooltip has it all)
         self.import_button = QPushButton()
         self.import_button.clicked.connect(self.import_selected)
         self._labels = {k: QLabel() for k in ("title", "edition", "category", "authority", "access",
@@ -85,26 +90,73 @@ class LibraryPage(QWidget):
         form.addRow(self.import_button)
         self.import_group.setLayout(form)
 
+        # 05L: the add form opens on demand; the library and its search fill the page
+        self.form_message = QLabel()
+        self.form_message.setObjectName("warningBanner")
+        self.form_message.setWordWrap(True)
+        self.form_message.setVisible(False)
+        self.import_dialog = FormDialog(self, "", "", "", lambda: self.import_selected() is not None)
+        self.import_dialog.body.addWidget(self.import_group)
+        self.import_dialog.body.addWidget(self.form_message)
+        self.add_button = QPushButton()
+        self.add_button.setObjectName("primary")
+        tk = tokens()
+        self.add_button.setIcon(icon("file-plus", "#ffffff", None, tk.icon_size))
+        self.add_button.clicked.connect(self.open_import_dialog)
+
         self.docs_table = QTableWidget(0, len(DOC_COLUMNS))
         self.search_box = QLineEdit()
+        self.search_box.setClearButtonEnabled(True)
+        self.search_box.addAction(icon("search", tk.text_muted, None, tk.icon_size),
+                                  QLineEdit.ActionPosition.LeadingPosition)
         self.search_box.returnPressed.connect(self.search)
         self.search_button = QPushButton()
         self.search_button.clicked.connect(self.search)
         self.search_mode = QLabel()
+        self.search_mode.setObjectName("muted")
         self.search_mode.setWordWrap(True)
         self.hits_table = QTableWidget(0, len(HIT_COLUMNS))
+        for table in (self.docs_table, self.hits_table):
+            table.setAlternatingRowColors(True)
+            table.setShowGrid(False)
+            table.verticalHeader().setVisible(False)
+            table.horizontalHeader().setStretchLastSection(True)
+            table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.message = QLabel()
+        self.message.setObjectName("infoBanner")
         self.message.setWordWrap(True)
+        self.message.setVisible(False)
+        self.notice.setObjectName("warningBanner")  # the library is reference text, never a rule
         search_row = QHBoxLayout()
         search_row.addWidget(self.search_box, 1)
         search_row.addWidget(self.search_button)
+        search_row.addSpacing(12)
+        search_row.addWidget(self.add_button)
+        self.docs_title, self.hits_title = QLabel(), QLabel()
+        self.docs_title.setObjectName("sectionTitle")
+        self.hits_title.setObjectName("sectionTitle")
+        docs_box, hits_box = QWidget(), QWidget()
+        dl = QVBoxLayout(docs_box)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.addWidget(self.docs_title)
+        dl.addWidget(self.docs_table, 1)
+        hl = QVBoxLayout(hits_box)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.addWidget(self.hits_title)
+        hl.addWidget(self.search_mode)
+        hl.addWidget(self.hits_table, 1)
+        self.split = QSplitter(Qt.Orientation.Vertical)
+        self.split.addWidget(hits_box)
+        self.split.addWidget(docs_box)
+        self.split.setChildrenCollapsible(False)
 
         layout = QVBoxLayout(self)
-        for w in (self.heading, self.notice, self.import_group, self.docs_table):
-            layout.addWidget(w)
+        layout.setContentsMargins(16, 10, 16, 10)
+        layout.addWidget(self.heading)
+        layout.addWidget(self.notice)
         layout.addLayout(search_row)
-        for w in (self.search_mode, self.hits_table, self.message):
-            layout.addWidget(w)
+        layout.addWidget(self.split, 1)
+        layout.addWidget(self.message)
         self._hits: list[Any] = []
 
     # -- import --------------------------------------------------------------------
@@ -112,6 +164,12 @@ class LibraryPage(QWidget):
         name, _ = QFileDialog.getOpenFileName(self, self._tr.t("library.choose"), "", "PDF (*.pdf)")
         if name:
             self.set_file(Path(name))
+
+    def open_import_dialog(self) -> int:
+        self._set_message("")
+        self.imported_by.setText(session_author())
+        self.import_dialog.setWindowTitle(self._tr.t("library.import_group"))
+        return self.import_dialog.exec()
 
     def set_file(self, path: Path) -> None:
         self._file = path
@@ -128,7 +186,7 @@ class LibraryPage(QWidget):
             title=self.title.text(), edition=self.edition.text() or None,
             category=LibraryCategory(self.category.currentData()),
             authority=LibraryAuthority(self.authority.currentData()),
-            access_status=AccessStatus(self.access.currentData()), imported_by=self.imported_by.text(),
+            access_status=AccessStatus(self.access.currentData()), imported_by=session_author(),
             authorized=self.authorized.isChecked(), language=None, note=self.note.text() or None,
         )
         try:
@@ -185,6 +243,9 @@ class LibraryPage(QWidget):
     def _set_message(self, text: str) -> None:
         self._message = text
         self.message.setText(text)
+        self.message.setVisible(bool(text))
+        self.form_message.setText(text)  # shown inside the add form while it is open
+        self.form_message.setVisible(bool(text))
 
     def retranslate(self) -> None:
         t = self._tr.t
@@ -202,10 +263,18 @@ class LibraryPage(QWidget):
         self.authorized.setText(t("library.authorized"))
         self.authorized.setToolTip(t("library.authorized"))
         self.import_button.setText(t("library.import"))
+        self.import_button.setVisible(False)  # 05L: the dialog's own button imports
+        self.import_dialog.buttons.button(self.import_dialog.buttons.StandardButton.Ok).setText(t("library.import"))
+        self.import_dialog.buttons.button(self.import_dialog.buttons.StandardButton.Cancel).setText(
+            t("common.cancel"))
+        self.add_button.setText(t("library.add"))
+        self.docs_title.setText(t("library.docs_title"))
+        self.hits_title.setText(t("library.hits_title"))
         self.search_box.setPlaceholderText(t("library.search_placeholder"))
         self.search_button.setText(t("library.search"))
         self.search_mode.setText(t("library.mode_fts") if self._service.library_uses_fts()
                                  else t("library.mode_like"))
         self.message.setText(self._message)
+        self.message.setVisible(bool(self._message))
         self._render_docs()
         self._render_hits()

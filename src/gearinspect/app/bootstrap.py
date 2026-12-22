@@ -133,6 +133,26 @@ def _main(argv: list[str] | None) -> int:
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("GearInspect AI")
     app.setApplicationVersion(__version__)
+    # 05L rev 2: the chosen theme, then the sign-in screen (self-reported name; not authentication)
+    from gearinspect.app.session import SESSION, PROTOTYPE_PASSWORD
+    from gearinspect.app.ui_prefs import UiPrefs
+    from gearinspect.ui.login import LoginDialog
+    from gearinspect.ui.theme import install_app_theme, resolve_theme
+
+    install_app_theme(app, resolve_theme(UiPrefs.load(paths.root).theme))
+    login = LoginDialog(tr)
+    if args.smoke_test:  # exercise the real dialog with a synthetic user
+        login.first_name.setText("Smoke")
+        login.last_name.setText("Test")
+        login.password.setText(PROTOTYPE_PASSWORD)
+        if not login.try_sign_in():
+            _say("smoke test: sign-in failed", args.report)
+            return 4
+    elif login.exec() != login.DialogCode.Accepted:
+        context.engine.dispose()
+        _log.info("sign-in cancelled; GearInspect closed")
+        return 0
+    _log.info("signed in (self-reported name; not logged)")
     window = MainWindow(
         tr,
         AnalysisService(context.repository, paths, ocr=OcrProvider(install_dir=runtime.install_dir())),
@@ -146,7 +166,7 @@ def _main(argv: list[str] | None) -> int:
         window.close()
         context.engine.dispose()
         _say(f"gearinspect {runtime.version_text()}: smoke test OK (platform: {app.platformName()}, "
-             f"window: {title}, data dir: {paths.root})", args.report)
+             f"window: {title}, user: {SESSION.author()}, data dir: {paths.root})", args.report)
         return 0
     code = app.exec()
     context.engine.dispose()

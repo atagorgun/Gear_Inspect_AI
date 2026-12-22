@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 
 import pytest
+from conftest import sign_in_as
 
 if not os.environ.get("QT_QPA_PLATFORM"):
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -94,8 +95,9 @@ def test_history_drawing_tab_rows_evidence_and_summary(window, pair):
     h.select_requirement(str(req.id))
     assert "Teknik resim · Sayfa 1" in h.evidence_text.text()
     assert req.evidence[0].original_text in h.evidence_text.text()
-    pixmap = h.evidence_image.pixmap()
-    assert pixmap is not None and not pixmap.isNull()  # the drawing page, not the report page
+    # the drawing page, not the report page (05L: shown in the document viewer)
+    assert h.viewer.document_id == str(out.run.drawing.drawing.document_id) and h.viewer.highlight_item is not None
+    assert not h.viewer.snapshot().isNull()
     assert not h.correct_button.isEnabled() and not h.confirm_button.isEnabled()
     assert not h.confirm_requirement_button.isEnabled()  # already VERIFIED by the format reader
 
@@ -145,7 +147,7 @@ def test_library_page_import_and_search(window, pair):
     window.nav.setCurrentRow(3)
     assert "KURAL DEĞİLDİR" in lib.notice.text()
     lib.set_file(dp)
-    lib.imported_by.setText("Test")
+    sign_in_as("Test User")  # 05L rev 2: the importer's name comes from the session
     assert lib.import_selected() is None and "yetkinizi onaylamanız" in lib.message.text()
     lib.authorized.setChecked(True)
     assert lib.import_selected() is not None and lib.docs_table.rowCount() == 1

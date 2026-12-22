@@ -24,12 +24,12 @@ Deferred: drawing-only checklist, drawing inconsistency checks beyond conflicts 
 - S5 is re-scoped into subtasks 05A–05L (05L added 2026-12-18). Each subtask is one PR with its own Windows EXE for manual
   testing; the next subtask starts only after the user approves the previous one.
 - Order (updated 2026-12-19): 05A → 05B → 05C → 05D (done, in this order) → 05E → 05F → 05G → 05H →
-  05I → 05J (done 2026-12-19, PR #19) → **06A → 06B** (done; PR #20 merged 2026-12-22) → **05L** → 05K → S7 pilot; **06C** only after real reference data has
+  05I → 05J (done 2026-12-19, PR #19) → **06A → 06B** (done; PR #20 merged 2026-12-22) → **05L** (implemented 2026-12-22, PR #22 open, waiting for the Windows check) → 05K → S7 pilot; **06C** only after real reference data has
   accumulated, together with 04D (depends on 04D, 05G, 05K). 05E and 05F were planned in parallel with
   05C but were done after 05D; their dependencies (05A, 05B) were met either way, so no dependency changed.
   Dependencies are listed in `tasks/05_ui_and_data_management.md` and `tasks/06_local_ai.md`.
 
-## 05L — UI/UX, visual design and function improvements (2026-12-18, user decision; roadmap only)
+## 05L — UI/UX, visual design and function improvements (2026-12-18, user decision; implemented 2026-12-22)
 After 06B, before 05K. Scope:
 - professional, modern application design; every page re-evaluated visually and functionally
   (home, analyses, parts library, drawings, Reference Data Archive, statistics, AI chat);

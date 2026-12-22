@@ -6,7 +6,16 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from gearinspect.app import runtime
 from gearinspect.app.pipeline import JobOutcome, JobStatus
@@ -16,6 +25,9 @@ from gearinspect.persistence.parts_repository import PartRecordError
 
 from .batch_panel import BatchPanel
 from .common import heading
+from .shell import card
+from .svg_icons import icon
+from .theme import tokens
 from .jobs import AnalysisJob
 
 
@@ -51,28 +63,65 @@ class NewAnalysisPage(QWidget):
         self._link_text: tuple[str, dict[str, str]] | None = None
         self.setAcceptDrops(True)
 
-        self.heading = heading(QLabel())
-        self.notice = QLabel()
-        self.notice.setWordWrap(True)
+        self.heading = heading(QLabel())  # hidden: the header shows the page title
+        tk = tokens()
+        # 05L: single analysis and batch import are separate tabs; the single tab is three steps.
+        # step 1: measurement report
+        self.step_report = QLabel()
+        report_card, report = card(self.step_report)
+        self.drop_frame = QFrame()
+        self.drop_frame.setObjectName("dropZone")
+        self.drop_frame.setMinimumHeight(88)
+        self.drop_icon = QLabel()
+        self.drop_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.drop_icon.setPixmap(icon("upload", tk.accent, None, 28).pixmap(28, 28))
         self.drop_area = QLabel()
-        self.drop_area.setFrameShape(QFrame.Shape.StyledPanel)
         self.drop_area.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.drop_area.setMinimumHeight(70)
         self.drop_area.setWordWrap(True)  # long TR text on wide Windows fonts must not widen the page
         self.select_pdf = QPushButton()
+        self.select_pdf.setIcon(icon("folder-open", tk.text, None, tk.icon_size))
         self.select_pdf.clicked.connect(self._choose_file)
+        drop_layout = QVBoxLayout(self.drop_frame)
+        drop_layout.addWidget(self.drop_icon)
+        drop_layout.addWidget(self.drop_area)
+        select_row = QHBoxLayout()
+        select_row.addStretch(1)
+        select_row.addWidget(self.select_pdf)
+        select_row.addStretch(1)
+        drop_layout.addLayout(select_row)
         self.file_label = QLabel()
+        self.file_label.setWordWrap(True)
+        self.file_label.setObjectName("cardTitle")
+        self.notice = QLabel()
+        self.notice.setObjectName("muted")
+        self.notice.setWordWrap(True)
+        report.addWidget(self.drop_frame)
+        report.addWidget(self.file_label)
+        report.addWidget(self.notice)
+        # step 2: optional drawing
+        self.step_drawing = QLabel()
+        drawing_card, drawing = card(self.step_drawing)
         self.add_drawing = QPushButton()
+        self.add_drawing.setIcon(icon("drafting-compass", tk.text, None, tk.icon_size))
         self.add_drawing.clicked.connect(self._choose_drawing)
         self.clear_drawing = QPushButton()
         self.clear_drawing.clicked.connect(lambda: self.set_drawing(None))
         self.drawing_label = QLabel()
         self.drawing_label.setWordWrap(True)
-        drawing_row = QHBoxLayout()
-        drawing_row.addWidget(self.add_drawing)
-        drawing_row.addWidget(self.clear_drawing)
-        drawing_row.addStretch(1)
+        self.drawing_note = QLabel()
+        self.drawing_note.setObjectName("muted")
+        self.drawing_note.setWordWrap(True)
+        # one button per row: side by side they made the window too wide on small scaled screens
+        drawing.addWidget(self.add_drawing, 0, Qt.AlignmentFlag.AlignLeft)
+        drawing.addWidget(self.clear_drawing, 0, Qt.AlignmentFlag.AlignLeft)
+        drawing.addWidget(self.drawing_label)
+        drawing.addWidget(self.drawing_note)
+        drawing.addStretch(1)
+        # step 3: link and start
+        self.step_start = QLabel()
+        start_card, start = card(self.step_start)
         self.part_label = QLabel()
+        self.part_label.setObjectName("infoBanner")
         self.part_label.setWordWrap(True)
         self.clear_part = QPushButton()
         self.clear_part.clicked.connect(lambda: self.set_part_context(None))
@@ -81,36 +130,59 @@ class NewAnalysisPage(QWidget):
         part_row.addWidget(self.clear_part)
         self.start = QPushButton()
         self.start.setObjectName("primary")
+        self.start.setIcon(icon("play", "#ffffff", None, tk.icon_size))
         self.start.clicked.connect(self._start_clicked)
         self.cancel = QPushButton()
         self.cancel.clicked.connect(self.cancel_job)
         self.stage_label = QLabel()
+        self.stage_label.setObjectName("muted")
         self.result_label = QLabel()
         self.result_label.setWordWrap(True)
+        self.result_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.open_history = QPushButton()
+        self.open_history.setObjectName("flat")
         self.open_history.clicked.connect(self.show_history_requested)
         buttons = QHBoxLayout()
         buttons.addWidget(self.start)
         buttons.addWidget(self.cancel)
-        buttons.addStretch(1)
-        # 05F: several files or folders go to the batch queue below (processed one after another)
+        buttons.addWidget(self.stage_label, 1)
+        result_row = QHBoxLayout()
+        result_row.addWidget(self.result_label, 1)
+        result_row.addWidget(self.open_history, 0, Qt.AlignmentFlag.AlignTop)
+        start.addLayout(part_row)
+        start.addLayout(buttons)
+        start.addLayout(result_row)
+        steps = QHBoxLayout()
+        steps.setSpacing(10)
+        steps.addWidget(report_card, 3)
+        steps.addWidget(drawing_card, 2)
+        single = QWidget()
+        single_layout = QVBoxLayout(single)
+        single_layout.setContentsMargins(0, 10, 0, 0)
+        single_layout.setSpacing(10)
+        single_layout.addLayout(steps)
+        single_layout.addWidget(start_card)
+        single_layout.addStretch(1)
+        # 05F: several files or folders go to the batch queue (processed one after another)
         self.batch = BatchPanel(tr, service)
+        self.batch.title_key = ""  # the tab names it
+        self.batch.setFlat(True)
         self.external_busy = False  # 05G: the reference archive upload is running (one job at a time)
         self.batch.state_changed.connect(self._batch_state)
         self.batch.finished.connect(self.batch_finished)
         self.batch.open_run_requested.connect(self.open_run_requested)
+        batch_page = QWidget()
+        batch_layout = QVBoxLayout(batch_page)
+        batch_layout.setContentsMargins(0, 6, 0, 0)
+        batch_layout.addWidget(self.batch)
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.tabs.addTab(single, "")
+        self.tabs.addTab(batch_page, "")
         layout = QVBoxLayout(self)
-        for w in (self.heading, self.notice):
-            layout.addWidget(w)
-        layout.addLayout(part_row)
-        for w in (self.drop_area, self.select_pdf, self.file_label):
-            layout.addWidget(w)
-        layout.addLayout(drawing_row)
-        layout.addWidget(self.drawing_label)
-        layout.addLayout(buttons)
-        for w in (self.stage_label, self.result_label, self.open_history):
-            layout.addWidget(w)
-        layout.addWidget(self.batch, 1)
+        layout.setContentsMargins(16, 8, 16, 12)
+        layout.addWidget(self.heading)
+        layout.addWidget(self.tabs, 1)
         self._update_state()
 
     # -- file selection --------------------------------------------------------
@@ -121,6 +193,7 @@ class NewAnalysisPage(QWidget):
             self.set_file(Path(name))
 
     def set_file(self, path: Path) -> None:
+        self.tabs.setCurrentIndex(0)
         self._file = path
         self._outcome = None
         self._message_key = None
@@ -156,11 +229,19 @@ class NewAnalysisPage(QWidget):
 
     def add_to_queue(self, paths: list[Path]) -> int:
         added = self.batch.add_paths(paths)
+        self.tabs.setCurrentIndex(1)
+        self._render_tab_count()
         self._message_key = "new.added_to_queue"
         self.retranslate()
         return added
 
+    def _render_tab_count(self) -> None:
+        t = self._tr.t
+        count = len(self.batch.items)
+        self.tabs.setTabText(1, t("new.tab_batch", count=count) if count else t("new.tab_batch_empty"))
+
     def _batch_state(self) -> None:
+        self._render_tab_count()
         self._update_state()
         self.job_state_changed.emit()
 
@@ -267,8 +348,16 @@ class NewAnalysisPage(QWidget):
         self.heading.setText(t("new.heading"))
         self.notice.setText(t("new.notice"))
         self.drop_area.setText(t("new.drop_here"))
+        self.step_report.setText(t("new.step_report"))
+        self.step_drawing.setText(t("new.step_drawing"))
+        self.step_start.setText(t("new.step_start"))
+        self.drawing_note.setText(t("new.drawing_short"))  # 05L rev 2: details in the tool tip
+        self.drawing_note.setToolTip(t("new.drawing_tooltip"))
+        self.tabs.setTabText(0, t("new.tab_single"))
+        self._render_tab_count()
         self.select_pdf.setText(t("new.select_pdf"))
         self.file_label.setText(t("new.selected", name=self._file.name) if self._file else t("new.no_file"))
+        self.file_label.setToolTip(str(self._file) if self._file else "")
         self.add_drawing.setText(t("new.add_drawing"))
         self.add_drawing.setToolTip(t("new.drawing_tooltip"))
         self.clear_drawing.setText(t("new.clear_drawing"))

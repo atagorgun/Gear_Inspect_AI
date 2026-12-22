@@ -979,3 +979,143 @@ Gate: 06B done. Batch 06A–06B complete; stop here (05L, 05K, 04D and 06C not s
 - PR #20 merged to main (merge commit `e0f35e5`).
 - Next: 05L is not started. The user will set the UI/UX change list separately.
 
+
+## 2026-12-22 — 05L UI/UX redesign (`tasks/05l_ui_ux_review.md`)
+Plan approved by the user with decisions 1–9 (`docs/DECISIONS.md`, 2026-12-22, 05L). Six stage commits on
+`claude/optimistic-meitner-a0r9nm`, one PR, not merged.
+
+### Implemented
+1. Design system (`ui/theme.py`, `ui/widgets.py`): navy / blue / controlled red tokens, application-wide
+   light theme (Fusion, palette, light colour scheme), Segoe UI. Corporate identity (`ui/branding.py`,
+   `ui/brand_assets/`): Baykar logo, two CC BY-SA 4.0 photos with credits, the "not an officially approved
+   Baykar product" note. Decimal comma for Turkish in the display only (`ui/common.num`).
+2. Home (`ui/home_page.py`: hero, indicators, recent analyses, pending items) and New analysis
+   (Single / Batch tabs). Demo and data folder moved to Settings.
+3. Analyses list / detail screens (`ListDetail`, state kept on return); document viewer
+   (`ui/pdf_viewer.py`, pypdfium2): wheel zoom, pan, fit, pages, region outline, separate window,
+   hideable resizable panel. `services.page_count`.
+4. Parts and Drawings list / detail; drawing part link form on demand; drawings use the viewer.
+5. Standards and documents (import form on demand); Reference archive (upload tab, detail screen).
+6. Assistant chat (plain-text bubbles, session memory only, New chat, state screen with Go to Settings /
+   Test connection); Settings in six categories.
+- QA fixes: invisible check box / radio indicators under the theme; Reference archive metadata labels never
+  shown; stale OCR check overwriting a newer program choice; AI limits row and other pages too wide for
+  1280×720; detail headers wrap their actions; style sheet installed after the widgets are built.
+- Icons: 25 Lucide icons added (byte-identical, lucide-static 1.94.0; 43 in all; unused ones removed).
+- No change to frozen readers (hashes checked: klingelnberg e8bdfbd0b7fd, base 421ab81e543b, registry
+  2310bc144e5c, cells 06c2bca267e4, tesseract 91f68475feb7), the engine, domain, history or migrations.
+
+### Tests
+- New `tests/test_05l_ui.py` covers:
+  - theme under a dark system palette, brand assets and attribution, decimal comma, tokens;
+  - Home and the New analysis tabs;
+  - list/detail state kept on return, viewer zoom, pan, window and preview toggle;
+  - Parts, Drawings, Library and Reference screens;
+  - the assistant state screen, Settings categories, check box indicator style and header wrap.
+- `test_05a_shell::test_every_page_fits_common_screens` now also covers 1280×720 and 1536×864 (Windows scaling).
+- Adapted tests keep their strength: the evidence image became the viewer (document, page, outline,
+  red pixels in its snapshot); assistant answer bubbles; Settings categories; built-in self-test checks the viewer.
+- Python 3.12: 983 passed, 1 skipped (PyInstaller not installed in `.venv`). Python 3.13: 984 passed.
+- `--smoke-test`, `--self-test` and the Linux build (`packaging/build.py`, BUILD OK): passed.
+
+### Performance (offscreen, this container)
+- Main window construction and first show: about 0.45 s (main before 05L: about 0.29 s; before the
+  style-sheet change about 1.1 s).
+- Page switch 1–33 ms; opening an analysis about 76 ms; first row → evidence render about 170 ms, then about 10 ms.
+
+### Known gaps
+- No real local model tested (assistant chat only with the scripted provider and fake runtime).
+- Windows display scaling is checked by layout minimum sizes (Linux and Windows CI) and screenshots on
+  Linux; the user's manual check at 100 / 125 / 150 % is still needed (`docs/MANUAL_TEST_05L.md`).
+- 1366×768 at 125 % scaling (about 1093×614 logical) is below the window minimum (960×600 fits, but
+  Home needs about 620 px height); not a target of this task.
+
+Delivered as PR #22.
+
+Gate: 05L implemented; waiting for Windows CI, the user's manual check and merge. 05K not started.
+
+## 2026-12-22 — 05L revision 2 (user's Windows check of PR #22)
+User finding and requests: Windows check passed for colours, logo and design. Requested changes:
+- simpler screens;
+- light / dark / system theme;
+- stronger corporate identity, with optional animations;
+- a sign-in screen;
+- a fix for "New part does nothing".
+Decisions: `docs/DECISIONS.md` (2026-12-22, revision 2). Same PR #22, not merged.
+
+### Implemented
+- **Session and sign-in:**
+  - New modules: `app/session.py` (memory only; shared prototype password `admin`; NOT authentication) and `ui/login.py` (sign-in screen).
+  - `app/bootstrap.py` shows the sign-in before the main window. `--smoke-test` signs in through the real dialog.
+  - User menu in the header: change user, sign out. Both are refused while work runs and ask before discarding input.
+  - Every per-form name field was removed. The name comes from the session, and dialogs show it read-only:
+    - Parts, Drawings link form, Reference archive, library import;
+    - review, correction and gear dialogs;
+    - archive and labels dialogs.
+  - Old records are unchanged.
+- **Root cause of "New part does nothing":** the name field was on the part detail screen, while the button sat on the list screen. Fixed by the session name. A new part now opens in its card. Without a signed-in user, a clear message is shown.
+- **Themes:**
+  - Dark tokens in `ui/theme.py`. `set_theme` applies light, dark or system at runtime.
+  - Settings → Appearance has a theme choice and an animations switch, saved in `settings/ui.json` (`app/ui_prefs.py`).
+  - Icons are drawn in theme colours at paint time; charts use tokens.
+  - The PDF viewer background is a token; pages are not recoloured.
+- **Identity and animation:**
+  - Corporate rule under the page title; red edge on detail headers.
+  - Blueprint texture (QPainter) on empty states, the Home hero and the sign-in screen.
+  - Slow gear animation in the hero (only while visible) and a 140 ms page fade; both can be turned off.
+  - Home greets the user.
+- **Simplification:**
+  - The independence note now appears only in Settings → About. About is a new category with version, prototype sign-in note and credits.
+  - Shorter texts: assistant notice, reference intro, drawing scope, settings notes, dialog notes.
+  - Removed: "no automatic start" and "double-click to open" texts (now tool tips), the part card table notes (now tool tips), and texts that asked for a name.
+  - Critical warnings are unchanged.
+- **Icons:** `circle-user`, `eye`, `eye-off`, `log-out` and `users` added from the local lucide-static 1.94.0 copy (48 icons).
+- **Performance:**
+  - The style sheet is removed while the main window is built: window construction and show take about 0.37 s again, instead of 1.1 s after the sign-in screen.
+  - A theme switch takes about 1.5 s here (Qt re-styles every widget), with a wait cursor.
+- **Robustness:**
+  - Session listeners whose window was deleted are dropped.
+  - A closed main window unsubscribes from the session.
+- **Unchanged:**
+  - frozen readers (hashes checked);
+  - engine, domain, persistence, rules, AI and Ollama code (no diff against main);
+  - verdict separation and history.
+
+### Tests
+- New `tests/test_05l_rev2.py` (21 cases) covers:
+  - name and password validation, and the session kept in memory only;
+  - sign-in dialog errors, show/hide password, Enter key and language;
+  - no name fields left, and dialogs show the session name;
+  - New part end to end, with and without a user;
+  - old records keep their author after a user change;
+  - change user and sign out (including cancel), and refusal while work runs;
+  - WCAG AA contrast and distinct verdict colours in both themes;
+  - runtime theme switch reaches palette, style sheet, orphan pop-ups and icons; every page is shown in dark;
+  - theme saved and used at the next start, system theme, broken prefs file;
+  - PDF page pixels identical in light and dark;
+  - animations off;
+  - independence note only in About, with critical warnings still visible.
+- Adapted tests (same checks, session instead of typed name):
+  - `test_05c`, `test_05d`, `test_05e`, `test_05g`, `test_ui_s4`;
+  - `test_05l_ui` (About category; note not on Home).
+- `tests/conftest.py`:
+  - `sign_in_as()`;
+  - every test starts with nobody signed in and ends with the light theme;
+  - closed leftover windows are deleted after each test (otherwise theme switches re-style hundreds of dead windows).
+- Python 3.12 (`QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`):
+  1004 passed, 1 skipped (PyInstaller not installed in `.venv`). Python 3.13 (same with `.venv313`): 1005 passed.
+- `--smoke-test` (signs in through the real dialog), `--self-test` (`"ok": true`) and the Linux build
+  (`.venv313/bin/python packaging/build.py`: BUILD OK, packaged smoke test OK): passed.
+- Screenshots of the sign-in screen and all pages in light and dark at 1366×728 checked by eye. Found and fixed:
+  - white icons turned dark in the dark theme;
+  - a slow start after the sign-in screen.
+
+### Known gaps
+- "Use the system theme" follows Windows when the program starts or the option is chosen, not live
+  while the program runs.
+- Theme switch takes about 1.5 s in this container.
+- Sign-in is a prototype only (shared password).
+- No real local model tested (05K).
+
+Gate: revision 2 implemented in PR #22; waiting for Windows CI, the user's manual check
+(`docs/MANUAL_TEST_05L.md`, "İkinci revizyon") and merge. 05K not started.

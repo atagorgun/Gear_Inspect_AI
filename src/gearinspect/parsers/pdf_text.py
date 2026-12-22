@@ -223,6 +223,17 @@ def render_page_for_ocr(data: bytes, page_index: int, *, dpi: int) -> tuple[byte
         pdf.close()
 
 
+def page_count(data: bytes) -> int:
+    """Number of pages (05L document viewer)."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(data)
+    try:
+        return len(pdf)
+    finally:
+        pdf.close()
+
+
 def render_page_png(data: bytes, page_index: int, *, scale: float = 2.0) -> bytes:
     """Render one page to PNG bytes (for the evidence viewer). No rotation applied."""
     import pypdfium2 as pdfium

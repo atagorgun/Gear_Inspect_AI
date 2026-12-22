@@ -8,7 +8,6 @@ from typing import Any
 from uuid import UUID
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -29,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gearinspect.app.session import author as session_author
 from gearinspect.ai.provider import AICancelled
 from gearinspect.app import analysis_list
 from gearinspect.app.analysis_list import RunFilter, RunRow
@@ -48,8 +48,6 @@ from .common import drawing_summary_text, heading, item, limits_text, requiremen
 from .gear_view import (
     GEAR_COLUMNS,
     NO_VALUE as _NO_VALUE,
-    RENDER_SCALE,
-    evidence_crop,
     evidence_dict,
     gear_name,
     gear_rows,
@@ -59,7 +57,11 @@ from .gear_view import (
 )
 from .analysis_filters import ArchiveDialog, FilterPanel, LabelsDialog
 from .dialogs import ExplanationDialog, GearValueDialog, ReviewDialog, explanation_text
+from .pdf_viewer import PdfViewer, ViewerWindow, open_viewer_window
+from .svg_icons import icon
 from .tasks import BackgroundTask
+from .theme import tokens
+from .widgets import DetailHeader, ListDetail, icon_button, set_tone
 
 _log = logging.getLogger(__name__)
 RUN_COLUMNS = ("history.col.date", "history.col.data", "history.col.program", "history.col.drawing",
@@ -81,27 +83,31 @@ class VerdictCard(QFrame):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setObjectName("card")
+        self.setObjectName("verdictCard")
         self.title = QLabel()
-        self.title.setObjectName("cardTitle")
+        self.title.setObjectName("sectionTitle")
         self.value = QLabel()
         self.value.setObjectName("verdictValue")
+        self.value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.note = QLabel()
         self.note.setObjectName("muted")
         self.note.setWordWrap(True)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 4, 8, 4)
-        layout.setSpacing(2)
+        layout.setContentsMargins(10, 6, 10, 8)
+        layout.setSpacing(3)
         layout.addWidget(self.title)
-        layout.addWidget(self.value)
+        value_row = QHBoxLayout()
+        value_row.addWidget(self.value)
+        value_row.addStretch(1)
+        layout.addLayout(value_row)
         layout.addWidget(self.note)
+        layout.addStretch(1)
 
     def show_verdict(self, title: str, text: str, code: str | None, note: str) -> None:
         self.title.setText(title)
         self.value.setText(text)
-        self.value.setProperty("tone", _tone(code))
-        self.value.style().unpolish(self.value)
-        self.value.style().polish(self.value)
+        set_tone(self.value, _tone(code))
+        set_tone(self, _tone(code))
         self.note.setText(note)
 
 RESULT_COLUMNS = ("results.col.parameter", "results.col.tooth", "results.col.flank", "results.col.raw",
@@ -135,7 +141,6 @@ class HistoryPage(QWidget):
         self._selected_gear: str | None = None  # drawing gear data field selected in the gear tab
         self._gear_info: DrawingInfo | None = None
         self._snapshot: dict[str, Any] | None = None
-        self._page_cache: dict[tuple[str, int], bytes | None] = {}
         self._message: str = ""
         self._tasks: list[BackgroundTask] = []
         self.last_explanation: str | None = None
@@ -198,8 +203,16 @@ class HistoryPage(QWidget):
         drawing_tab = QWidget()
         dt_layout = QVBoxLayout(drawing_tab)
         dt_layout.setContentsMargins(0, 0, 0, 0)
-        dt_layout.addWidget(self.drawing_summary)
-        dt_layout.addWidget(self.drawing_table, 1)
+        summary_scroll = QScrollArea()
+        summary_scroll.setWidgetResizable(True)
+        summary_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        summary_scroll.setWidget(self.drawing_summary)
+        drawing_split = QSplitter(Qt.Orientation.Vertical)
+        drawing_split.addWidget(summary_scroll)
+        drawing_split.addWidget(self.drawing_table)
+        drawing_split.setStretchFactor(1, 1)
+        drawing_split.setSizes([110, 300])
+        dt_layout.addWidget(drawing_split, 1)
         self.tabs = QTabWidget()
         self.tabs.addTab(self.results_table, "")
         self.tabs.addTab(drawing_tab, "")
@@ -231,12 +244,10 @@ class HistoryPage(QWidget):
         self.evidence_text = QLabel()
         self.evidence_text.setWordWrap(True)
         self.evidence_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.evidence_image = QLabel()
-        self.evidence_image.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        scroll = QScrollArea()
-        self._evidence_scroll = scroll
-        scroll.setWidget(self.evidence_image)
-        scroll.setWidgetResizable(True)
+        # 05L: the stored source page in a zoomable viewer; a selected row's region is outlined
+        self.viewer = PdfViewer(tr, self._render_page, self._page_count)
+        self.viewer.open_window_requested.connect(self.open_viewer_window)
+        self._viewer_window: ViewerWindow | None = None
         self.confirm_button = QPushButton()
         self.confirm_button.clicked.connect(lambda: self._review("confirm"))
         self.correct_button = QPushButton()
@@ -256,50 +267,55 @@ class HistoryPage(QWidget):
         self.message = QLabel()
         self.message.setWordWrap(True)
 
-        top = QHBoxLayout()
-        top.addWidget(self.heading)
-        top.addStretch(1)
-        top.addWidget(self.attach_drawing_button)
-        top.addWidget(self.explain_button)
-        top.addWidget(self.export_language)
-        top.addWidget(self.export_button)
-        top.addWidget(self.refresh)
-        # Short rows (05A) so the evidence pane stays narrow enough for 1366-pixel screens:
-        # report values; drawing confirmations; drawing corrections and additions.
-        actions = QVBoxLayout()
-        for group in ((self.confirm_button, self.correct_button, self.cross_check_button),
-                      (self.confirm_requirement_button, self.confirm_gear_button),
-                      (self.correct_gear_button, self.add_gear_button)):
-            row = QHBoxLayout()
-            for button in group:
-                row.addWidget(button)
-            row.addStretch(1)
-            actions.addLayout(row)
-        evidence = QWidget()
-        ev_layout = QVBoxLayout(evidence)
-        ev_layout.setContentsMargins(0, 0, 0, 0)
-        ev_layout.addWidget(self.evidence_text)
-        ev_layout.addLayout(actions)
-        ev_layout.addWidget(scroll, 1)
-        lower = QSplitter(Qt.Orientation.Horizontal)
-        lower.addWidget(self.tabs)
-        lower.addWidget(evidence)
-        lower.setSizes([650, 450])
+        self.message.setObjectName("infoBanner")
+        self.message.setVisible(False)
+        tk = tokens()
+        # -- list screen (05L): full width; double-click or Enter opens the detail screen --------
+        self.refresh.setIcon(icon("refresh-cw", tk.text, None, tk.icon_size))
+        self.filter_toggle.setIcon(icon("funnel", tk.text, tk.accent_hover, tk.icon_size))
+        self.filter_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.filter_toggle.setObjectName("button")
+        self.search.addAction(icon("search", tk.text_muted, None, tk.icon_size), QLineEdit.ActionPosition.LeadingPosition)
+        self.open_button = QPushButton()
+        self.open_button.setObjectName("primary")
+        self.open_button.clicked.connect(self.open_selected)
+        self.runs_table.cellActivated.connect(lambda _r, _c: self.open_selected())
+        self.runs_table.cellDoubleClicked.connect(lambda _r, _c: self.open_selected())
+        self.runs_table.setAlternatingRowColors(True)
+        self.runs_table.verticalHeader().hide()
+        self.runs_table.setShowGrid(False)
+        self.runs_table.setWordWrap(False)
+        self.runs_table.horizontalHeader().setStretchLastSection(True)
         list_bar = QHBoxLayout()
         list_bar.addWidget(self.search, 1)
         list_bar.addWidget(self.filter_toggle)
-        list_bar.addWidget(self.count_label)
-        list_bar.addWidget(self.export_list_button)
-        list_bar.addWidget(self.prev_page)
-        list_bar.addWidget(self.page_label)
-        list_bar.addWidget(self.next_page)
-        upper = QWidget()
-        up_layout = QVBoxLayout(upper)
+        list_bar.addWidget(self.refresh)
+        list_bar.addWidget(self.open_button)
+        page_bar = QHBoxLayout()
+        page_bar.addWidget(self.count_label, 1)
+        page_bar.addWidget(self.export_list_button)
+        page_bar.addWidget(self.prev_page)
+        page_bar.addWidget(self.page_label)
+        page_bar.addWidget(self.next_page)
+        list_screen = QWidget()
+        up_layout = QVBoxLayout(list_screen)
         up_layout.setContentsMargins(0, 0, 0, 0)
         up_layout.addLayout(list_bar)
         up_layout.addWidget(self.filter_panel)
         up_layout.addWidget(self.runs_table, 1)
+        up_layout.addLayout(page_bar)
+        self.runs_table.setMinimumHeight(110)
+        # -- detail screen: header, three separate verdicts, tabs | evidence and document ----------
+        self.detail_header = DetailHeader()
+        self.detail_header.back.connect(self.show_list)
+        self.preview_toggle = icon_button("panel-right-close", checkable=True)
+        self.preview_toggle.setChecked(True)
+        self.preview_toggle.toggled.connect(self.set_preview_visible)
+        for w in (self.attach_drawing_button, self.explain_button, self.export_language, self.export_button,
+                  self.preview_toggle):
+            self.detail_header.actions.addWidget(w)
         cards = QHBoxLayout()
+        cards.setSpacing(8)
         for key in CARD_KEYS:
             cards.addWidget(self.cards[key], 1)
         side = QVBoxLayout()
@@ -307,22 +323,53 @@ class HistoryPage(QWidget):
         side.addWidget(self.archive_button)
         side.addStretch(1)
         cards.addLayout(side)
+        self.summary.setObjectName("muted")
+        self.summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.tabs.setDocumentMode(True)
+        # only the actions of the open tab are shown (report values, drawing requirements, gear data)
+        actions = QVBoxLayout()
+        self._action_rows: list[QWidget] = []
+        for group in ((self.confirm_button, self.correct_button, self.cross_check_button),
+                      (self.confirm_requirement_button,),
+                      (self.confirm_gear_button, self.correct_gear_button, self.add_gear_button)):
+            holder = QWidget()
+            row = QHBoxLayout(holder)
+            row.setContentsMargins(0, 0, 0, 0)
+            for button in group:
+                row.addWidget(button)
+            row.addStretch(1)
+            actions.addWidget(holder)
+            self._action_rows.append(holder)
+        self.tabs.currentChanged.connect(self._show_tab_actions)
+        self._show_tab_actions(0)
+        self.evidence_panel = QWidget()
+        ev_layout = QVBoxLayout(self.evidence_panel)
+        ev_layout.setContentsMargins(0, 0, 0, 0)
+        ev_layout.addWidget(self.evidence_text)
+        ev_layout.addLayout(actions)
+        ev_layout.addWidget(self.viewer, 1)
+        self.evidence_text.setMinimumWidth(120)
+        self.lower = QSplitter(Qt.Orientation.Horizontal)
+        self.lower.addWidget(self.tabs)
+        self.lower.addWidget(self.evidence_panel)
+        self.lower.setStretchFactor(0, 3)
+        self.lower.setStretchFactor(1, 2)
+        self.lower.setSizes([620, 420])
         details = QWidget()
         d_layout = QVBoxLayout(details)
         d_layout.setContentsMargins(0, 0, 0, 0)
+        d_layout.setSpacing(8)
+        d_layout.addWidget(self.detail_header)
+        # verdicts and their scopes are laid out at full height (never squeezed by a splitter)
         d_layout.addLayout(cards)
         d_layout.addWidget(self.labels_text)
         d_layout.addWidget(self.summary)
-        d_layout.addWidget(lower, 1)
-        vertical = QSplitter(Qt.Orientation.Vertical)
-        vertical.addWidget(upper)
-        vertical.addWidget(details)
-        vertical.setSizes([330, 470])
-        vertical.setChildrenCollapsible(False)
-        self.runs_table.setMinimumHeight(110)  # about three rows stay visible with the filter panel open
+        d_layout.addWidget(self.lower, 1)
+        self.screens = ListDetail(list_screen, details)
         layout = QVBoxLayout(self)
-        layout.addLayout(top)
-        layout.addWidget(vertical, 1)
+        layout.setContentsMargins(16, 10, 16, 10)
+        layout.addWidget(self.heading)
+        layout.addWidget(self.screens, 1)
         layout.addWidget(self.message)
 
     # -- data ------------------------------------------------------------------
@@ -390,6 +437,7 @@ class HistoryPage(QWidget):
         self._selected_gear = None
         self._reveal(run_id)
         self._render()
+        self.open_selected()
 
     def _reveal(self, run_id: str) -> None:
         """Make sure the run is in the list: clear filters it does not pass and go to its page."""
@@ -464,6 +512,7 @@ class HistoryPage(QWidget):
     # -- rendering -------------------------------------------------------------
     def _render(self) -> None:
         t = self._tr.t
+        scroll = ListDetail.remember(self.runs_table)  # 05L: a reload keeps the list where it was
         self.runs_table.blockSignals(True)
         self.runs_table.clearSelection()
         self.runs_table.setHorizontalHeaderLabels([t(k) for k in RUN_COLUMNS])
@@ -499,6 +548,7 @@ class HistoryPage(QWidget):
             if r.id == self._selected_id:
                 self.runs_table.selectRow(i)
         self.runs_table.resizeColumnsToContents()
+        ListDetail.restore(self.runs_table, scroll)
         self.runs_table.blockSignals(False)
         self._render_details()
 
@@ -628,7 +678,7 @@ class HistoryPage(QWidget):
         if self._selected_id is None:
             return
         dialog = LabelsDialog(self._tr, self._service.label_names(), self._service.run_labels(self._selected_id),
-                              author=self._author, parent=self)
+                              author=session_author() or self._author, parent=self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             v = dialog.values()
             self.set_labels(v["names"], author=v["author"])
@@ -652,7 +702,7 @@ class HistoryPage(QWidget):
         row = self._selected_row()
         if row is None:
             return
-        dialog = ArchiveDialog(self._tr, archive=not row.archived, author=self._author, parent=self)
+        dialog = ArchiveDialog(self._tr, archive=not row.archived, author=session_author() or self._author, parent=self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             v = dialog.values()
             self.set_archived(not row.archived, author=v["author"], reason=v["reason"])
@@ -764,7 +814,6 @@ class HistoryPage(QWidget):
 
     def _render_gear_evidence(self, f: GearDataField) -> None:
         t = self._tr.t
-        self.evidence_image.clear()
         ev = f.evidence[0] if f.evidence else None
         readings = " | ".join(f.readings) if f.readings else "—"
         if ev is None:
@@ -779,11 +828,8 @@ class HistoryPage(QWidget):
                                      text=ev.original_text, method=ev.extraction_method,
                                      readings=readings, origin=t("origin." + f.origin.value),
                                      state=t("state." + f.verification_state.value)))
-        pixmap = self._evidence_pixmap(evidence_dict(ev))
-        if pixmap is None:
+        if not self._show_evidence(evidence_dict(ev)):
             self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))
-        else:
-            self.evidence_image.setPixmap(pixmap)
 
     def _requirement(self) -> dict[str, Any] | None:
         d = (self._snapshot or {}).get("drawing")
@@ -832,7 +878,6 @@ class HistoryPage(QWidget):
             return
         self.correct_button.setEnabled(o is not None)
         self.confirm_button.setEnabled(o is not None and o["value"] is not None)
-        self.evidence_image.clear()
         if o is None:
             self.evidence_text.setText(t("evidence.select_row"))
             return
@@ -845,15 +890,11 @@ class HistoryPage(QWidget):
         self.evidence_text.setText(t("evidence.info", page=ev["page_index"] + 1, region=region,
                                      text=ev["original_text"], method=ev["extraction_method"],
                                      state=o["verification_state"]))
-        pixmap = self._evidence_pixmap(ev)
-        if pixmap is None:
+        if not self._show_evidence(ev):
             self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))
-        else:
-            self.evidence_image.setPixmap(pixmap)
 
     def _render_requirement_evidence(self, req: dict[str, Any]) -> None:
         t = self._tr.t
-        self.evidence_image.clear()
         ev = req["evidence"][0] if req["evidence"] else None
         if ev is None:
             self.evidence_text.setText(t("evidence.none"))
@@ -863,28 +904,64 @@ class HistoryPage(QWidget):
         self.evidence_text.setText(t("evidence.requirement", page=ev["page_index"] + 1, region=region,
                                      text=ev["original_text"], method=ev["extraction_method"],
                                      state=t("state." + req["verification_state"])))
-        pixmap = self._evidence_pixmap(ev)
-        if pixmap is None:
+        if not self._show_evidence(ev):
             self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))
-        else:
-            self.evidence_image.setPixmap(pixmap)
 
-    def _evidence_pixmap(self, ev: dict[str, Any]) -> QPixmap | None:
+    def _evidence_document(self, ev: dict[str, Any]) -> str | None:
         # Evidence names its own document (report or drawing); older snapshots fall back to the run's.
-        doc_id = ev.get("document_id") or (self._snapshot.get("document_id") if self._snapshot else None)
-        if not doc_id:
-            return None
-        key = (doc_id, ev["page_index"])
-        if key not in self._page_cache:
-            try:
-                self._page_cache[key] = self._service.page_image(doc_id, ev["page_index"], RENDER_SCALE)
-            except Exception:  # rendering is optional; evidence text stays visible
-                _log.exception("page render failed")
-                self._page_cache[key] = None
-        png = self._page_cache[key]
-        if png is None:
-            return None
-        return evidence_crop(png, ev, self._evidence_scroll.viewport().width() - 4)
+        return ev.get("document_id") or (self._snapshot.get("document_id") if self._snapshot else None)
+
+    def _show_evidence(self, ev: dict[str, Any]) -> bool:
+        """Jump the viewer to the evidence page and outline its region (05L)."""
+        ok = self.viewer.show_evidence(self._evidence_document(ev), ev["page_index"], ev.get("bbox"),
+                                       ev.get("rotation", 0))
+        if self._viewer_window is not None and self._viewer_window.isVisible():
+            self._viewer_window.follow(self.viewer)
+        return ok
+
+    def _render_page(self, document_id: str, page: int, scale: float) -> bytes | None:
+        return self._service.page_image(document_id, page, scale)  # the viewer caches a few pages
+
+    def _page_count(self, document_id: str) -> int | None:
+        return self._service.page_count(document_id)
+
+    def open_viewer_window(self) -> ViewerWindow:
+        self._viewer_window = open_viewer_window(self, self._tr, self.viewer, self._render_page, self._page_count,
+                                                 self._tr.t("viewer.window_title"), self._viewer_window)
+        return self._viewer_window
+
+    # -- list / detail screens (05L) ---------------------------------------------------------------
+    def open_selected(self) -> None:
+        if self._selected_id is not None:
+            self.screens.show_detail()
+            self._render_header()
+
+    def show_list(self) -> None:
+        self.screens.show_list()
+
+    def _show_tab_actions(self, index: int) -> None:
+        for i, holder in enumerate(self._action_rows):
+            holder.setVisible(i == min(index, 2) and index < 3)
+
+    def set_preview_visible(self, visible: bool) -> None:
+        self.evidence_panel.setVisible(visible)
+        self.preview_toggle.blockSignals(True)
+        self.preview_toggle.setChecked(visible)
+        self.preview_toggle.blockSignals(False)
+        tk = tokens()
+        self.preview_toggle.setIcon(icon("panel-right-close" if visible else "panel-right-open", tk.text, None,
+                                         tk.icon_size))
+
+    def _render_header(self) -> None:
+        t = self._tr.t
+        row = self._selected_row()
+        if row is None:
+            self.detail_header.set(t("history.select_run"))
+            return
+        title = row.file_name or row.created_at[:19].replace("T", " ")
+        data = t("history.synthetic") if row.is_synthetic else t("history.real")
+        subtitle = " · ".join(x for x in (row.created_at[:19].replace("T", " "), data, self._part_text(row)) if x)
+        self.detail_header.set(title, subtitle)
 
     # -- actions ---------------------------------------------------------------
     def _review(self, mode: str) -> None:
@@ -1183,6 +1260,7 @@ class HistoryPage(QWidget):
     def _show_message(self, text: str) -> None:
         self._message = text
         self.message.setText(text)
+        self.message.setVisible(bool(text))
         if not self.isVisible():
             return
         if text.startswith(self._tr.t("review.invalid", detail="")[:10]):
@@ -1218,4 +1296,11 @@ class HistoryPage(QWidget):
         for i, code in enumerate(SUPPORTED_LANGUAGES):
             self.export_language.setItemText(i, t("export.language", language=t("lang." + code)))
         self.message.setText(self._message)
+        self.message.setVisible(bool(self._message))
+        self.open_button.setText(t("history.open"))
+        self.detail_header.back_button.setText(t("history.back_to_list"))
+        self.preview_toggle.setToolTip(t("viewer.toggle"))
+        self.preview_toggle.setAccessibleName(t("viewer.toggle"))
+        self.viewer.retranslate()
         self._render()
+        self._render_header()

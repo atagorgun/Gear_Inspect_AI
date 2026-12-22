@@ -182,3 +182,17 @@ Baykar product).
 **Screen sizes**: every page fits 1280×720, 1366×768, 1536×864 and 1920×1080 minus the task bar
 (1280×720 and 1536×864 are 1920×1080 at 150 % and 125 % display scaling), checked by
 `tests/test_05a_shell.py::test_every_page_fits_common_screens` on Linux and Windows CI.
+
+### 05L revision 2 (2026-12-22)
+- **Sign-in** (`ui/login.py`, `app/session.py`): photo panel (Bayraktar Akıncı, credit) with blueprint
+  texture and the wordmark; form with first name, last name, password (hidden, show/hide button), TR/EN,
+  Enter signs in, errors in a red banner. Prototype only (shared password); not authentication.
+- **User menu** in the header (top right): the signed-in name, "Change user", "Sign out". Home greets the user.
+- **Themes:** Light, Dark, Use the system theme (Settings → Appearance and language), applied immediately
+  and saved. Icons and charts follow the theme; PDF pages keep their original look.
+- **Animations:** slow blueprint gear in the Home hero (only while visible, about 12 frames/s) and a
+  140 ms page fade; "Background animations and page transitions" in Settings turns both off.
+- **Identity:** page header rule (navy → blue, short red segment), red edge on detail headers, faint
+  blueprint texture on empty and unavailable states. Never behind data.
+- **Less text:** the independence note only in Settings → About (with version, prototype sign-in note
+  and photo credits); secondary notes shortened or moved to tool tips.

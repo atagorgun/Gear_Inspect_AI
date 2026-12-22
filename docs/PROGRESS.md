@@ -1033,3 +1033,89 @@ Plan approved by the user with decisions 1–9 (`docs/DECISIONS.md`, 2026-12-22,
 Delivered as PR #22.
 
 Gate: 05L implemented; waiting for Windows CI, the user's manual check and merge. 05K not started.
+
+## 2026-12-22 — 05L revision 2 (user's Windows check of PR #22)
+User finding and requests: Windows check passed for colours, logo and design. Requested changes:
+- simpler screens;
+- light / dark / system theme;
+- stronger corporate identity, with optional animations;
+- a sign-in screen;
+- a fix for "New part does nothing".
+Decisions: `docs/DECISIONS.md` (2026-12-22, revision 2). Same PR #22, not merged.
+
+### Implemented
+- **Session and sign-in:**
+  - New modules: `app/session.py` (memory only; shared prototype password `admin`; NOT authentication) and `ui/login.py` (sign-in screen).
+  - `app/bootstrap.py` shows the sign-in before the main window. `--smoke-test` signs in through the real dialog.
+  - User menu in the header: change user, sign out. Both are refused while work runs and ask before discarding input.
+  - Every per-form name field was removed. The name comes from the session, and dialogs show it read-only:
+    - Parts, Drawings link form, Reference archive, library import;
+    - review, correction and gear dialogs;
+    - archive and labels dialogs.
+  - Old records are unchanged.
+- **Root cause of "New part does nothing":** the name field was on the part detail screen, while the button sat on the list screen. Fixed by the session name. A new part now opens in its card. Without a signed-in user, a clear message is shown.
+- **Themes:**
+  - Dark tokens in `ui/theme.py`. `set_theme` applies light, dark or system at runtime.
+  - Settings → Appearance has a theme choice and an animations switch, saved in `settings/ui.json` (`app/ui_prefs.py`).
+  - Icons are drawn in theme colours at paint time; charts use tokens.
+  - The PDF viewer background is a token; pages are not recoloured.
+- **Identity and animation:**
+  - Corporate rule under the page title; red edge on detail headers.
+  - Blueprint texture (QPainter) on empty states, the Home hero and the sign-in screen.
+  - Slow gear animation in the hero (only while visible) and a 140 ms page fade; both can be turned off.
+  - Home greets the user.
+- **Simplification:**
+  - The independence note now appears only in Settings → About. About is a new category with version, prototype sign-in note and credits.
+  - Shorter texts: assistant notice, reference intro, drawing scope, settings notes, dialog notes.
+  - Removed: "no automatic start" and "double-click to open" texts (now tool tips), the part card table notes (now tool tips), and texts that asked for a name.
+  - Critical warnings are unchanged.
+- **Icons:** `circle-user`, `eye`, `eye-off`, `log-out` and `users` added from the local lucide-static 1.94.0 copy (48 icons).
+- **Performance:**
+  - The style sheet is removed while the main window is built: window construction and show take about 0.37 s again, instead of 1.1 s after the sign-in screen.
+  - A theme switch takes about 1.5 s here (Qt re-styles every widget), with a wait cursor.
+- **Robustness:**
+  - Session listeners whose window was deleted are dropped.
+  - A closed main window unsubscribes from the session.
+- **Unchanged:**
+  - frozen readers (hashes checked);
+  - engine, domain, persistence, rules, AI and Ollama code (no diff against main);
+  - verdict separation and history.
+
+### Tests
+- New `tests/test_05l_rev2.py` (21 cases) covers:
+  - name and password validation, and the session kept in memory only;
+  - sign-in dialog errors, show/hide password, Enter key and language;
+  - no name fields left, and dialogs show the session name;
+  - New part end to end, with and without a user;
+  - old records keep their author after a user change;
+  - change user and sign out (including cancel), and refusal while work runs;
+  - WCAG AA contrast and distinct verdict colours in both themes;
+  - runtime theme switch reaches palette, style sheet, orphan pop-ups and icons; every page is shown in dark;
+  - theme saved and used at the next start, system theme, broken prefs file;
+  - PDF page pixels identical in light and dark;
+  - animations off;
+  - independence note only in About, with critical warnings still visible.
+- Adapted tests (same checks, session instead of typed name):
+  - `test_05c`, `test_05d`, `test_05e`, `test_05g`, `test_ui_s4`;
+  - `test_05l_ui` (About category; note not on Home).
+- `tests/conftest.py`:
+  - `sign_in_as()`;
+  - every test starts with nobody signed in and ends with the light theme;
+  - closed leftover windows are deleted after each test (otherwise theme switches re-style hundreds of dead windows).
+- Python 3.12 (`QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`):
+  1004 passed, 1 skipped (PyInstaller not installed in `.venv`). Python 3.13 (same with `.venv313`): 1005 passed.
+- `--smoke-test` (signs in through the real dialog), `--self-test` (`"ok": true`) and the Linux build
+  (`.venv313/bin/python packaging/build.py`: BUILD OK, packaged smoke test OK): passed.
+- Screenshots of the sign-in screen and all pages in light and dark at 1366×728 checked by eye. Found and fixed:
+  - white icons turned dark in the dark theme;
+  - a slow start after the sign-in screen.
+
+### Known gaps
+- "Use the system theme" follows Windows when the program starts or the option is chosen, not live
+  while the program runs.
+- Theme switch takes about 1.5 s in this container.
+- Sign-in is a prototype only (shared password).
+- No real local model tested (05K).
+
+Gate: revision 2 implemented in PR #22; waiting for Windows CI, the user's manual check
+(`docs/MANUAL_TEST_05L.md`, "İkinci revizyon") and merge. 05K not started.

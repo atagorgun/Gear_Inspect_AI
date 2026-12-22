@@ -60,7 +60,12 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
 - **05L UI/UX redesign** (2026-12-22, plan and decisions approved by the user; six stage commits, one PR,
   not merged): design system and light theme fix, corporate identity, list/detail screens, pypdfium2
   document viewer, assistant chat (session memory only), categorized Settings, screen-size checks.
-  Manual Windows guide: `docs/MANUAL_TEST_05L.md`. Waiting for the user's Windows check and merge.
+  Manual Windows guide: `docs/MANUAL_TEST_05L.md`.
+- **05L revision 2** (2026-12-22, after the user's Windows check; same PR #22, not merged): prototype
+  sign-in screen (shared password `admin`, self-reported name; NOT authentication) and user menu; the
+  session name replaces all per-form name fields (fixes "New part does nothing"); light / dark / system
+  theme without restart; simpler texts; stronger corporate identity; optional animations.
+  Waiting for the user's Windows check (`docs/MANUAL_TEST_05L.md`, section "İkinci revizyon") and merge.
 - Details, commands and test counts for every task are in `docs/PROGRESS.md`.
 
 ## 3. Roadmap and dependencies
@@ -153,8 +158,9 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
     models may produce many rejected answers, in which case the template is shown.
   - The number check only proves a number occurs in the data, not that it is used correctly.
   - The assistant can do statistics for one part only. No tolerance or grade tools.
-- **Startup:** window construction and first show about 0.45 s offscreen (0.29 s before 05L; the
-  style sheet is installed after the widgets are built). Keep startup and disk use low.
+- **Startup:** sign-in screen about 0.07 s, then main window construction and first show about 0.37 s
+  offscreen (0.29 s before 05L; the style sheet is removed while the window is built and installed
+  afterwards). A theme switch re-styles every widget: about 1.5 s in this container (wait cursor).
 - **Migrations:** head is `0008_reference_archive`; 0001–0008 are all additive. Existing tests assert the head
   revision; update those assertions when a migration is added (never weaken other checks).
 - **Local environment:**
@@ -167,7 +173,10 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 - **UI:**
   - QPainter charts; no pandas or PyQtGraph.
   - Lucide SVG icons (ISC), only from the approved local copy of lucide-static 1.94.0; no new downloads.
-  - Light theme only (05L decision); the app installs its own palette, so a dark Windows setting does not apply.
+  - Light, dark or system theme (05L revision 2), saved in `settings/ui.json`; the app always installs
+    its own complete palette, so nothing falls back to Windows colours. PDF pages are never recoloured.
+  - Sign-in screen is a prototype (shared password, self-reported name); no accounts, roles or
+    authentication. New records use the signed-in name; old records are never changed.
   - Corporate identity with a visible "not an officially approved Baykar product" note (05L).
   - List and detail screens in the same window; occasional forms open on demand; critical warnings
     and verdict scopes stay on the page, never only in a tooltip (05L).
@@ -187,7 +196,8 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
   - A similar part code is a suggestion only. A part-number or revision mismatch needs confirmation and a reason.
   - No automatic latest revision.
 - **05L:** decisions in `docs/DECISIONS.md` (2026-12-22, 05L); result in `docs/UI_DESIGN.md`.
-  Document viewer uses pypdfium2 (no PyMuPDF). Assistant chat history in memory for the session only.
+  Document viewer uses pypdfium2 (no PyMuPDF). Assistant chat history in memory for the session only
+  (cleared when the user changes). Revision 2 decisions: `docs/DECISIONS.md` (2026-12-22, revision 2).
 - **Dependencies:** no new dependency without the user's approval; no paid APIs or cloud services.
 
 ## 9. Security and validation rules (must be kept)

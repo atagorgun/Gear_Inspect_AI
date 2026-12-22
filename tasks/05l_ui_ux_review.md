@@ -15,8 +15,16 @@ before 05K. Plan approved by the user on 2026-12-22 with decisions recorded in `
 6. Assistant chat (session memory only) and categorized Settings.
 Then: screen-size checks (1280×720 … 1920×1080, Windows scaling), start-time fix, screenshots, docs.
 
+## Revision 2 (2026-12-22, after the user's Windows check; same PR #22)
+- Sign-in screen (first name, last name, shared prototype password `admin`; not authentication),
+  user menu (change user, sign out), the session name replaces every per-form name field.
+- Root cause and fix of "New part does nothing" (name field on the detail screen, button on the list).
+- Light / dark / system theme, applied without a restart and saved; contrast checked (WCAG AA).
+- Simplification: independence note only in Settings → About; secondary notes shortened or in tool tips.
+- Corporate identity on headers, detail headers, empty states, sign-in and Home; optional animations.
+- No change to the Ollama integration (real-model test stays in 05K).
+
 ## Not done here (left for later, needs the user)
-- Dark theme and personal theme options: the user chose light only.
 - A real local-model test of the assistant chat (no model installed; 05K).
 - Manual check on Windows at 100 / 125 / 150 % scaling (`docs/MANUAL_TEST_05L.md`).
 

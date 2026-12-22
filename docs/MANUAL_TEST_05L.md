@@ -32,3 +32,28 @@ Ekran ölçeklerini Windows Ayarlar → Sistem → Ekran → Ölçek bölümünd
 | 21 | Programın açılış süresine ve sayfa geçişlerine dikkat edin. | Açılış ve sayfa geçişleri belirgin bir gecikme olmadan gerçekleşir. |
 
 Not: Görüntüleyici, projede zaten bulunan pypdfium2 ile çalışır (PyMuPDF eklenmedi; yeni bağımlılık yoktur).
+
+## İkinci revizyon (giriş ekranı, koyu tema, sadeleştirme)
+
+Giriş şifresi şimdilik herkes için ortaktır: `admin`. Bu bir prototiptir; kimlik doğrulama veya yetkilendirme değildir.
+
+| # | Adım | Beklenen |
+|---|------|----------|
+| R1 | Programı açın. | Önce Baykar temalı giriş ekranı gelir: solda Akıncı fotoğrafı ve künyesi, sağda Ad, Soyad, Şifre. Sağ üstte TR/EN seçimi vardır. |
+| R2 | Ad'ı boş bırakıp Giriş'e basın; sonra Soyad'ı boş bırakın; sonra yanlış şifre girin. | Sırasıyla "Adınızı girin.", "Soyadınızı girin." ve "Şifre yanlış. Tekrar deneyin." kırmızı kutuda görünür. Program açılmaz. |
+| R3 | Şifre alanındaki göz düğmesine basın; tekrar basın. | Şifre görünür, sonra yeniden gizlenir (nokta). |
+| R4 | Doğru bilgileri girip Enter'a basın. | Program açılır. Sağ üstte adınız soyadınız görünür. Ana sayfada "Hoş geldiniz, Ad Soyad" yazar. |
+| R5 | "Çıkış" ile giriş ekranını kapatın (programı yeniden açarak). | Program hiçbir şey kaydetmeden kapanır. |
+| R6 | Parça kütüphanesi → "Yeni parça" → kod girin → Tamam. | Parça oluşur ve kartı açılır. Ad sorulmaz. Kartta "Oluşturan: Ad Soyad" yazar. (Windows'ta bulunan hata: önceden düğme çalışmıyordu.) |
+| R7 | Ad gerektiren diğer işlemleri deneyin: teknik resim yükleme ve parçaya bağlama, ölçüm değeri onay/düzeltme, insan kararı, etiket, arşivleme, not, referans arşivine yükleme ve değer girişi, Standartlar'a belge ekleme. | Hiçbir formda ad alanı yoktur. Pencerelerde "Kaydeden: Ad Soyad" salt okunur görünür. Her işlem çalışır ve Geçmiş/Kayıt sekmelerinde adınız görünür. |
+| R8 | Sağ üstteki adınıza tıklayın → "Kullanıcı değiştir" → Evet → giriş ekranında "Vazgeç". | Kullanıcı değişmez; program açık kalır. |
+| R9 | Yine "Kullanıcı değiştir" ile başka bir adla giriş yapın; R6'daki parçaya not ekleyin. | Üstte yeni ad görünür. Parçanın "Oluşturan" bilgisi eski adla kalır; yeni not yeni adla kaydedilir. Asistan sohbeti temizlenmiştir. |
+| R10 | Bir analiz veya toplu içe aktarma sürerken "Oturumu kapat"ı deneyin. | "Süren işlem var" uyarısı çıkar; oturum kapanmaz. İş bitince tekrar deneyin: onaydan sonra giriş ekranı açılır. Burada "Çıkış" programı kapatır. |
+| R11 | Ayarlar → Görünüm ve dil → Tema: "Koyu". | Program yeniden başlatılmadan koyu temaya geçer. Bütün sayfalar, tablolar, sekmeler, açılır listeler, onay kutuları, açılır pencereler (ör. Arşivle…, Yeni parça), grafikler (parça kartı → İstatistikler) ve giriş ekranı okunaklıdır. Siyah üzerine siyah veya beyaz üzerine beyaz yazı yoktur. |
+| R12 | Koyu temada bir analiz açın, bir satır seçin. | PDF sayfası beyaz ve orijinal renklerindedir; işaretli bölge kırmızı çerçevelidir. OK (yeşil), İNCELEME (turuncu), NOK (kırmızı) kolayca ayırt edilir. |
+| R13 | Programı kapatıp açın. | Seçilen tema korunur (giriş ekranı dahil). |
+| R14 | Tema: "Sistem temasını kullan"; Windows'u açık/koyu moda alıp programı yeniden açın. | Program Windows'un temasını izler. (Program açıkken Windows teması değişirse, seçenek yeniden seçildiğinde veya program yeniden açıldığında uygulanır.) |
+| R15 | Ana sayfadaki üst görsele bakın; Ayarlar'da "Arka plan animasyonları ve sayfa geçişleri" kutusunu kapatın. | Açıkken arka plandaki teknik çizim dişlisi yavaşça döner, sayfa geçişleri hafifçe belirir; rahatsız edici değildir. Kapatınca ikisi de durur. Ayar yeniden açılışta korunur. |
+| R16 | Bütün sayfalara bakın. | "Resmî olarak onaylanmış bir Baykar ürünü değildir" notu yalnızca Ayarlar → Hakkında'dadır. Okuyucuların ADAY olduğu uyarısı, karar kapsamları, eksik veri ve insan kararı uyarıları görünür kalır. Kısalan açıklamaların ayrıntısı ipucunda (fareyle üzerine gelince) görünür. |
+| R17 | Asistan'ı açık ve koyu temada açın (model kurulu değil). | "Yerel yapay zekâ hazır değil" ekranı ve iki düğme her iki temada da okunaklıdır. Hiçbir istek yapılmaz. |
+| R18 | R11–R16'yı %100, %125 ve %150 ölçekte ve 1366×768'de tekrarlayın. | Kesilen veya ekran dışında kalan kritik öğe yoktur; giriş ekranı ekrana sığar. |

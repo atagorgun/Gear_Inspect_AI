@@ -403,3 +403,43 @@ Implementation decisions:
   program choice in Settings.
 - Unchanged: frozen readers, decision engine, verdict separation, history/revisions, data security,
   offline operation, translations kept for both languages.
+
+## 2026-12-22 — 05L revision 2 (user decisions after the Windows check of PR #22)
+User decisions:
+- **Sign-in screen** at program start: first name, last name (both required) and a password. For now the
+  password is the same for everybody: `admin`. **This is not authentication or authorisation**: the shared
+  password is a prototype gate and protects nothing, the name is self-reported (as the name fields it
+  replaces were), there are no accounts or roles, and nothing about the user is stored on disk.
+  This changes the CLAUDE.md line "No roles/login system in scope" only as far as the user asked: a
+  sign-in screen, still no accounts, roles, permissions or authentication.
+  - The signed-in name is written into new audit records (part creation, drawing upload and links,
+    value corrections and confirmations, human decisions, labels, archiving, reference data,
+    library imports). The per-form name fields are removed; dialogs show the name read-only.
+  - Existing records are never changed: they keep the name they were recorded with.
+  - "Change user" and "Sign out" in the user menu (top right). Both are refused while an analysis, a
+    batch import, an archive upload or a backup runs, and ask first because unsaved input is discarded.
+    Cancelling "Change user" keeps the current user; cancelling the sign-in after "Sign out" ends the program.
+    The assistant chat (session memory) is cleared when the user changes.
+- **Theme:** light, dark or "use the system theme", applied at once without a restart and saved in the data
+  folder (`settings/ui.json`). Supersedes "light theme only" (05L). PDF pages are never recoloured.
+  "System" reads the Windows setting when the program starts or when the option is chosen.
+- **Simplification:** the "not an officially approved Baykar product" note appears only in
+  Settings → About. Secondary explanations are shortened or moved into tool tips; critical warnings
+  (candidate readers, verdict scopes, missing data, human decision, "documents are not rules", AI cannot
+  change values) stay on screen.
+- **Visual identity:** stronger corporate identity on the sign-in screen, the Home hero, page headers
+  (navy → blue rule with a short red segment), detail headers (red edge) and empty states (faint
+  blueprint texture). Decorative only, never behind measurement tables, drawings or reports. Optional
+  slow background animation (Home) and a short page fade; both can be turned off in Settings.
+- **Local AI:** no change to the Ollama integration and no model installed; real-model validation stays
+  in 05K. The assistant follows the theme and keeps its "not available" state screen.
+
+Implementation decisions:
+- Theme tokens: one `Tokens` set per theme (`ui/theme.py`); icons are drawn in their theme colour at paint
+  time, so a switch needs no restart; charts read the tokens when painting. Text contrast meets WCAG AA
+  (4.5:1) in both themes and the OK / review / NOK colours keep distinct hues (tests).
+- Five more Lucide icons from the same local lucide-static 1.94.0 copy (`circle-user`, `eye`, `eye-off`,
+  `log-out`, `users`); the blueprint texture is drawn with QPainter (no new image file).
+- Root cause of the Windows finding "New part does nothing": in 05L the name field moved into the part
+  detail screen while the "New part" button stayed on the list screen, so the list screen asked for a
+  name with no field to type it in. The session name fixes it; a new part now opens in its card.

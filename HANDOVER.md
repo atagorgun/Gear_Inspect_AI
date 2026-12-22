@@ -107,7 +107,7 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
    no next task without user approval.
 
 ## 6. PRs, branches and CI
-- **Open PR:** 05L from `claude/optimistic-meitner-a0r9nm` (see `docs/PROGRESS.md`, entry "05L").
+- **Open PR:** #22 (05L) from `claude/optimistic-meitner-a0r9nm` (see `docs/PROGRESS.md`, entry "05L").
 - **main:** merge of PR #21 (documentation after 06A–06B), merge commit `3261fc1`.
 - **Other remote branches:** older task branches, already merged or historical:
   - `claude/04b…`, `04c…`, `04c1…`, `05a…`, `05b…`, `05c…`, `05d…`;

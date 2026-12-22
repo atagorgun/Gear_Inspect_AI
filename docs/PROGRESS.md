@@ -1030,4 +1030,6 @@ Plan approved by the user with decisions 1–9 (`docs/DECISIONS.md`, 2026-12-22,
 - 1366×768 at 125 % scaling (about 1093×614 logical) is below the window minimum (960×600 fits, but
   Home needs about 620 px height); not a target of this task.
 
+Delivered as PR #22.
+
 Gate: 05L implemented; waiting for Windows CI, the user's manual check and merge. 05K not started.

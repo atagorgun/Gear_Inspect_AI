@@ -355,3 +355,11 @@ Record date, affected requirements, proposed change, reason, validation implicat
   question. It is not enforced by convention.
 - The sidebar icon reuses the bundled `scan-text` icon. A dedicated Lucide icon would need a new
   download (not approved); open for 05L.
+
+## 2026-12-22 — 06A–06B accepted; 05L waits for a change list (user decision)
+- 06A and 06B accepted after the Windows manual checks (no functional problem); PR #20 merged.
+- A test with a real local model is still open, because no model was installed. It is to be done when a
+  model is available, at the latest in 05K (AI on / off / unavailable).
+- The Settings page layout problems are deferred to 05L.
+- 05L does not start yet. The UI/UX changes will be decided separately with the user before 05L begins.
+

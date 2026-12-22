@@ -1,4 +1,4 @@
-# GearInspect AI — Handover for a new session (2026-12-19)
+# GearInspect AI — Handover for a new session (2026-12-22)
 
 Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkish; answer in Turkish.
 
@@ -55,12 +55,14 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
     SQLite connection. Answers need checked sources and numbers, otherwise a template is shown. The
     conversation is not stored.
   - Manual Windows guides: `docs/MANUAL_TEST_06A.md`, `docs/MANUAL_TEST_06B.md`.
+  - Windows manual checks passed with no functional issue (2026-12-22). No real local model was
+    installed, so no real-model test was done. PR #20 merged to main on the user's instruction.
 - Details, commands and test counts for every task are in `docs/PROGRESS.md`.
 
 ## 3. Roadmap and dependencies
 - 04D (further Klingelnberg work) is **suspended**. Open items K1–K7, G1–G7 and D1–D9 are listed in
   `docs/KLN_OPEN_ITEMS_04D.md`.
-- Order: 05A → … → 05J (done) → 06A → 06B (implemented, PR open) → 05L → 05K → S7.
+- Order: 05A → … → 05J → 06A → 06B (done) → 05L → 05K → S7.
   06C comes later, together with 04D (depends on 04D, 05G, 05K).
 - Dependency table: `tasks/05_ui_and_data_management.md`.
 
@@ -85,23 +87,25 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 - The assistant is read-only (no write tool, read-only connection) and never stores the conversation.
 
 ## 4. Not completed
-- Batch 06A–06B: implemented and tested locally; waiting for Windows CI, the user's Windows manual test
-  and merge approval (see §6).
+- No open task. 06A–06B are merged (PR #20). A test with a real local model is still outstanding.
 - 05L, 05K, S7, 06C: not started. 04D: suspended.
+- 05L must not start yet: the user will decide the UI/UX changes separately before 05L begins.
+  The known Settings page layout problems are part of that list (§7).
 
 ## 5. Next task and how to start it
-1. Wait for the user's Windows result of the batch PR (`docs/MANUAL_TEST_06A.md`, `06B.md`).
-2. Merge only after the user's explicit approval:
+1. Wait for the user. They will first set the UI/UX change list for 05L.
+2. Next task: **05L** (UI/UX review, screen by screen with the user), only when the user explicitly
+   starts it and on the change list they give. Do not take 05L design decisions in advance.
+3. Merge a PR only after the user's explicit approval:
    `gh api -X PUT repos/atagorgun/Gear_Inspect_AI/pulls/<n>/merge -f merge_method=merge`.
-3. Next task: **05L** (UI/UX review, screen by screen with the user), and only when the user explicitly asks.
    Routine per task: branch from main, own PR, Windows CI + EXE artifact, Turkish manual guide
    `docs/MANUAL_TEST_*.md`, task file and `docs/PROGRESS.md` entry, final report in Turkish;
    no next task without user approval.
 
 ## 6. PRs, branches and CI
-- **Open PR:** batch 06A–06B from `claude/optimistic-meitner-a0r9nm` → main (number in `docs/PROGRESS.md`
-  under "Batch PR 06A–06B": PR #20). One commit per subtask (06A, 06B), then docs.
-- **main:** merge of PR #19 (05E–05J).
+- **Open PR:** none for the 06 batch. Documentation updates after the merge are on
+  `claude/optimistic-meitner-a0r9nm` (see `docs/PROGRESS.md`, entry "PR #20 merged").
+- **main:** merge of PR #20 (06A–06B), merge commit `e0f35e5`.
 - **Other remote branches:** older task branches, already merged or historical:
   - `claude/04b…`, `04c…`, `04c1…`, `05a…`, `05b…`, `05c…`, `05d…`;
   - `task-04a…`, `blind-compare…`, `compare-fixes…`, `hopeful-bohr-6xaig7`.
@@ -141,6 +145,9 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
   - 05J: statistics per part only (no sidebar page); trend in analysis-date order (printed dates are
     not parsed); synthetic reports have no serial, so piece counts are exercised only by unit tests.
 - **Batch 06A–06B limits:**
+  - The Settings page has visual layout problems seen in the Windows check (2026-12-22). They are
+    deferred to 05L by the user; nothing is changed before then.
+  - No real local model has been tested yet (none installed on the test machine).
   - Tested only with a scripted provider and a fake runtime on 127.0.0.1, not with a real model. Small
     models may produce many rejected answers, in which case the template is shown.
   - The number check only proves a number occurs in the data, not that it is used correctly.

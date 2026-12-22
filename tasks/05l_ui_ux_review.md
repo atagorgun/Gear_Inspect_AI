@@ -1,7 +1,9 @@
 # 05L — Comprehensive UI/UX, visual design and function improvements
 
 Part of `tasks/05_ui_and_data_management.md`. **Not started.** Runs after 06B and before 05K
-(user decision 2026-12-18). Starts only when the user initiates it.
+(user decision 2026-12-18). Starts only when the user initiates it. The user will set the UI/UX change
+list separately first (2026-12-22). Already noted for it: the Settings page layout problems seen in the
+06A/06B Windows check.
 
 ## Scope (as given by the user)
 - Professional, modern application design.

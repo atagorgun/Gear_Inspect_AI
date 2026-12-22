@@ -967,3 +967,15 @@ Gate: 06B done. Batch 06A–06B complete; stop here (05L, 05K, 04D and 06C not s
   - Python 3.12: 964 tests, 953 passed, 11 skipped, 0 failures.
   - Python 3.13: 964 tests, 953 passed, 11 skipped, 0 failures.
   - EXE build and smoke test OK. Artifact: `GearInspect-0.3.0-build46-windows-x64`.
+
+## 2026-12-22 — PR #20 merged (user decision)
+- User's Windows manual checks of 06A and 06B (`docs/MANUAL_TEST_06A.md`, `docs/MANUAL_TEST_06B.md`):
+  no functional problem.
+- No local AI model was installed on the test machine, so there was no real-model test. The AI paths are
+  covered only by the scripted provider and the fake runtime in the automated tests.
+- The Settings page shows visual layout problems. The user deferred them to 05L.
+- Before merging, the last CI checks of PR #20 (head `db7787d`) were green: Tests Py3.12, Tests Py3.13,
+  EXE build.
+- PR #20 merged to main (merge commit `e0f35e5`).
+- Next: 05L is not started. The user will set the UI/UX change list separately.
+

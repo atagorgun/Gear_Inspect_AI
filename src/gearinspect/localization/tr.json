@@ -1319,5 +1319,9 @@
   "viewer.not_stored": "Bu kayıt için kaynak dosya saklanmıyor",
   "viewer.render_failed": "Sayfa gösterilemedi",
   "drawings.link_edit": "Parça bağlantısı…",
-  "drawings.link_title": "Teknik resmi parçaya ve revizyona bağla"
+  "drawings.link_title": "Teknik resmi parçaya ve revizyona bağla",
+  "library.add": "Belge ekle…",
+  "library.docs_title": "Kütüphanedeki belgeler",
+  "library.hits_title": "Arama sonuçları",
+  "reference.tab_list": "Arşiv"
 }

@@ -13,6 +13,7 @@ without a parent used to take the dark system palette). Only a light theme exist
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
@@ -101,8 +102,20 @@ def tokens(name: str = DEFAULT_THEME) -> Tokens:
     return THEMES.get(name, LIGHT)
 
 
+def _check_mark() -> str:
+    """`` image: url(...)`` of the shipped check icon, or "" when it is not a plain file (the box still fills)."""
+    try:
+        from importlib.resources import files
+
+        path = Path(str(files("gearinspect.ui.icons").joinpath("check.svg")))
+    except (ModuleNotFoundError, TypeError, ValueError):
+        return ""
+    return f" image: url({path.as_posix()});" if path.is_file() else ""
+
+
 def build_qss(t: Tokens) -> str:
     r, s = t.radius, t.spacing
+    check = _check_mark()
     return f"""
 QMainWindow, QDialog {{ background: {t.window}; }}
 QWidget {{ color: {t.text}; font-size: {t.font_size}pt; }}
@@ -218,6 +231,15 @@ QMenu {{ background: {t.surface}; color: {t.text}; border: 1px solid {t.border_s
 QMenu::item {{ padding: 5px 18px; border-radius: 4px; }}
 QMenu::item:selected {{ background: {t.selection}; }}
 QCheckBox, QRadioButton {{ background: transparent; spacing: 6px; }}
+QCheckBox::indicator, QRadioButton::indicator {{ width: 15px; height: 15px; background: {t.surface};
+    border: 1px solid {t.border_strong}; }}
+QCheckBox::indicator {{ border-radius: 3px; }}
+QRadioButton::indicator {{ border-radius: 8px; }}
+QCheckBox::indicator:hover, QRadioButton::indicator:hover {{ border-color: {t.accent}; }}
+QCheckBox::indicator:checked {{ background: {t.selection}; border-color: {t.accent};{check} }}
+QRadioButton::indicator:checked {{ background: {t.accent}; border: 4px solid {t.selection}; }}
+QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{ background: {t.window};
+    border-color: {t.border}; }}
 QGroupBox {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r}px;
     margin-top: {s + 6}px; padding-top: {s}px; }}
 QGroupBox::title {{ subcontrol-origin: margin; left: {s}px; padding: 0 4px; font-weight: bold; }}

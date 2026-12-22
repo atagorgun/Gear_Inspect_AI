@@ -289,3 +289,63 @@ def test_drawings_detail_viewer_and_link_form_on_demand(window, s2_context, qapp
     win.close()
     d.detail_header.back_button.click()
     assert not d.screens.in_detail
+
+
+# -- Standards library and reference archive (stage 5) ----------------------------------------------
+
+
+def test_library_add_form_opens_on_demand(window, qapp):
+    from PySide6.QtCore import QTimer
+
+    window.resize(1280, 680)
+    window.show()
+    window.nav.setCurrentRow(6)
+    lib = window.library
+    assert not lib.import_group.isVisible() and lib.search_box.isVisible() and lib.docs_table.isVisible()
+    assert lib.notice.isVisible()  # "imported documents are not rules" stays on the page, not in a tooltip
+    seen = []
+    QTimer.singleShot(0, lambda: (seen.append(lib.import_group.isVisible()), lib.import_dialog.reject()))
+    lib.add_button.click()
+    assert seen == [True]
+
+
+def test_reference_archive_list_upload_and_detail_screens(window, s2_context, qapp):
+    from pathlib import Path
+
+    _ctx, service = s2_context
+    out = service.analyze_pdf(Path(__file__).resolve().parents[1] / "examples" / "SYNTHETIC_NOK_TR.pdf")
+    item_id, _ = service.reference.register(str(out.document_id), author="Synthetic Tester")
+    window.resize(1280, 680)
+    window.show()
+    window.nav.setCurrentRow(7)
+    ref = window.reference
+    ref.refresh()
+    assert [ref.list_tabs.tabText(i) for i in range(2)] == ["Arşiv", "Arşive belge ekle"]
+    assert not ref.screens.in_detail and ref.table.rowCount() == 1
+    ref.table.selectRow(0)
+    ref.table.cellActivated.emit(0, 0)
+    assert ref.screens.in_detail and ref.detail_header.title.text() == "SYNTHETIC_NOK_TR.pdf"
+    labels = [ref.meta_form.itemAt(i, ref.meta_form.ItemRole.LabelRole).widget().text()
+              for i in range(ref.meta_form.rowCount())]
+    assert all(labels) and len(labels) == ref.meta_form.rowCount()  # every field has its name
+    ref.detail_header.back_button.click()
+    assert not ref.screens.in_detail
+    ref.select_item(item_id)
+    assert ref.screens.in_detail
+
+
+def test_checkbox_indicator_is_styled_with_a_visible_box_and_check_mark(qapp):
+    """The transparent check box background hid Fusion's indicator: the box is drawn by the theme."""
+    import re
+    from pathlib import Path
+
+    from gearinspect.ui.theme import build_qss
+
+    t = tokens()
+    qss = build_qss(t)
+    box = re.search(r"QCheckBox::indicator, QRadioButton::indicator \{([^}]*)\}", qss)
+    assert box and f"border: 1px solid {t.border_strong}" in box.group(1) and f"background: {t.surface}" in box.group(1)
+    checked = re.search(r"QCheckBox::indicator:checked \{([^}]*)\}", qss)
+    assert checked and t.accent in checked.group(1)
+    image = re.search(r"image: url\(([^)]+)\)", checked.group(1))
+    assert image and Path(image.group(1)).name == "check.svg" and Path(image.group(1)).is_file()

@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSpinBox,
     QScrollArea,
-    QSplitter,
     QTableWidget,
     QTabWidget,
     QVBoxLayout,
@@ -51,6 +50,9 @@ from gearinspect.localization import Translator
 from gearinspect.persistence.reference_repository import ReferenceItem
 
 from .batch_panel import BatchPanel
+from .svg_icons import icon
+from .theme import tokens
+from .widgets import DetailHeader, ListDetail
 from .common import heading, item
 
 LIST_COLUMNS = ("reference.col.file", "reference.col.type", "reference.col.part", "reference.col.split",
@@ -127,10 +129,11 @@ class ReferencePage(QWidget):
         self.save_meta_button = QPushButton()
         self.save_meta_button.clicked.connect(self._save_meta_clicked)
         self.meta_form = QFormLayout()
-        self.meta_form.addRow("", self.doc_type)
+        # explicit labels: addRow("", widget) creates no label item, so the translated texts were never shown
+        self.meta_form.addRow(QLabel(), self.doc_type)
         for k in META_KEYS:
-            self.meta_form.addRow("", self.meta_edits[k])
-        self.meta_form.addRow("", self.declared)
+            self.meta_form.addRow(QLabel(), self.meta_edits[k])
+        self.meta_form.addRow(QLabel(), self.declared)
         doc_tab = QWidget()
         doc_layout = QHBoxLayout(doc_tab)
         left = QVBoxLayout()
@@ -268,38 +271,53 @@ class ReferencePage(QWidget):
             filters.addWidget(w, 1)
         list_box = QWidget()
         list_layout = QVBoxLayout(list_box)
-        list_layout.setContentsMargins(0, 0, 0, 0)
+        list_layout.setContentsMargins(0, 8, 0, 0)
+        self.open_button = QPushButton()
+        self.open_button.clicked.connect(self.open_selected)
+        search_row.addWidget(self.open_button)
         list_layout.addLayout(search_row)
         list_layout.addLayout(filters)
         list_layout.addWidget(self.count_label)
         list_layout.addWidget(self.table, 1)
-        lower = QSplitter(Qt.Orientation.Horizontal)
-        lower.addWidget(list_box)
-        # The detail tabs scroll instead of widening the page on narrow screens (1366 px, Windows fonts).
-        detail_scroll = QScrollArea()
+        self.table.cellActivated.connect(lambda _r, _c: self.open_selected())
+        self.table.cellDoubleClicked.connect(lambda _r, _c: self.open_selected())
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        tk = tokens()
+        self.search.setClearButtonEnabled(True)
+        self.search.addAction(icon("search", tk.text_muted, None, tk.icon_size), QLineEdit.ActionPosition.LeadingPosition)
+        # 05L: the archive list and the upload queue are separate tabs; an item opens in its own screen
+        self.list_tabs = QTabWidget()
+        self.list_tabs.setDocumentMode(True)
+        self.list_tabs.addTab(list_box, "")
+        self.list_tabs.addTab(self.upload, "")
+        self.upload.table.setMinimumHeight(0)
+        self.detail.setDocumentMode(True)
+        detail_scroll = QScrollArea()  # the detail tabs scroll instead of widening the page (Windows fonts)
         detail_scroll.setWidgetResizable(True)
         detail_scroll.setFrameShape(QFrame.Shape.NoFrame)
         detail_scroll.setWidget(self.detail)
-        lower.addWidget(detail_scroll)
-        lower.setChildrenCollapsible(False)
-        lower.setStretchFactor(0, 3)
-        lower.setStretchFactor(1, 4)
-        outer = QSplitter(Qt.Orientation.Vertical)
-        outer.addWidget(self.upload)
-        outer.addWidget(lower)
-        outer.setChildrenCollapsible(False)
-        outer.setStretchFactor(0, 0)
-        outer.setStretchFactor(1, 1)
-        outer.setSizes([190, 10000])  # the archive list gets the room; the upload queue stays small
+        self.detail_header = DetailHeader()
+        self.detail_header.back.connect(self.show_list)
+        detail_screen = QWidget()
+        dl = QVBoxLayout(detail_screen)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.addWidget(self.detail_header)
+        dl.addWidget(detail_scroll, 1)
+        self.screens = ListDetail(self.list_tabs, detail_screen)
         author_row = QHBoxLayout()
         author_row.addWidget(self.intro, 1)
         author_row.addWidget(self.author_label)
         author_row.addWidget(self.author_edit)
+        self.message.setObjectName("infoBanner")
+        self.message.setVisible(False)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 10, 16, 10)
         layout.addWidget(self.heading)
         layout.addLayout(author_row)
+        layout.addWidget(self.screens, 1)
         layout.addWidget(self.message)
-        layout.addWidget(outer, 1)
         self.retranslate()
 
     # -- helpers ---------------------------------------------------------------------------------
@@ -316,6 +334,7 @@ class ReferencePage(QWidget):
     def _set_message(self, key: str, **kwargs: Any) -> None:
         self._message = (key, kwargs)
         self.message.setText(self._tr.t(key, **kwargs))
+        self.message.setVisible(True)
 
     def _error(self, exc: ReferenceRecordError) -> str:
         self._set_message("reference.error." + exc.code, detail=exc.detail)
@@ -385,6 +404,15 @@ class ReferencePage(QWidget):
     def select_item(self, item_id: str) -> None:
         self._selected = item_id
         self.refresh()
+        self.open_selected()
+
+    # -- list / detail screens (05L) ---------------------------------------------------------------
+    def open_selected(self) -> None:
+        if self._current() is not None:
+            self.screens.show_detail()
+
+    def show_list(self) -> None:
+        self.screens.show_list()
 
     def _selection_changed(self) -> None:
         rows = self.table.selectionModel().selectedRows()
@@ -398,12 +426,14 @@ class ReferencePage(QWidget):
         self.detail.setEnabled(cur is not None)
         if cur is None:
             self.doc_info.setText(t("reference.no_selection"))
+            self.detail_header.set(t("reference.no_selection"))
             self.thumb.clear()
             self._shown = []
             self.values_table.setRowCount(0)
             self.group_info.setText("")
             self.dup_info.setText("")
             return
+        self.detail_header.set(cur.file_name, t("reference.split." + cur.split.value))
         png = self._archive.thumbnail(cur)
         if png:
             pixmap = QPixmap()
@@ -696,6 +726,11 @@ class ReferencePage(QWidget):
                                  "reference.tab.seals")):
             self.detail.setTabText(i, t(key))
         self.upload.retranslate()
+        self.upload.setTitle("")
+        self.list_tabs.setTabText(0, t("reference.tab_list"))
+        self.list_tabs.setTabText(1, t("reference.upload_title"))
+        self.open_button.setText(t("history.open"))
+        self.detail_header.back_button.setText(t("nav.reference"))
         if self._message is not None:
             self.message.setText(t(self._message[0], **self._message[1]))
         self.refresh()

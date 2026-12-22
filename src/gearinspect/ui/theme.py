@@ -281,9 +281,10 @@ QGraphicsView#pdfView {{ background: #5d6b7c; border: none; }}
 QFrame#viewerBar {{ background: {t.surface}; border: none; border-bottom: 1px solid {t.border}; }}
 
 /* assistant chat */
-QFrame#bubbleUser {{ background: {t.accent_soft}; border: 1px solid {t.info_border}; border-radius: {r + 4}px; }}
-QFrame#bubbleAssistant {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r + 4}px; }}
-QFrame#bubbleError {{ background: {t.danger_bg}; border: 1px solid {t.danger_border}; border-radius: {r + 4}px; }}
+QWidget#chat {{ background: {t.window}; }}
+QLabel#bubbleUser {{ padding: 8px 12px; background: {t.accent_soft}; border: 1px solid {t.info_border}; border-radius: {r + 4}px; }}
+QLabel#bubbleAssistant {{ padding: 8px 12px; background: {t.surface}; border: 1px solid {t.border}; border-radius: {r + 4}px; }}
+QLabel#bubbleError {{ padding: 8px 12px; background: {t.danger_bg}; border: 1px solid {t.danger_border}; border-radius: {r + 4}px; }}
 
 /* status bar */
 QStatusBar {{ background: {t.surface}; border-top: 1px solid {t.border}; }}

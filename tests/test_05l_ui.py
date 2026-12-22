@@ -349,3 +349,42 @@ def test_checkbox_indicator_is_styled_with_a_visible_box_and_check_mark(qapp):
     assert checked and t.accent in checked.group(1)
     image = re.search(r"image: url\(([^)]+)\)", checked.group(1))
     assert image and Path(image.group(1)).name == "check.svg" and Path(image.group(1)).is_file()
+
+
+# -- Assistant and Settings (stage 6) ----------------------------------------------------------------
+
+
+def test_assistant_state_screen_leads_to_settings_without_a_request(window, qapp):
+    window.resize(1280, 680)
+    window.show()
+    window.nav.setCurrentRow(3)
+    page = window.assistant
+    assert not window._service.assistant_available()
+    assert page.stack.currentWidget() is page.unavailable and page.unavailable.title.text() == "Yerel yapay zekâ hazır değil"
+    page.settings_button.click()
+    assert window.nav.currentRow() == 8
+    window.nav.setCurrentRow(3)
+    asked = []
+    window.settings.check_ai = lambda: asked.append(True)  # the test button asks the settings page to test
+    page.test_button.click()
+    assert asked == [True] and window.nav.currentRow() == 8
+    assert window.settings.category_stack.currentIndex() == window.settings.category_keys().index("ai")
+
+
+def test_settings_categories(window, qapp):
+    window.resize(1280, 680)
+    window.show()
+    window.nav.setCurrentRow(8)
+    s = window.settings
+    assert s.category_keys() == ["general", "appearance", "ocr", "ai", "data", "system"]
+    assert [s.categories.item(i).text() for i in range(s.categories.count())] == [
+        "Genel", "Görünüm ve dil", "OCR", "Yerel yapay zekâ", "Veri depolama", "Sistem ve tanılama"]
+    for key, widget in (("appearance", s.language_combo), ("ocr", s.ocr_group), ("ai", s.ai_group),
+                        ("data", s.data_folder), ("data", s.backup_group), ("system", s.versions),
+                        ("system", s.disclaimer)):
+        s.show_category(key)
+        qapp.processEvents()
+        assert widget.isVisible(), key
+    assert "Baykar" in s.disclaimer.text() and "CC BY-SA 4.0" in s.credits.text()
+    s.show_category("appearance")
+    assert "7,5" in s.number_value.text()  # the display-only decimal comma is explained

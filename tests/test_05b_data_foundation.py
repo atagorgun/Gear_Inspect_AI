@@ -407,6 +407,7 @@ def test_settings_backup_restore_and_activate_flow(populated, qapp):
     page = SettingsPage(Translator("tr"), str(ctx.paths.root), "x", service)
     try:
         page.retranslate()
+        page.show_category("data")  # 05L: backup is under "Data storage"
         assert page.backup_group.isVisibleTo(page) and not page.activate_button.isVisibleTo(page)
         _wait(page.start_backup(), qapp)
         assert page.backup_status.text().startswith("Yedek alındı ve doğrulandı")

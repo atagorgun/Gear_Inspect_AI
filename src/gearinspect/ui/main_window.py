@@ -33,6 +33,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSpinBox,
+    QListWidget,
+    QListWidgetItem,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -51,6 +53,7 @@ from gearinspect.parsers.drawing_gear import READER_VERSION as DRAWING_READER_VE
 from gearinspect.parsers.gleason_gama import PARSER_VERSION as GLEASON_READER_VERSION
 from gearinspect.parsers.klingelnberg import PARSER_VERSION as KLINGELNBERG_READER_VERSION
 
+from .branding import CREDITS
 from .common import heading, set_number_language
 from .history import HistoryPage
 from .home_page import HomePage
@@ -238,7 +241,7 @@ class SettingsPage(QWidget):
             combo.setMinimumContentsLength(16)
             combo.currentIndexChanged.connect(lambda _i: self._render_model_note())
         self.ai_endpoint_label, self.ai_model_label, self.ai_vision_label = QLabel(), QLabel(), QLabel()
-        self.ai_limits_label, self.ai_timeout_label, self.ai_unload_label = QLabel(), QLabel(), QLabel()
+        self.ai_timeout_label, self.ai_unload_label = QLabel(), QLabel()
         self.ai_timeout = QSpinBox()
         self.ai_timeout.setRange(int(TIMEOUT_RANGE_S[0]), int(TIMEOUT_RANGE_S[1]))
         self.ai_timeout.setSuffix(" s")
@@ -263,11 +266,9 @@ class SettingsPage(QWidget):
         ai_form.addRow(self.ai_endpoint_label, self.ai_endpoint)
         ai_form.addRow(self.ai_model_label, self.ai_model)
         ai_form.addRow(self.ai_vision_label, self.ai_vision_model)
-        limits = QHBoxLayout()
-        for w in (self.ai_timeout_label, self.ai_timeout, self.ai_unload_label, self.ai_unload):
-            limits.addWidget(w)
-        limits.addStretch(1)
-        ai_form.addRow(self.ai_limits_label, limits)
+        # 05L: one limit per row (side by side they widened the page beyond small screens)
+        ai_form.addRow(self.ai_timeout_label, self.ai_timeout)
+        ai_form.addRow(self.ai_unload_label, self.ai_unload)
         ai_form.addRow("", self.ai_model_note)
         ai_buttons = QHBoxLayout()
         ai_buttons.addWidget(self.ai_save)
@@ -319,30 +320,86 @@ class SettingsPage(QWidget):
         self.ocr_group.setVisible(service is not None)
         self.ai_group.setVisible(service is not None)
         self.backup_group.setVisible(service is not None and service.data_root is not None)
-        # 06A: the settings grow with each feature; they scroll instead of needing a tall screen.
-        content = QWidget()
-        layout = QVBoxLayout(content)
-        layout.addWidget(self.heading)
-        layout.addLayout(form)
-        layout.addWidget(self.ocr_group)
-        layout.addWidget(self.ai_group)
-        layout.addWidget(self.data_folder)
-        layout.addWidget(self.backup_group)
-        layout.addWidget(self.versions)
-        layout.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setWidget(content)
+        # 05L: categories on the left, one page each (each page scrolls on small screens)
+        self.theme_label, self.theme_value = QLabel(), QLabel()
+        self.number_label, self.number_value = QLabel(), QLabel()
+        self.number_value.setWordWrap(True)
+        self.disclaimer = QLabel()
+        self.disclaimer.setObjectName("infoBanner")
+        self.disclaimer.setWordWrap(True)
+        self.credits = QLabel()
+        self.credits.setObjectName("muted")
+        self.credits.setWordWrap(True)
+        self.credits.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        general = QFormLayout()
+        general.addRow(self.data_dir_label, self.data_dir_value)
+        general.addRow("", self.data_note)
+        general.addRow(self.examples_label, self.examples_value)
+        appearance = QFormLayout()
+        appearance.addRow(self.language_label, self.language_combo)
+        appearance.addRow(self.theme_label, self.theme_value)
+        appearance.addRow(self.number_label, self.number_value)
+        system = QFormLayout()
+        system.addRow(self.licenses_label, self.licenses_value)
+        system.addRow("", self.versions)
+        self.categories = QListWidget()
+        self.categories.setObjectName("categoryList")
+        self.category_stack = QStackedWidget()
+        tk = theme_tokens()
+        self._category_keys: list[str] = []
+        pages = [
+            ("general", "sliders-horizontal", [general]),
+            ("appearance", "languages", [appearance]),
+            ("ocr", "scan-text", [self.ocr_group]),
+            ("ai", "cpu", [self.ai_group]),
+            ("data", "database", [self.data_folder, self.backup_group]),
+            ("system", "activity", [system, self.disclaimer, self.credits]),
+        ]
+        for key, icon_name, parts in pages:
+            if key in ("ocr", "ai") and service is None:
+                continue
+            body = QWidget()
+            body_layout = QVBoxLayout(body)
+            body_layout.setContentsMargins(4, 0, 8, 0)
+            for part in parts:
+                if isinstance(part, QFormLayout):
+                    body_layout.addLayout(part)
+                else:
+                    body_layout.addWidget(part)
+            body_layout.addStretch(1)
+            page = QScrollArea()
+            page.setObjectName("plain")
+            page.setWidgetResizable(True)
+            page.setFrameShape(QFrame.Shape.NoFrame)
+            page.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            page.setWidget(body)
+            self.category_stack.addWidget(page)
+            entry = QListWidgetItem(icon(icon_name, tk.text, None, tk.icon_size), "")
+            self.categories.addItem(entry)
+            self._category_keys.append(key)
+        self.categories.currentRowChanged.connect(self.category_stack.setCurrentIndex)
+        self.categories.setCurrentRow(0)
+        self.categories.setFixedWidth(220)
+        body_row = QHBoxLayout()
+        body_row.setSpacing(16)
+        body_row.addWidget(self.categories)
+        body_row.addWidget(self.category_stack, 1)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scroll)
+        outer.setContentsMargins(16, 10, 16, 10)
+        outer.addWidget(self.heading)
+        outer.addLayout(body_row, 1)
         self._ocr_checked = False
         self._ai_checked = False
         self._update_backup_buttons()
 
     # -- OCR -------------------------------------------------------------------
+    def show_category(self, key: str) -> None:
+        if key in self._category_keys:
+            self.categories.setCurrentRow(self._category_keys.index(key))
+
+    def category_keys(self) -> list[str]:
+        return list(self._category_keys)
+
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         super().showEvent(event)
         if not self._ocr_checked:
@@ -637,6 +694,14 @@ class SettingsPage(QWidget):
     def retranslate(self) -> None:
         t = self._tr.t
         self.heading.setText(t("settings.heading"))
+        for row, key in enumerate(self._category_keys):
+            self.categories.item(row).setText(t("settings.category." + key))
+        self.theme_label.setText(t("settings.theme"))
+        self.theme_value.setText(t("settings.theme_light"))
+        self.number_label.setText(t("settings.numbers"))
+        self.number_value.setText(t("settings.numbers_note"))
+        self.disclaimer.setText(t("brand.disclaimer"))
+        self.credits.setText(t("brand.credits_title") + "\n" + "\n".join(CREDITS.values()))
         self.language_label.setText(t("settings.language"))
         for i, code in enumerate(SUPPORTED_LANGUAGES):
             self.language_combo.setItemText(i, t("lang." + code))
@@ -662,7 +727,6 @@ class SettingsPage(QWidget):
         self.ai_endpoint_label.setText(t("settings.ai.endpoint"))
         self.ai_model_label.setText(t("settings.ai.model"))
         self.ai_vision_label.setText(t("settings.ai.vision_model"))
-        self.ai_limits_label.setText(t("settings.ai.limits"))
         self.ai_timeout_label.setText(t("settings.ai.timeout"))
         self.ai_timeout.setToolTip(t("settings.ai.timeout_tip"))
         self.ai_unload_label.setText(t("settings.ai.unload"))
@@ -736,6 +800,8 @@ class MainWindow(QMainWindow):
         self.assistant.open_run_requested.connect(self.open_run)
         self.assistant.open_part_requested.connect(self.open_part)
         self.assistant.open_drawing_requested.connect(self.open_drawing)
+        self.assistant.open_settings_requested.connect(lambda: self.nav.setCurrentRow(SETTINGS))
+        self.assistant.test_connection_requested.connect(self._test_ai_from_assistant)
         self.reference.changed.connect(self.refresh_disk_usage)
         self.reference.upload.state_changed.connect(self._sync_jobs)
         self.new_analysis.job_state_changed.connect(self._sync_jobs)
@@ -821,6 +887,12 @@ class MainWindow(QMainWindow):
     def open_part(self, part_id: str) -> None:
         self.nav.setCurrentRow(PARTS)
         self.parts.select_part(part_id)
+
+    def _test_ai_from_assistant(self) -> None:
+        """From the assistant's state screen: show the local AI settings and test the connection (asked for)."""
+        self.nav.setCurrentRow(SETTINGS)
+        self.settings.show_category("ai")
+        self.settings.check_ai()
 
     def open_drawing(self, document_id: str) -> None:
         self.nav.setCurrentRow(DRAWINGS)

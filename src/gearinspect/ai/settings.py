@@ -12,6 +12,9 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:11434"
+# 06A: bounded choices; anything else in the file falls back to the default
+TIMEOUT_RANGE_S = (10.0, 600.0)
+KEEP_ALIVE_CHOICES = ("0", "5m", "15m", "30m")  # "0": unload right after each answer
 SETTINGS_FILE = Path("settings") / "ai.json"
 
 
@@ -36,8 +39,15 @@ class AISettings:
         known = {k: raw[k] for k in cls.__dataclass_fields__ if k in raw}
         try:
             settings = replace(cls(), **known)
-            float(settings.timeout_s)
+            timeout = float(settings.timeout_s)
         except (TypeError, ValueError):
+            return cls()
+        if not (TIMEOUT_RANGE_S[0] <= timeout <= TIMEOUT_RANGE_S[1]):
+            settings = replace(settings, timeout_s=cls().timeout_s)
+        if settings.keep_alive not in KEEP_ALIVE_CHOICES:
+            settings = replace(settings, keep_alive=cls().keep_alive)
+        if not all(isinstance(v, str) for v in (settings.endpoint, settings.model, settings.vision_model)) \
+                or not isinstance(settings.enabled, bool):
             return cls()
         return settings
 

@@ -223,10 +223,16 @@ class AnalysisService:
         return AISettings.load(self._paths.root) if self._paths else AISettings()
 
     def save_ai_settings(self, settings: AISettings) -> None:
+        from gearinspect.ai.settings import KEEP_ALIVE_CHOICES, TIMEOUT_RANGE_S
+
         if self._paths is None:
             raise RuntimeError("data folder not configured")
         if settings.enabled:
             parse_endpoint(settings.endpoint)  # loopback only, refused before saving
+        if not TIMEOUT_RANGE_S[0] <= float(settings.timeout_s) <= TIMEOUT_RANGE_S[1]:
+            raise AIError("AI_TIMEOUT_OUT_OF_RANGE")
+        if settings.keep_alive not in KEEP_ALIVE_CHOICES:
+            raise AIError("AI_KEEP_ALIVE_INVALID")
         settings.save(self._paths.root)
 
     def ai_provider(self, *, vision: bool = False) -> OllamaProvider | None:
@@ -247,7 +253,8 @@ class AnalysisService:
         if not settings.enabled:
             return AIStatus(False, "ollama", settings.endpoint, reason="AI_DISABLED")
         try:
-            provider = OllamaProvider(settings.endpoint, settings.model, timeout_s=settings.timeout_s)
+            provider = OllamaProvider(settings.endpoint, settings.model, timeout_s=settings.timeout_s,
+                                      keep_alive=settings.keep_alive)
         except AIError as exc:
             return AIStatus(False, "ollama", settings.endpoint, reason=exc.code)
         return provider.health()
@@ -258,6 +265,28 @@ class AnalysisService:
         if run is None:
             raise KeyError(run_id)
         return explanation.explain(run, Translator(language), self.ai_provider(), cancel=cancel)
+
+    def assistant_available(self) -> bool:
+        """06B: the assistant page is usable only when local AI is switched on with a model chosen."""
+        settings = self.ai_settings()
+        return settings.enabled and bool(settings.model.strip())
+
+    def ask_assistant(self, question: str, language: str, *, scope_part: str | None = None,
+                      cancel: Callable[[], bool] | None = None) -> Any:
+        """06B: answer a question from read-only tool results (call off the UI thread; nothing is stored).
+
+        The tools open their own read-only connection to the database file; the model never
+        reaches this service's writable repository."""
+        from gearinspect.ai import assistant
+
+        from .assistant_data import AssistantData
+
+        if self._paths is None:
+            raise RuntimeError("data folder not configured")
+        provider = self.ai_provider()
+        with AssistantData(self._paths.database_file) as data:
+            return assistant.ask(question, scope_part=scope_part, run_tool=data.run, provider=provider,
+                                 tr=Translator(language), cancel=cancel)
 
     def cross_check_value(self, run_id: str, observation_id: UUID, *,
                           cancel: Callable[[], bool] | None = None) -> tuple[Reading | None, ReconcileStatus]:

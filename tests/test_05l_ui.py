@@ -142,3 +142,95 @@ def test_new_analysis_tabs_route_single_and_batch_files(window, tmp_path):
     # the drawing scope note is on the page, not only in a tool tip
     page.tabs.setCurrentIndex(0)
     assert "rapor limitlerinden ayrı" in page.drawing_note.text() and page.drawing_note.isVisibleTo(page)
+
+
+# -- Analyses: list / detail and the document viewer (stage 3) -------------------------------------
+
+
+def _wheel(view, steps: int):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+
+    centre = QPointF(view.viewport().width() / 2, view.viewport().height() / 2)
+    event = QWheelEvent(centre, view.viewport().mapToGlobal(centre), QPoint(0, 0), QPoint(0, 120 * steps),
+                        Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
+    view.wheelEvent(event)
+
+
+def test_list_detail_keeps_search_filter_sort_and_scroll(window, s2_context, write_report, qapp):
+    _ctx, service = s2_context
+    ids = [str(service.analyze_pdf(write_report(name, "en")).run.id)
+           for name in ("nok", "ok", "nok", "ok", "nok", "ok", "nok", "ok")]
+    window.refresh_runs()
+    window.resize(1280, 680)
+    window.show()
+    window.nav.setCurrentRow(2)
+    h = window.history
+    assert not h.screens.in_detail
+    h.sort_by("program", descending=False)
+    h.search.setText("report_")
+    h.filter_toggle.setChecked(True)
+    h.runs_table.setMinimumHeight(0)
+    h.runs_table.setFixedHeight(90)
+    qapp.processEvents()
+    bar = h.runs_table.verticalScrollBar()
+    bar.setValue(bar.maximum())
+    before = (bar.value(), h.search.text(), h._sort, h.filter_toggle.isChecked())
+    assert before[0] > 0
+    h.runs_table.selectRow(h.runs_table.rowCount() - 1)
+    h.runs_table.cellActivated.emit(h.runs_table.rowCount() - 1, 0)
+    assert h.screens.in_detail and h.detail_header.title.full_text().startswith("report_")
+    h.detail_header.back_button.click()
+    assert not h.screens.in_detail
+    assert (bar.value(), h.search.text(), h._sort, h.filter_toggle.isChecked()) == before
+    # a reload (for example after a correction elsewhere) keeps the list where it was
+    window.refresh_runs()
+    assert bar.value() == before[0] and h.search.text() == before[1]
+    window.open_run(ids[0])  # from elsewhere: straight to the detail screen
+    assert h.screens.in_detail and h._selected_id == ids[0]
+
+
+def test_row_jumps_to_evidence_in_viewer_with_zoom_and_window(window, s2_context, write_report, qapp):
+    _ctx, service = s2_context
+    run = service.analyze_pdf(write_report("nok", "en")).run
+    window.refresh_runs()
+    window.resize(1366, 728)
+    window.show()
+    window.open_run(str(run.id))
+    h = window.history
+    qapp.processEvents()
+    h.results_table.selectRow(1)
+    viewer = h.viewer
+    assert viewer.document_id == str(run.document_id) and viewer.page_count >= 1
+    assert viewer.highlight_item is not None
+    region = viewer.highlight_item.sceneBoundingRect()
+    assert viewer.view.mapToScene(viewer.view.viewport().rect()).boundingRect().intersects(region)
+    zoom = viewer.zoom
+    _wheel(viewer.view, 2)
+    assert viewer.zoom > zoom * 1.2
+    _wheel(viewer.view, -4)
+    assert viewer.zoom < zoom
+    viewer.fit_page()
+    assert viewer.zoom > 0
+    assert viewer.view.dragMode() == viewer.view.DragMode.ScrollHandDrag  # drag to pan
+    # the preview can be hidden and shown again
+    h.preview_toggle.click()
+    assert not h.evidence_panel.isVisible()
+    h.preview_toggle.click()
+    assert h.evidence_panel.isVisible()
+    # the same view in a separate, maximisable window follows the selection
+    win = h.open_viewer_window()
+    assert win.viewer.document_id == viewer.document_id and win.viewer.highlight_item is not None
+    assert win.windowFlags() & win.windowFlags().WindowMaximizeButtonHint
+    h.results_table.selectRow(0)
+    assert win.viewer.state()[2] == viewer.state()[2]
+    win.close()
+
+
+def test_demo_run_without_stored_file_shows_viewer_state(window, qapp):
+    window.run_demo()
+    h = window.history
+    window.open_run(h.filtered_rows[0].id)
+    h.results_table.selectRow(0)
+    assert h.viewer.document_id is None
+    assert h.viewer.empty.title.text()  # an explanation, not an empty or black area

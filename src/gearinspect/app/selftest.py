@@ -277,9 +277,9 @@ def _checks(report: Report, data_dir: Path) -> None:
         window.nav.setCurrentRow(2)
         window.history.results_table.selectRow(0)
         app.processEvents()
-        pixmap = window.history.evidence_image.pixmap()
-        if pixmap is None or pixmap.isNull():
-            raise AssertionError("evidence image not shown")
+        viewer = window.history.viewer  # 05L: the evidence page in the document viewer
+        if viewer.document_id is None or viewer.snapshot().isNull():
+            raise AssertionError("evidence page not shown")
         title = window.windowTitle()
         window.close()
         return f"platform {app.platformName()}, title {title!r}"

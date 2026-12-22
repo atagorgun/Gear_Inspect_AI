@@ -1301,5 +1301,21 @@
   "new.tab_batch_empty": "Batch import",
   "new.step_report": "1  Measurement report",
   "new.step_drawing": "2  Drawing (optional)",
-  "new.step_start": "3  Start"
+  "new.step_start": "3  Start",
+  "history.open": "Open",
+  "history.back_to_list": "Analyses",
+  "viewer.toggle": "Show or hide the document preview",
+  "viewer.page": "Page {page} / {pages}",
+  "viewer.prev": "Previous page",
+  "viewer.next": "Next page",
+  "viewer.zoom_in": "Zoom in (mouse wheel)",
+  "viewer.zoom_out": "Zoom out (mouse wheel)",
+  "viewer.fit_width": "Fit width",
+  "viewer.fit_page": "Fit page",
+  "viewer.open_window": "Open in a separate window",
+  "viewer.window_title": "Source document",
+  "viewer.no_document": "No document shown",
+  "viewer.hint": "Select a row to see its source on the page. Mouse wheel zooms, drag to move.",
+  "viewer.not_stored": "The source file is not stored for this record",
+  "viewer.render_failed": "The page could not be shown"
 }

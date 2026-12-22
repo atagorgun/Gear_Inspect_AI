@@ -94,8 +94,9 @@ def test_history_drawing_tab_rows_evidence_and_summary(window, pair):
     h.select_requirement(str(req.id))
     assert "Teknik resim · Sayfa 1" in h.evidence_text.text()
     assert req.evidence[0].original_text in h.evidence_text.text()
-    pixmap = h.evidence_image.pixmap()
-    assert pixmap is not None and not pixmap.isNull()  # the drawing page, not the report page
+    # the drawing page, not the report page (05L: shown in the document viewer)
+    assert h.viewer.document_id == str(out.run.drawing.drawing.document_id) and h.viewer.highlight_item is not None
+    assert not h.viewer.snapshot().isNull()
     assert not h.correct_button.isEnabled() and not h.confirm_button.isEnabled()
     assert not h.confirm_requirement_button.isEnabled()  # already VERIFIED by the format reader
 

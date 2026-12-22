@@ -1301,5 +1301,21 @@
   "new.tab_batch_empty": "Toplu içe aktarma",
   "new.step_report": "1  Ölçüm raporu",
   "new.step_drawing": "2  Teknik resim (isteğe bağlı)",
-  "new.step_start": "3  Başlat"
+  "new.step_start": "3  Başlat",
+  "history.open": "Aç",
+  "history.back_to_list": "Analizler",
+  "viewer.toggle": "Belge önizlemesini göster veya gizle",
+  "viewer.page": "Sayfa {page} / {pages}",
+  "viewer.prev": "Önceki sayfa",
+  "viewer.next": "Sonraki sayfa",
+  "viewer.zoom_in": "Yakınlaştır (fare tekerleği)",
+  "viewer.zoom_out": "Uzaklaştır (fare tekerleği)",
+  "viewer.fit_width": "Genişliğe sığdır",
+  "viewer.fit_page": "Sayfaya sığdır",
+  "viewer.open_window": "Ayrı pencerede aç",
+  "viewer.window_title": "Kaynak belge",
+  "viewer.no_document": "Gösterilen belge yok",
+  "viewer.hint": "Kaynağını sayfada görmek için bir satır seçin. Fare tekerleği yakınlaştırır, sürükleyerek kaydırın.",
+  "viewer.not_stored": "Bu kayıt için kaynak dosya saklanmıyor",
+  "viewer.render_failed": "Sayfa gösterilemedi"
 }

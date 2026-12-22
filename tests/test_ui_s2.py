@@ -101,10 +101,11 @@ def test_evidence_view_correction_and_export(window, write_report, tmp_path):
     h.results_table.selectRow(0)
     assert h.correct_button.isEnabled() and h.confirm_button.isEnabled()
     assert "12.4" in h.evidence_text.text() and "PDF_TEXT_LAYER" in h.evidence_text.text()
-    pixmap = h.evidence_image.pixmap()
-    assert pixmap is not None and not pixmap.isNull() and pixmap.width() > 0
+    # 05L: the source page is shown in the document viewer, on the evidence page
+    assert h.viewer.document_id is not None and h.viewer.page == 0 and h.viewer.highlight_item is not None
+    img = h.viewer.snapshot(900)
+    assert not img.isNull() and img.width() > 0
     # Highlight: red pixels around the evidence box.
-    img = pixmap.toImage()
     reds = sum(1 for x in range(0, img.width(), 2) for y in range(0, img.height(), 2)
                if img.pixelColor(x, y).red() > 200 and img.pixelColor(x, y).green() < 40)
     assert reds > 10

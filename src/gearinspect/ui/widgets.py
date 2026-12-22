@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QMouseEvent
@@ -76,6 +77,34 @@ def icon_button(name: str, tooltip: str = "", checkable: bool = False) -> QToolB
 def set_tip(widget: QWidget, text: str) -> None:
     widget.setToolTip(text)
     widget.setAccessibleName(text)
+
+
+class ElidedLabel(QLabel):
+    """One line that ends in "…" when narrower than its text; the full text is the tool tip."""
+
+    def __init__(self, text: str = "") -> None:
+        super().__init__()
+        self._full = ""
+        self.setMinimumWidth(60)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.set_full_text(text)
+
+    def set_full_text(self, text: str) -> None:
+        self._full = text
+        self.setToolTip(text)
+        self.setAccessibleName(text)
+        self._elide()
+
+    def full_text(self) -> str:
+        return self._full
+
+    def resizeEvent(self, event: Any) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self) -> None:
+        metrics = self.fontMetrics()
+        super().setText(metrics.elidedText(self._full, Qt.TextElideMode.ElideMiddle, max(self.width(), 40)))
 
 
 class StatTile(QFrame):
@@ -213,10 +242,8 @@ class DetailHeader(QFrame):
         self.back_button.setObjectName("flat")
         self.back_button.setIcon(icon("arrow-left", t.accent, None, t.icon_size))
         self.back_button.clicked.connect(self.back)
-        self.title = QLabel()
+        self.title = ElidedLabel()
         self.title.setObjectName("detailTitle")
-        self.title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.title.setMinimumWidth(80)
         self.subtitle = muted(wrap=True)
         self.subtitle.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.subtitle.setMinimumWidth(80)
@@ -233,8 +260,7 @@ class DetailHeader(QFrame):
         layout.addLayout(self.actions)
 
     def set(self, title: str, subtitle: str = "") -> None:
-        self.title.setText(title)
-        self.title.setToolTip(title)
+        self.title.set_full_text(title)
         self.subtitle.setText(subtitle)
         self.subtitle.setVisible(bool(subtitle))
 

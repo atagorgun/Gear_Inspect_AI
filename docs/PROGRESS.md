@@ -1158,3 +1158,49 @@ User decisions: `docs/DECISIONS.md` (2026-12-22, after the Windows check of 05L 
 - No real local model has been tested. Model choice, licence review and download approval are with the user; then the user runs `--ai-check` three times on Windows (`docs/MANUAL_TEST_05K.md` B).
 
 Gate: BLOCKED on the real-model run and the user's Windows check. S7 not started.
+
+## 2026-12-22 — 05K: first real model chosen; CPU settings and measurements (user decisions)
+Model `qwen3.5:4b-q4_K_M`. Test PC: i5-14500, 16 GB RAM, no GPU, no admin rights. Decisions: `docs/DECISIONS.md`.
+
+### Implemented
+- Model record in `docs/AI_VALIDATION.md` and `docs/DEPENDENCIES.md`. Digests and licence come from the Ollama
+  registry manifest and its small config, params and licence blobs; no weights were downloaded:
+  - manifest `sha256:d8b0f5e9760c…` (`ollama list` ID);
+  - Apache 2.0;
+  - Ollama ≥ 0.30.0.
+- Settings for CPU-only operation (`ai/settings.py`, `ai/ollama.py`, Settings page, TR/EN):
+  - context window (default 4096) and CPU threads, sent as `num_ctx` / `num_thread`;
+  - `think: false`, retried once without the field on HTTP 400;
+  - `AI_CONTEXT_FULL` fallback when prompt plus answer reach the window;
+  - token counts and durations per call.
+- `--ai-check` report now also records:
+  - the settings used;
+  - per answer: model calls, largest prompt, tokens per second, CPU average;
+  - fallback reasons;
+  - system CPU and RAM, the loaded model's memory (`/api/ps`), and whether the model left memory.
+
+  It uses the Windows API through ctypes or Linux `/proc`, with no new dependency.
+- `docs/MANUAL_TEST_05K.md` B rewritten:
+  - Ollama setup without admin rights and user environment variables;
+  - autostart off for CATIA;
+  - `ollama list` ID check;
+  - Settings values;
+  - three runs with one PowerShell command (the EXE is windowed, so exit codes come through `Start-Process -Wait`).
+
+### Tests
+- 7 new tests in `tests/test_05k_ai_validation.py` cover:
+  - options sent;
+  - retry without `think` only on HTTP 400; other errors are not retried;
+  - a truncated prompt is never used;
+  - assistant fallback when the context is full;
+  - bounds of the new settings;
+  - report contents.
+- The fake runtime in `tests/test_ai.py` gained optional reply fields, a `think` rejection and `/api/ps`.
+- Python 3.12: 1022 passed, 1 skipped (PyInstaller not in `.venv`). Python 3.13: 1023 passed.
+- Linux build: BUILD OK, including the AI check of the packaged program.
+- Largest synthetic prompt measured with the fake: about 4.6k characters (estimated 1.5–2k tokens).
+
+Gate: still BLOCKED. Waiting for:
+- the model installation;
+- three `--ai-check` runs on the Windows test PC;
+- the user's manual check.

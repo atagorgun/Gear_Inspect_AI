@@ -1377,5 +1377,10 @@
   "settings.about_text": "Sürüm {version}. Dişli ölçüm raporları için çevrimdışı karar desteği. Program parça onaylamaz veya sevk etmez; kararı insan verir.",
   "settings.prototype_login": "Oturum açma bir prototiptir: ortak bir şifre ve beyana dayalı ad kullanılır. Kimlik doğrulama veya yetkilendirme değildir.",
   "home.welcome": "Hoş geldiniz, {name}",
-  "new.drawing_short": "Teknik resim gereksinimleri rapor limitlerinden ayrı değerlendirilir."
+  "new.drawing_short": "Teknik resim gereksinimleri rapor limitlerinden ayrı değerlendirilir.",
+  "settings.ai.context": "Bağlam penceresi (token)",
+  "settings.ai.context_tip": "Modelin bir seferde okuyabildiği metin miktarı. Büyük değer daha çok bellek kullanır. Soru sığmazsa program sabit şablonunu kullanır.",
+  "settings.ai.threads": "İşlemci iş parçacığı",
+  "settings.ai.threads_tip": "Modelin kullanacağı en fazla iş parçacığı. Küçük değer, CATIA gibi diğer programlara işlemci bırakır; yanıt yavaşlar.",
+  "settings.ai.threads.auto": "otomatik"
 }

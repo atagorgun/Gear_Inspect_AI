@@ -48,7 +48,7 @@ from gearinspect import __version__
 from gearinspect.app import config, runtime
 from gearinspect.app.backup import BackupError
 from gearinspect.ai.provider import AIError, AIStatus, ModelInfo
-from gearinspect.ai.settings import KEEP_ALIVE_CHOICES, TIMEOUT_RANGE_S, AISettings
+from gearinspect.ai.settings import CONTEXT_CHOICES, KEEP_ALIVE_CHOICES, THREAD_CHOICES, TIMEOUT_RANGE_S, AISettings
 from gearinspect.app.disk_usage import FolderUsage, folder_usage, format_bytes
 from gearinspect.app.services import AnalysisService
 from gearinspect.app.session import SESSION
@@ -260,6 +260,13 @@ class SettingsPage(QWidget):
         self.ai_unload = QComboBox()
         for value in KEEP_ALIVE_CHOICES:
             self.ai_unload.addItem("", value)
+        self.ai_context_label, self.ai_threads_label = QLabel(), QLabel()
+        self.ai_context = QComboBox()
+        for tokens in CONTEXT_CHOICES:
+            self.ai_context.addItem(f"{tokens:,}".replace(",", "."), tokens)
+        self.ai_threads = QComboBox()
+        for value in THREAD_CHOICES:
+            self.ai_threads.addItem(value, value)
         self.ai_model_note = QLabel()
         self.ai_model_note.setObjectName("muted")
         self.ai_model_note.setWordWrap(True)
@@ -281,6 +288,8 @@ class SettingsPage(QWidget):
         # 05L: one limit per row (side by side they widened the page beyond small screens)
         ai_form.addRow(self.ai_timeout_label, self.ai_timeout)
         ai_form.addRow(self.ai_unload_label, self.ai_unload)
+        ai_form.addRow(self.ai_context_label, self.ai_context)
+        ai_form.addRow(self.ai_threads_label, self.ai_threads)
         ai_form.addRow("", self.ai_model_note)
         ai_buttons = QHBoxLayout()
         ai_buttons.addWidget(self.ai_save)
@@ -535,6 +544,8 @@ class SettingsPage(QWidget):
         self.ai_endpoint.setText(s.endpoint)
         self.ai_timeout.setValue(int(s.timeout_s))
         self.ai_unload.setCurrentIndex(max(self.ai_unload.findData(s.keep_alive), 0))
+        self.ai_context.setCurrentIndex(max(self.ai_context.findData(s.context_tokens), 0))
+        self.ai_threads.setCurrentIndex(max(self.ai_threads.findData(s.threads), 0))
         self._fill_models(s.model, s.vision_model)
 
     def _fill_models(self, model: str, vision_model: str) -> None:
@@ -580,7 +591,9 @@ class SettingsPage(QWidget):
                               model=str(self.ai_model.currentData() or ""),
                               vision_model=str(self.ai_vision_model.currentData() or ""),
                               timeout_s=float(self.ai_timeout.value()),
-                              keep_alive=str(self.ai_unload.currentData()))
+                              keep_alive=str(self.ai_unload.currentData()),
+                              context_tokens=int(self.ai_context.currentData()),
+                              threads=str(self.ai_threads.currentData()))
         try:
             self._service.save_ai_settings(settings)
         except AIError as exc:
@@ -788,6 +801,11 @@ class SettingsPage(QWidget):
         self.ai_unload_label.setText(t("settings.ai.unload"))
         for i in range(self.ai_unload.count()):
             self.ai_unload.setItemText(i, t("settings.ai.unload." + str(self.ai_unload.itemData(i))))
+        self.ai_context_label.setText(t("settings.ai.context"))
+        self.ai_context.setToolTip(t("settings.ai.context_tip"))
+        self.ai_threads_label.setText(t("settings.ai.threads"))
+        self.ai_threads.setToolTip(t("settings.ai.threads_tip"))
+        self.ai_threads.setItemText(0, t("settings.ai.threads.auto"))
         self._render_model_note()
         self.ai_save.setText(t("settings.ai.save"))
         self.ai_test.setText(t("settings.ai.test"))

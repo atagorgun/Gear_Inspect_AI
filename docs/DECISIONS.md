@@ -460,3 +460,21 @@ Implementation decisions:
   - the share of model answers the program accepted is reported as information for the model choice,
     never as authority.
   - Open, for the user: the model, and the acceptance criteria proposed in `docs/AI_VALIDATION.md`.
+
+## 2026-12-22 — first real local model and CPU settings (user decisions)
+- **Model.** First model: `qwen3.5:4b-q4_K_M` (Apache 2.0, about 3.3 GB). The download is approved
+  subject to the organisation's IT policy. No 9B or separate vision model for now; decided after the
+  4B results.
+- **Test PC.** i5-14500, 16 GB RAM, no discrete GPU, no admin rights. The setup must not need admin
+  rights, and CATIA performance has priority.
+- **New AI settings** (bounded choices, also in Settings → Local AI):
+  - context window 2048 / 4096 / 8192, default 4096;
+  - CPU threads auto / 2 / 4 / 6 / 8, recommended 6 on the test PC.
+
+  Recommended on the test PC: keep-alive 0 and time limit 300 s.
+- **Thinking is switched off** in requests (`think: false`, retried once without the field if a
+  runtime rejects it).
+- **New fallback `AI_CONTEXT_FULL`.** When prompt plus answer reach the context window, the runtime
+  has cut the input, so the reply is not used. This tightens the rules and does not relax them.
+- **Safety rules unchanged.** The acceptance ratio and resource use are measured as information;
+  no safety rule is relaxed to raise it.

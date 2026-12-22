@@ -15,6 +15,9 @@ DEFAULT_ENDPOINT = "http://127.0.0.1:11434"
 # 06A: bounded choices; anything else in the file falls back to the default
 TIMEOUT_RANGE_S = (10.0, 600.0)
 KEEP_ALIVE_CHOICES = ("0", "5m", "15m", "30m")  # "0": unload right after each answer
+# 05K: context window (tokens) and CPU threads; bounded so a model cannot take the whole machine.
+CONTEXT_CHOICES = (2048, 4096, 8192)
+THREAD_CHOICES = ("auto", "2", "4", "6", "8")  # "auto": the runtime decides
 SETTINGS_FILE = Path("settings") / "ai.json"
 
 
@@ -26,6 +29,8 @@ class AISettings:
     vision_model: str = ""  # optional; candidate readings of image regions
     timeout_s: float = 120.0
     keep_alive: str = "5m"  # runtime unloads the model after this idle time
+    context_tokens: int = 4096  # num_ctx sent with every request (no silent default of the runtime)
+    threads: str = "auto"  # num_thread; a number leaves the other cores to other programs
 
     @classmethod
     def load(cls, data_root: Path) -> AISettings:
@@ -46,6 +51,10 @@ class AISettings:
             settings = replace(settings, timeout_s=cls().timeout_s)
         if settings.keep_alive not in KEEP_ALIVE_CHOICES:
             settings = replace(settings, keep_alive=cls().keep_alive)
+        if settings.context_tokens not in CONTEXT_CHOICES or isinstance(settings.context_tokens, bool):
+            settings = replace(settings, context_tokens=cls().context_tokens)
+        if settings.threads not in THREAD_CHOICES:
+            settings = replace(settings, threads=cls().threads)
         if not all(isinstance(v, str) for v in (settings.endpoint, settings.model, settings.vision_model)) \
                 or not isinstance(settings.enabled, bool):
             return cls()

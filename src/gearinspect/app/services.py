@@ -231,7 +231,7 @@ class AnalysisService:
         return AISettings.load(self._paths.root) if self._paths else AISettings()
 
     def save_ai_settings(self, settings: AISettings) -> None:
-        from gearinspect.ai.settings import KEEP_ALIVE_CHOICES, TIMEOUT_RANGE_S
+        from gearinspect.ai.settings import CONTEXT_CHOICES, KEEP_ALIVE_CHOICES, THREAD_CHOICES, TIMEOUT_RANGE_S
 
         if self._paths is None:
             raise RuntimeError("data folder not configured")
@@ -241,6 +241,10 @@ class AnalysisService:
             raise AIError("AI_TIMEOUT_OUT_OF_RANGE")
         if settings.keep_alive not in KEEP_ALIVE_CHOICES:
             raise AIError("AI_KEEP_ALIVE_INVALID")
+        if settings.context_tokens not in CONTEXT_CHOICES:
+            raise AIError("AI_CONTEXT_INVALID")
+        if settings.threads not in THREAD_CHOICES:
+            raise AIError("AI_THREADS_INVALID")
         settings.save(self._paths.root)
 
     def ai_provider(self, *, vision: bool = False) -> OllamaProvider | None:
@@ -251,7 +255,8 @@ class AnalysisService:
             return None
         try:
             return OllamaProvider(settings.endpoint, model, timeout_s=settings.timeout_s,
-                                  keep_alive=settings.keep_alive)
+                                  keep_alive=settings.keep_alive, context_tokens=settings.context_tokens,
+                                  threads=settings.threads)
         except AIError:
             return None
 
@@ -262,7 +267,8 @@ class AnalysisService:
             return AIStatus(False, "ollama", settings.endpoint, reason="AI_DISABLED")
         try:
             provider = OllamaProvider(settings.endpoint, settings.model, timeout_s=settings.timeout_s,
-                                      keep_alive=settings.keep_alive)
+                                      keep_alive=settings.keep_alive, context_tokens=settings.context_tokens,
+                                  threads=settings.threads)
         except AIError as exc:
             return AIStatus(False, "ollama", settings.endpoint, reason=exc.code)
         return provider.health()

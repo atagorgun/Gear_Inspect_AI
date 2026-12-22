@@ -1377,5 +1377,10 @@
   "settings.about_text": "Version {version}. Offline decision support for gear measurement reports. The program never approves or releases parts; a person decides.",
   "settings.prototype_login": "Sign-in is a prototype: one shared password and a self-reported name. It is not authentication or access control.",
   "home.welcome": "Welcome, {name}",
-  "new.drawing_short": "Drawing requirements are evaluated separately from the report limits."
+  "new.drawing_short": "Drawing requirements are evaluated separately from the report limits.",
+  "settings.ai.context": "Context window (tokens)",
+  "settings.ai.context_tip": "How much text the model reads at once. A larger value uses more memory. If a question does not fit, the program uses its fixed template.",
+  "settings.ai.threads": "CPU threads",
+  "settings.ai.threads_tip": "Most threads the model may use. A small value leaves the processor to other programs such as CATIA; answers are slower.",
+  "settings.ai.threads.auto": "automatic"
 }

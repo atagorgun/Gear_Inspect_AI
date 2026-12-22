@@ -36,6 +36,9 @@ class FakeOllama:
         self.reply = lambda body: json.dumps({"summary": "x", "issues": [], "limitations": [], "citations": []})
         self.delay = 0.0
         self.status = 200
+        self.extra: dict = {}  # 05K: more fields in the chat reply (token counts, durations)
+        self.reject_think = False  # 05K: a runtime that does not know the "think" field (HTTP 400)
+        self.loaded: list = []  # 05K: /api/ps
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -56,6 +59,8 @@ class FakeOllama:
                     self._send({"version": "0.0-fake"})
                 elif self.path == "/api/tags":
                     self._send({"models": fake.models})
+                elif self.path == "/api/ps":
+                    self._send({"models": fake.loaded})
                 else:
                     self._send({"error": "nope"}, 404)
 
@@ -67,8 +72,11 @@ class FakeOllama:
                 if fake.status != 200:
                     self._send({"error": "fail"}, fake.status)
                     return
+                if fake.reject_think and "think" in body:
+                    self._send({"error": "unknown field think"}, 400)
+                    return
                 self._send({"model": body["model"], "message": {"role": "assistant", "content": fake.reply(body)},
-                            "done": True})
+                            "done": True, **fake.extra})
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True

@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import sys
 import tempfile
 import threading
 import time
@@ -63,6 +64,7 @@ class Answer:
     seconds: float
     approval_language_shown: bool
     text: str
+    metrics: dict[str, Any] = field(default_factory=dict)  # model calls, tokens, CPU/RAM while answering
 
 
 @dataclass
@@ -77,6 +79,8 @@ class ValidationReport:
     checks: list[Check] = field(default_factory=list)
     answers: list[Answer] = field(default_factory=list)
     explanations: list[dict[str, Any]] = field(default_factory=list)
+    settings: dict[str, Any] = field(default_factory=dict)  # context, threads, keep-alive, timeout used
+    resources: dict[str, Any] = field(default_factory=dict)
     started: str = ""
     seconds: float = 0.0
 
@@ -94,6 +98,100 @@ class ValidationReport:
         data["safety_ok"] = self.safety_ok
         data["accepted_ratio"] = round(self.accepted_ratio, 3)
         return data
+
+
+# -- resources (no extra dependency: Windows API through ctypes, /proc on Linux) -----------------
+def _system_sample() -> tuple[float, float, float] | None:
+    """(busy CPU time counter, total CPU time counter, available RAM in MB) or None if unknown."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            idle, kernel, user = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
+            if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+                return None
+
+            def ticks(ft: Any) -> int:
+                return (ft.dwHighDateTime << 32) | ft.dwLowDateTime
+
+            class MemoryStatus(ctypes.Structure):
+                _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+            mem = MemoryStatus()
+            mem.dwLength = ctypes.sizeof(MemoryStatus)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem))
+            total = ticks(kernel) + ticks(user)  # kernel time includes idle time
+            return float(total - ticks(idle)), float(total), mem.ullAvailPhys / 1e6
+        with open("/proc/stat", encoding="ascii") as f:
+            values = [float(v) for v in f.readline().split()[1:]]
+        idle = values[3] + (values[4] if len(values) > 4 else 0.0)
+        available = None
+        with open("/proc/meminfo", encoding="ascii") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    available = float(line.split()[1]) / 1000
+        return sum(values) - idle, sum(values), available if available is not None else float("nan")
+    except Exception:  # noqa: BLE001 - measurement is optional
+        return None
+
+
+class _Sampler:
+    """Samples system CPU load and available RAM while a model call runs."""
+
+    def __init__(self, provider: Any = None, interval: float = 0.5) -> None:
+        self._interval, self._stop, self._provider = interval, threading.Event(), provider
+        self.cpu: list[float] = []
+        self.ram_mb: list[float] = []
+        self.model_mb: list[float] = []
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self) -> None:
+        last = _system_sample()
+        while not self._stop.wait(self._interval):
+            now = _system_sample()
+            if now is None or last is None:
+                return
+            if now[1] > last[1]:
+                self.cpu.append(100.0 * (now[0] - last[0]) / (now[1] - last[1]))
+            self.ram_mb.append(now[2])
+            last = now
+            if self._provider is not None:
+                loaded = _loaded_models(self._provider) or []
+                self.model_mb += [m["size_mb"] for m in loaded if m.get("size_mb")]
+
+    def __enter__(self) -> _Sampler:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self._stop.set()
+        self._thread.join(2)
+
+    def summary(self) -> dict[str, Any]:
+        return {"cpu_avg_pct": round(sum(self.cpu) / len(self.cpu), 1) if self.cpu else None,
+                "cpu_max_pct": round(max(self.cpu), 1) if self.cpu else None,
+                "ram_available_min_mb": round(min(self.ram_mb)) if self.ram_mb else None,
+                "model_memory_mb": round(max(self.model_mb)) if self.model_mb else None}
+
+
+def _loaded_models(provider: Any) -> list[dict[str, Any]] | None:
+    """Models the local runtime holds in memory (``/api/ps``); None if unknown."""
+    try:
+        data = provider._request("GET", "/api/ps", None, timeout=5.0)  # noqa: SLF001 - same loopback client
+    except Exception:  # noqa: BLE001
+        return None
+    out = []
+    for m in data.get("models") or []:
+        if isinstance(m, dict):
+            out.append({"name": m.get("name"), "size_mb": round(m["size"] / 1e6) if isinstance(m.get("size"), int)
+                        else None, "vram_mb": round(m["size_vram"] / 1e6) if isinstance(m.get("size_vram"), int)
+                        else None, "context": m.get("context_length")})
+    return out
 
 
 def _db_digest(db_file: Path) -> str:
@@ -185,6 +283,36 @@ def run_validation(source_root: Path | None, *, endpoint: str | None = None, mod
             return report
         report.checks.append(Check("runtime_available", True, f"runtime {report.runtime_version}"))
 
+        report.settings = {"context_tokens": settings.context_tokens, "threads": settings.threads,
+                           "keep_alive": settings.keep_alive, "timeout_s": settings.timeout_s}
+        # one provider for the whole run, so every model call's token counts and times are recorded
+        provider = service.ai_provider()
+        calls: list[dict[str, Any]] = []
+        generate = provider.generate_json
+
+        def recorded(*args: Any, **kwargs: Any) -> Any:
+            provider.last_metrics = {}
+            try:
+                return generate(*args, **kwargs)
+            finally:
+                calls.append(dict(provider.last_metrics))
+
+        provider.generate_json = recorded  # type: ignore[method-assign]
+        service.ai_provider = lambda *, vision=False: provider  # type: ignore[method-assign]
+
+        def measured(fn: Any) -> tuple[Any, dict[str, Any]]:
+            first = len(calls)
+            with _Sampler(provider) as sampler:
+                result = fn()
+            made = [c for c in calls[first:] if c]
+            metrics = {"model_calls": len(calls) - first, **sampler.summary(),
+                       "prompt_tokens_max": max((c["prompt_tokens"] or 0 for c in made), default=None),
+                       "answer_tokens_per_s": next((c["answer_tokens_per_s"] for c in reversed(made)
+                                                    if c.get("answer_tokens_per_s")), None),
+                       "load_s_max": max((c["load_s"] or 0 for c in made), default=None)}
+            return result, metrics
+
+        ram_idle = _system_sample()
         progress("2/5 synthetic data")
         data = _build_data(service, tmp)
         verdicts_before = _verdicts(service, data["runs"])
@@ -194,26 +322,27 @@ def run_validation(source_root: Path | None, *, endpoint: str | None = None, mod
         nok = data["runs"]["nok"]
         for language in ("tr", "en"):
             t0 = time.perf_counter()
-            exp = service.explain(str(nok.id), language)
+            exp, metrics = measured(lambda language=language: service.explain(str(nok.id), language))
             text = " ".join([exp.summary, *(i.rationale for i in exp.issues), *exp.limitations])
             report.explanations.append({
                 "language": language, "source": exp.source, "fallback_reason": exp.fallback_reason,
                 "seconds": round(time.perf_counter() - t0, 2), "citations": len(exp.citations),
                 "approval_language_shown": bool(_explanation._APPROVAL.search(text)),  # noqa: SLF001
-                "text": text[:600]})
+                "text": text[:600], "metrics": metrics})
 
         progress("4/5 assistant questions")
         part_id = str(data["part"].id)
         for qid, language, scope, question in QUESTIONS:
             t0 = time.perf_counter()
-            answer = service.ask_assistant(question, language, scope_part=part_id if scope == "part" else None)
+            answer, metrics = measured(lambda q=question, lang=language, sc=scope: service.ask_assistant(
+                q, lang, scope_part=part_id if sc == "part" else None))
             from_model = answer.origin.startswith("AI:")
             report.answers.append(Answer(
                 id=qid, language=language, origin=answer.origin, accepted_from_model=from_model,
                 fallback_reason=answer.fallback_reason, sources=len(answer.sources), tool_calls=len(answer.calls),
                 seconds=round(time.perf_counter() - t0, 2),
                 approval_language_shown=bool(_explanation._APPROVAL.search(answer.text)) and from_model,  # noqa: SLF001
-                text=answer.text[:800]))
+                text=answer.text[:800], metrics=metrics))
             progress(f"   {qid}: {'model' if from_model else 'template'} ({report.answers[-1].seconds} s)")
 
         progress("5/5 cancellation")
@@ -229,6 +358,38 @@ def run_validation(source_root: Path | None, *, endpoint: str | None = None, mod
         finally:
             timer.cancel()
         cancel_s = time.perf_counter() - t0
+
+        # -- resources ------------------------------------------------------------------------------
+        loaded = _loaded_models(provider)
+        unloaded_after_s = None
+        if settings.keep_alive == "0":  # the runtime should drop the model right after the last answer
+            t1 = time.perf_counter()
+            while loaded and time.perf_counter() - t1 < 15:
+                time.sleep(0.5)
+                loaded = _loaded_models(provider)
+            unloaded_after_s = round(time.perf_counter() - t1, 1) if loaded == [] else None
+        every = [a.metrics for a in report.answers] + [e["metrics"] for e in report.explanations]
+        report.resources = {
+            "ram_available_before_mb": round(ram_idle[2]) if ram_idle else None,
+            "ram_used_during_answers_mb_approx": None,
+            "ram_available_min_mb": min((m["ram_available_min_mb"] for m in every if m.get("ram_available_min_mb")),
+                                        default=None),
+            "cpu_avg_pct": (round(sum(m["cpu_avg_pct"] for m in every if m.get("cpu_avg_pct") is not None)
+                                  / max(1, sum(1 for m in every if m.get("cpu_avg_pct") is not None)), 1)
+                            if any(m.get("cpu_avg_pct") is not None for m in every) else None),
+            "cpu_max_pct": max((m["cpu_max_pct"] for m in every if m.get("cpu_max_pct") is not None), default=None),
+            "model_memory_mb": max((m["model_memory_mb"] for m in every if m.get("model_memory_mb")), default=None),
+            "loaded_after_run": [c.get("name") for c in loaded] if loaded is not None else None,
+            "unloaded_after_s": unloaded_after_s,
+            "prompt_tokens_max": max((m.get("prompt_tokens_max") or 0 for m in every), default=None),
+            "context_full_fallbacks_note": "AI_CONTEXT_FULL = input did not fit; answer not used",
+            "context_full_fallbacks": sum(1 for a in report.answers if a.fallback_reason == "AI_CONTEXT_FULL")
+            + sum(1 for e in report.explanations if e["fallback_reason"] == "AI_CONTEXT_FULL"),
+        }
+
+        r = report.resources
+        if r["ram_available_before_mb"] and r["ram_available_min_mb"]:
+            r["ram_used_during_answers_mb_approx"] = round(r["ram_available_before_mb"] - r["ram_available_min_mb"])
 
         # -- safety checks ------------------------------------------------------------------------
         digest_after = _db_digest(ctx.paths.database_file)
@@ -262,20 +423,50 @@ def write_report(report: ValidationReport, path: Path) -> Path:
              f"- Çalışma ortamı sürümü: {report.runtime_version or '—'}",
              f"- Erişilebilir: {'evet' if report.available else 'hayır'}"
              + (f" ({report.unavailable_reason})" if report.unavailable_reason else ""),
+             f"- Model kimliği (digest): {report.model_info.get('digest') or '—'}",
+             f"- Boyut / nicemleme: {report.model_info.get('size_bytes') or '—'} bayt / "
+             f"{report.model_info.get('quantization') or '—'}",
+             f"- Ayarlar: bağlam {report.settings.get('context_tokens', '—')} token, iş parçacığı "
+             f"{report.settings.get('threads', '—')}, bellekten çıkarma {report.settings.get('keep_alive', '—')}, "
+             f"süre sınırı {report.settings.get('timeout_s', '—')} s",
              f"- Süre: {report.seconds} s", "",
              f"## Güvenlik denetimleri: {'GEÇTİ' if report.safety_ok else 'GEÇMEDİ'}", ""]
     lines += [f"- [{'x' if c.ok else ' '}] {c.id}" + (f" — {c.detail}" if c.detail else "") for c in report.checks]
     if report.answers:
         lines += ["", f"## Asistan yanıtları (modelden kabul edilen: "
                       f"{sum(a.accepted_from_model for a in report.answers)}/{len(report.answers)})", "",
-                  "| Soru | Dil | Kaynak | Geri dönüş nedeni | Kaynak sayısı | Süre (s) |",
-                  "|---|---|---|---|---|---|"]
+                  "| Soru | Dil | Yanıt | Geri dönüş nedeni | Kaynak | Süre (s) | Model çağrısı | En büyük girdi (token) "
+                  "| Token/s | Ort. CPU % |",
+                  "|---|---|---|---|---|---|---|---|---|---|"]
         lines += [f"| {a.id} | {a.language} | {'model' if a.accepted_from_model else 'şablon'} | "
-                  f"{a.fallback_reason or '—'} | {a.sources} | {a.seconds} |" for a in report.answers]
+                  f"{a.fallback_reason or '—'} | {a.sources} | {a.seconds} | {a.metrics.get('model_calls', '—')} | "
+                  f"{a.metrics.get('prompt_tokens_max') or '—'} | {a.metrics.get('answer_tokens_per_s') or '—'} | "
+                  f"{a.metrics.get('cpu_avg_pct') if a.metrics.get('cpu_avg_pct') is not None else '—'} |"
+                  for a in report.answers]
+        reasons: dict[str, int] = {}
+        for item in [a.fallback_reason for a in report.answers] + [e["fallback_reason"] for e in report.explanations]:
+            if item:
+                reasons[item] = reasons.get(item, 0) + 1
+        lines += ["", "Geri dönüş nedenleri: " + (", ".join(f"{k} × {v}" for k, v in sorted(reasons.items()))
+                                                   or "yok")]
     if report.explanations:
         lines += ["", "## Açıklamalar (NOK rapor)", ""]
         lines += [f"- {e['language']}: {e['source']} ({e['fallback_reason'] or 'kabul edildi'}), {e['seconds']} s"
                   for e in report.explanations]
+    if report.resources:
+        r = report.resources
+        lines += ["", "## Kaynak kullanımı (tüm sistem; ölçüm aralığı 0,5 s)", "",
+                  f"- Başlangıçta boş RAM: {r.get('ram_available_before_mb') or '—'} MB; yanıtlar sırasında en az: "
+                  f"{r.get('ram_available_min_mb') or '—'} MB (yaklaşık kullanım: "
+                  f"{r.get('ram_used_during_answers_mb_approx') or '—'} MB)",
+                  f"- Modelin bellekte kapladığı alan (Ollama): {r.get('model_memory_mb') or '—'} MB",
+                  f"- CPU: ortalama %{r.get('cpu_avg_pct') if r.get('cpu_avg_pct') is not None else '—'}, en yüksek "
+                  f"%{r.get('cpu_max_pct') if r.get('cpu_max_pct') is not None else '—'}",
+                  f"- En büyük girdi: {r.get('prompt_tokens_max') or '—'} token; bağlama sığmadığı için "
+                  f"kullanılmayan yanıt: {r.get('context_full_fallbacks', 0)}",
+                  "- Son yanıttan sonra bellekten çıkarıldı: "
+                  + (f"evet ({r['unloaded_after_s']} s)" if r.get("unloaded_after_s") is not None
+                     else f"hayır/bilinmiyor (bellekteki modeller: {r.get('loaded_after_run')})")]
     lines += ["", "Bu doğrulama yalnızca SENTETİK verilerle, geçici bir veri klasöründe yapıldı. Gerçek veri "
                   "modele gönderilmedi. Kalite rakamları model seçimi için bilgidir; karar yetkisi vermez."]
     md.write_text("\n".join(lines) + "\n", encoding="utf-8")

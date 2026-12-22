@@ -57,6 +57,7 @@ No new Python package was added in S3 (OCR via subprocess, AI via stdlib `http.c
 | Tesseract OCR | 5.3.4 (Ubuntu `tesseract-ocr 5.3.4-1build5`, installed with user approval) | Apache-2.0 | Optional external OCR program, started per page | Not bundled by default. When bundled with `build.py --tesseract-dir`, its license text must be in the folder (the build checks). The Windows (UB Mannheim) build ships extra DLLs (Leptonica BSD-2-Clause, libpng, libtiff, libjpeg, libwebp, openjpeg, zlib, possibly libarchive/libcurl …): their notices must be collected before distribution — open item for S7. |
 | tessdata_fast `eng`, `deu`, `tur` | Ubuntu `tesseract-ocr-{eng,deu,tur} 1:4.1.0-2` | Apache-2.0 | OCR language data | Same as above. |
 | Ollama + models | not installed, not tested with a real runtime | Ollama MIT; each model has its own license | Optional local runtime chosen by the user | Never bundled or downloaded by GearInspect. Model licenses (e.g. Qwen) must be reviewed by the user before use. |
+| `qwen3.5:4b-q4_K_M` (Qwen/Qwen3.5-4B, GGUF Q4_K_M), user decision 2026-12-22 | manifest `sha256:d8b0f5e9760c…`, about 3.3 GB; needs Ollama ≥ 0.30.0 | Apache License 2.0 (licence blob digest verified) | Optional local text model on the user's PC; installed by the user | Not bundled or redistributed by GearInspect. Details and digests in `docs/AI_VALIDATION.md`. Not yet run in a test. |
 
 ## Bundled assets
 | Asset | Version | License | Purpose | Redistribution notes |

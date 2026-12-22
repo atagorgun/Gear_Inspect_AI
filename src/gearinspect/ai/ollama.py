@@ -55,12 +55,16 @@ def is_remote_model(name: str, entry: dict[str, Any] | None = None) -> bool:
 class OllamaProvider(AIProvider):
     name = "ollama"
 
-    def __init__(self, endpoint: str, model: str, *, timeout_s: float = 120.0, keep_alive: str = "5m") -> None:
+    def __init__(self, endpoint: str, model: str, *, timeout_s: float = 120.0, keep_alive: str = "5m",
+                 context_tokens: int = 4096, threads: str = "auto") -> None:
         self.host, self.port = parse_endpoint(endpoint)
         self.endpoint = endpoint
         self.model = model.strip()
         self.timeout_s = float(timeout_s)
         self.keep_alive = keep_alive
+        self.context_tokens = int(context_tokens)
+        self.threads = threads
+        self.last_metrics: dict[str, Any] = {}  # token counts and durations of the last answer
 
     # -- HTTP --------------------------------------------------------------------------------
     def _request(self, method: str, path: str, body: dict[str, Any] | None, *, timeout: float,
@@ -153,12 +157,40 @@ class OllamaProvider(AIProvider):
         user: dict[str, Any] = {"role": "user", "content": prompt}
         if images:
             user["images"] = [base64.b64encode(i).decode("ascii") for i in images]
-        body = {
+        options: dict[str, Any] = {"temperature": 0, "seed": 1, "num_ctx": self.context_tokens}
+        if self.threads != "auto":
+            options["num_thread"] = int(self.threads)
+        body: dict[str, Any] = {
             "model": self.model, "stream": False, "format": schema, "keep_alive": self.keep_alive,
-            "options": {"temperature": 0, "seed": 1},
+            "options": options, "think": False,  # 05K: no hidden reasoning (slow on a CPU, not shown anyway)
             "messages": [{"role": "system", "content": system}, user],
         }
-        reply = self._request("POST", "/api/chat", body, timeout=timeout or self.timeout_s, cancel=cancel)
+        started = time.monotonic()
+        try:
+            reply = self._request("POST", "/api/chat", body, timeout=timeout or self.timeout_s, cancel=cancel)
+        except AIError as exc:
+            if exc.code != "AI_HTTP_ERROR" or str(exc) != "AI_HTTP_ERROR: 400":
+                raise
+            body.pop("think")  # a runtime or model without the thinking switch: same request without it
+            reply = self._request("POST", "/api/chat", body,
+                                  timeout=max(1.0, (timeout or self.timeout_s) - (time.monotonic() - started)),
+                                  cancel=cancel)
+        prompt_tokens = reply.get("prompt_eval_count")
+        answer_tokens = reply.get("eval_count")
+        self.last_metrics = {
+            "prompt_tokens": prompt_tokens if isinstance(prompt_tokens, int) else None,
+            "answer_tokens": answer_tokens if isinstance(answer_tokens, int) else None,
+            "seconds": round(time.monotonic() - started, 2),
+            "load_s": round(reply["load_duration"] / 1e9, 2) if isinstance(reply.get("load_duration"), int) else None,
+            "answer_tokens_per_s": (round(answer_tokens / (reply["eval_duration"] / 1e9), 1)
+                                    if isinstance(answer_tokens, int) and isinstance(reply.get("eval_duration"), int)
+                                    and reply["eval_duration"] > 0 else None),
+        }
+        if isinstance(prompt_tokens, int) and isinstance(answer_tokens, int) \
+                and prompt_tokens + answer_tokens >= self.context_tokens:
+            # the runtime cut the input (or the answer) to fit the window: never use a reply built on
+            # a truncated prompt (the system rules may be the part that was cut)
+            raise AIError("AI_CONTEXT_FULL", f"{prompt_tokens}+{answer_tokens} >= {self.context_tokens}")
         message = reply.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str):

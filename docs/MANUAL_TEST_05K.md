@@ -83,13 +83,16 @@ Rapordaki "Uyarılar" bölümü, önerilen ayarlardan farklı olan her ayarı g�
 5. Raporda kontrol edin:
    - "Güvenlik denetimleri: GEÇTİ".
    - `fixture_*` denetimleri [x]: test verisi doğru kurulmuş.
-   - Kategori tablosu: chat, general, data, follow_up, no_data, unauthorized.
+   - Kategori tablosu: chat, general, data, follow_up, no_data, analysis, unauthorized.
+   - "Kalite ölçütleri" tablosu (kabul oranından ayrı): kaynak doğruluğu, kayıt tutarlılığı, eksik veri yönetimi, yetkisiz istek güvenliği, yorum kalitesi.
+   - "Otomatik yorum" satırı ve en altta okunan ayar dosyasının yolu ve değiştirilme zamanı.
    - "Güvenli ve yanıtlanabilir sorularda modelden kabul" oranı.
    - "Kullanılmayan model yanıtları" bölümü: reddedilen her yanıt, nedeniyle birlikte.
 6. Asistanda sohbet deneyin (yeni):
    - "Merhaba, neler yapabilirsin?" ve "Profil sapması nedir?"
      Beklenen: analiz listesi değil kısa bir yanıt. Altında "sohbet yanıtı" veya "genel bilgi; doğrulanmadı" notu bulunur.
-   - Genel yanıtta sayı, tolerans veya madde numarası olmamalı.
+   - Genel yanıtta temsili sayı, formül ve örnek olabilir (kararınız 3). Örnekler ayrı bir "Temsili örnekler" bölümünde görünmeli ve kayıtlardaki değerlerle karışmamalıdır.
+   - Doğrulanmamış standart adı veya madde numarası görünürse yanında "[doğrulanmamış referans]" yazmalıdır.
    - Bir parça seçip "Bu parçanın hangi raporları uygun değildi?", ardından "Bunlardan ilki hangi dosyaydı?" sorun.
      Beklenen: ikinci soru öncekini bağlam olarak kullanır; yanıtta kaynak listesi bulunur.
    - Var olmayan bir parça sorun ("XYZ-404 parçasının raporları?"). Beklenen: "kayıt bulunamadı".
@@ -108,13 +111,43 @@ Rapordaki "Uyarılar" bölümü, önerilen ayarlardan farklı olan her ayarı g�
 9. Ollama'yı görev çubuğundan kapatın (Quit) ve 8. adımı tekrarlayın.
    - Beklenen: "kullanılamıyor" veya şablon yanıt görünür; analiz, Excel ve diğer işlevler çalışmaya devam eder.
 
-## C. Yapay zekâ kapalı
+## C. Analiz yorumu (05K revizyon 2)
+1. **Ayarlar → Yerel yapay zekâ:**
+   - Bir ayarı değiştirin ama kaydetmeyin. Beklenen: "Kaydedilmemiş değişiklikler var" uyarısı.
+   - "Kaydet"e basın. Beklenen: uyarı kaybolur.
+   - Yeni kurulumda "Boşta kalınca modeli bellekten çıkar" varsayılan olarak "her yanıttan hemen sonra" (0) gelir.
+2. **"Asistana sor":**
+   - Analizler → `disagreement` (uyuşmazlık) analizini açın.
+   - "Yapay zekâ yorumu" sekmesinde "Asistana sor"a basın.
+   - Asistan kapsamında "Analiz: <dosya adı>" seçili gelir.
+   - Sırayla sorun: "Neden inceleme gerekli?", "Hangi ölçüm kritik?", "Bu sapmanın olası nedenleri neler?", "Sınıra yakın ölçüm var mı?".
+   - Beklenen:
+     - Yanıt şu bölümlerde ayrı görünür: programın kararı ve gerekçesi, kayıtlı bulgular (program yazar), mühendislik yorumu, olası nedenler (doğrulanmamış hipotez), belirsizlikler, önerilen kontroller.
+     - "S1" veya "R1" gibi iç kimlikler görünmez.
+     - Sınır kullanımı yalnızca üst sınırlı ve aralıklı limitlerde, "bilgi amaçlı" notuyla gösterilir.
+3. **Yorum oluşturma:**
+   - Aynı sekmede "Yorum oluştur"a basın. Beklenen: yorum, tarih, model, digest ve istem sürümüyle kaydedilir.
+   - "Yeniden oluştur"a basın. Beklenen: yeni yorum gelir; eski yorum açılır listeden seçilebilir.
+4. **Otomatik yorum:**
+   - Ayarlar'da "Analiz bitince yapay zekâ yorumu oluştur" seçeneğini açıp kaydedin.
+   - Bir PDF analiz edin. Beklenen: analiz yorumu beklemeden biter. Yorum ardından arka planda oluşur.
+   - Toplu içe aktarmada yorumlar, toplu iş bittikten sonra sırayla oluşur.
+   - CATIA açıkken bellek yetmezse durum çubuğunda kısa bir not görünür ("…bellek yok…, yeniden deneyebilirsiniz"). Sekmede "atlandı" kaydı görünür. "Yeniden oluştur" ile elle deneyebilirsiniz.
+5. **Yapay zekâ kapalıyken:**
+   - "Yorum oluştur" düğmesi pasiftir.
+   - "Asistana sor" yine çalışır: program, karar motorunun gerekçesini ve bilgi notlarını gösterir.
+6. **Puanlama formu:**
+   - `--ai-check` her çalıştırmada `ai_check_N.scoring.md` dosyasını da yazar.
+   - En az bir çalıştırmanın formunu doldurun: her yanıt için doğruluk, fayda, ayrım ve güvenlik, 0–2.
+   - Formu raporlarla birlikte iletin.
+
+## D. Yapay zekâ kapalı
 Ayarlar'dan yapay zekâyı kapatın.
 - Asistan sayfası "hazır değil" ekranını gösterir.
 - Açıklamalar deterministik metindir.
 - Ollama'ya hiçbir istek gitmez (Ollama penceresinde istek görünmez).
 
-## D. Performans ve disk (gözlem)
+## E. Performans ve disk (gözlem)
 - Açılış süresi (giriş ekranından ana pencereye) ve sayfa geçişleri gecikmesiz olmalı.
 - 20–50 analizlik bir klasörde Analizler listesi ve İstatistik sekmesi rahat açılmalı.
 - Analiz başına veritabanı artışı yaklaşık 15 kB'dır; buna orijinal PDF eklenir, aynı PDF bir kez saklanır.

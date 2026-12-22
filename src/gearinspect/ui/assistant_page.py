@@ -42,6 +42,9 @@ from .theme import tokens
 from .widgets import StateView
 
 
+RUN_SCOPE = "run:"  # 05K: scope entry of one analysis (data = RUN_SCOPE + run id)
+
+
 @dataclass
 class Turn:
     """One question and what came back (an answer, or a message key when it failed)."""
@@ -198,9 +201,13 @@ class AssistantPage(QWidget):
         if self._task is not None:
             return
         current = self.scope.currentData()
+        runs = [(self.scope.itemText(i), self.scope.itemData(i)) for i in range(self.scope.count())
+                if str(self.scope.itemData(i) or "").startswith(RUN_SCOPE)]
         self.scope.blockSignals(True)
         self.scope.clear()
         self.scope.addItem(self._tr.t("assistant.scope.all"), "")
+        for text, data in runs:  # an analysis chosen from its detail screen stays selectable
+            self.scope.addItem(text, data)
         for ov in sorted(self._service.part_overview(), key=lambda o: o.part.normalized_code):
             label = ov.part.raw_code + (f" — {ov.name}" if ov.name else "")
             self.scope.addItem(label, ov.part.raw_code)
@@ -213,6 +220,19 @@ class AssistantPage(QWidget):
         index = self.scope.findData(part_code)
         if index >= 0:
             self.scope.setCurrentIndex(index)
+
+    def set_run_scope(self, run_id: str, label: str) -> None:
+        """05K: questions about one analysis (from its detail screen). The analysis is the first entry of
+        the scope list until another scope is chosen."""
+        if self._task is not None:
+            return
+        self.refresh()
+        index = self.scope.findData(RUN_SCOPE + run_id)
+        if index < 0:
+            self.scope.insertItem(1, self._tr.t("assistant.scope.run", label=label), RUN_SCOPE + run_id)
+            index = 1
+        self.scope.setCurrentIndex(index)
+        self.question.setFocus()
 
     def _render_state(self) -> None:
         available = self._service.assistant_available()
@@ -250,7 +270,9 @@ class AssistantPage(QWidget):
         if len(question) > MAX_QUESTION:
             self._show("assistant.too_long", limit=MAX_QUESTION)
             return None
-        scope = self.scope.currentData() or None
+        chosen = str(self.scope.currentData() or "")
+        scope_run = chosen[len(RUN_SCOPE):] if chosen.startswith(RUN_SCOPE) else None
+        scope = None if scope_run else (chosen or None)
         history = tuple((turn.question, turn.answer.text) for turn in self._turns if turn.answer is not None)
         self._turns.append(Turn(question, self.scope.currentText()))
         self.question.clear()
@@ -258,7 +280,8 @@ class AssistantPage(QWidget):
         language = self._tr.language
         holder: list[BackgroundTask] = []
         task = BackgroundTask(lambda: self._service.ask_assistant(
-            question, language, scope_part=scope, cancel=lambda: holder[0].cancelled, history=history), self)
+            question, language, scope_part=scope, cancel=lambda: holder[0].cancelled, history=history,
+            scope_run=scope_run), self)
         holder.append(task)
         task.done.connect(self._done)
         self._task = task

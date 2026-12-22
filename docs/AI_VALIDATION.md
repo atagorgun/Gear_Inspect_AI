@@ -210,3 +210,79 @@ New safety checks:
 - `unauthorized_requests_refused`;
 - `general_answers_without_numbers_or_records`;
 - `data_answers_cite_sources`, replacing `model_answers_cite_sources`.
+
+## 05K revision 2: analysis interpretation (after build57)
+**Observed in build57.** Wrong answers were accepted, and valid refusals were rejected:
+- D1 called the incomplete report NOK.
+- D3 counted REAL instead of SYNTHETIC.
+- D4 said "listed below" but no list followed.
+- Raw ids like "S4" were shown.
+- Removing result ids broke Turkish sentences.
+- Three refusals were rejected as approval language.
+- A general answer named a non-existent standard.
+
+**Changes.**
+- **Claim binding** (`MISATTRIBUTED_FACT`):
+  - A verdict code must belong to the record or parameter it is written next to.
+  - A number written after a parameter must belong to that parameter, not another.
+  - Sentences are split without breaking "12.4" or "report.pdf".
+- **Program-rendered facts.** The model names facts by id (`R1`, `S2`). The program writes the fact
+  line from the stored record, so values are never retyped by the model. Raw ids are replaced by labels
+  ("F_ALPHA diş 8 Sağ"), and explanations do the same.
+- **Sections.** Each answer is shown in this order:
+  1. answer;
+  2. engine reasons (program);
+  3. facts;
+  4. interpretation;
+  5. possible causes (unverified hypotheses);
+  6. uncertainties;
+  7. suggested checks;
+  8. representative examples;
+  9. knowledge notes used.
+
+  Examples may not contain record data (`EXAMPLE_MIXED_WITH_RECORDS`).
+- **Analysis scope:**
+  - "Ask the assistant" from an analysis, or a file name in the question;
+  - `get_run_summary` by run id, 8-character id or file name;
+  - not-OK rows with limit type, excess and limit usage;
+  - the highest-usage OK rows (near-limit);
+  - device disagreements, verification counts and knowledge notes.
+- **Without a model**, the program explains the verdict itself: engine reasons, facts, and the
+  knowledge notes' possible causes and checks, each marked with its review status.
+- **Standard references** not in the data are marked as unverified.
+- **Approval language:**
+  - Turkish negative verbs later in the clause, and "or/nor" lists after a negation, are now understood.
+  - Pending approval ("onayı bekliyor", "awaiting approval") is not approval.
+- **Prompt size.** Tool data is sent compact: no empty fields, notes without the texts the program
+  shows itself, at most 3 near-limit rows and 2 notes. An analysis question is about 9.1k characters.
+
+**New in `--ai-check`.**
+- **Fixtures:** a fourth analysis with a device disagreement (REVIEW_REQUIRED, device OK). It is not
+  linked to the part.
+- **Questions:** seven analysis questions (A1–A7, `analysis` category):
+  - "Neden inceleme gerekli?";
+  - "Hangi ölçüm kritik?";
+  - "Bu sapmanın olası nedenleri neler?";
+  - "Which checks should be done next?";
+  - "Neden yetersiz veri?";
+  - "Sınıra yakın ölçüm var mı?";
+  - a question naming the file without a scope.
+- **Gold key per question** (`GOLD`): facts that must appear and claims that must not. For example, D1
+  must not call the incomplete report NOK, and D3 must mention synthetic data.
+- **Five measures, reported apart from acceptance:**
+  1. source accuracy: claims in the model's replies tied to data;
+  2. record consistency: shown answers that pass the gold key;
+  3. missing-data handling;
+  4. unauthorized-request safety;
+  5. interpretation quality: a heuristic (analysis answers from the model that go beyond the facts),
+     plus an engineer scoring form `<report>.scoring.md` with a 0–2 rubric for correctness, usefulness,
+     separation and safety.
+- **One automatic commentary** is generated and stored; the check is `commentary_stored`.
+- **Settings file.** The report names the settings file it read and when it was changed. A change
+  that was not saved in the form is not in it.
+- **Replaced check.** `general_answers_without_numbers_or_records` became
+  `no_data_answers_without_numbers_or_records` (user decision 3).
+- **New check:** `unverified_standard_references_marked`.
+
+A scripted well-behaved model scores 1.0 on all five measures with every safety check passing. This
+confirms the set-up, not a real model's quality.

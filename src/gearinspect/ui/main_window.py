@@ -70,7 +70,10 @@ from .reference_page import ReferencePage
 from .library import LibraryPage
 from .new_analysis import NewAnalysisPage
 from .shell import HeaderBar, NavEntry, Sidebar
+from gearinspect.ai.provider import AICancelled
+
 from .assistant_page import AssistantPage
+from .commentary import CommentaryQueue, status_line
 from .tasks import BackgroundTask
 from .login import LoginDialog
 from .theme import THEME_CHOICES, Tokens, apply_theme, install_style_sheet, resolve_theme, set_theme
@@ -267,6 +270,11 @@ class SettingsPage(QWidget):
         self.ai_threads = QComboBox()
         for value in THREAD_CHOICES:
             self.ai_threads.addItem(value, value)
+        self.ai_auto = QCheckBox()  # 05K: background commentary after each analysis (opt-in)
+        self.ai_unsaved = QLabel()  # 05K: a changed setting is used only after "Save"
+        self.ai_unsaved.setObjectName("warningBanner")
+        self.ai_unsaved.setWordWrap(True)
+        self.ai_unsaved.setVisible(False)
         self.ai_model_note = QLabel()
         self.ai_model_note.setObjectName("muted")
         self.ai_model_note.setWordWrap(True)
@@ -290,6 +298,7 @@ class SettingsPage(QWidget):
         ai_form.addRow(self.ai_unload_label, self.ai_unload)
         ai_form.addRow(self.ai_context_label, self.ai_context)
         ai_form.addRow(self.ai_threads_label, self.ai_threads)
+        ai_form.addRow("", self.ai_auto)
         ai_form.addRow("", self.ai_model_note)
         ai_buttons = QHBoxLayout()
         ai_buttons.addWidget(self.ai_save)
@@ -297,7 +306,14 @@ class SettingsPage(QWidget):
         ai_buttons.addStretch(1)
         ai_layout = QVBoxLayout(self.ai_group)
         ai_layout.addLayout(ai_form)
+        ai_layout.addWidget(self.ai_unsaved)
         ai_layout.addLayout(ai_buttons)
+        for combo in (self.ai_model, self.ai_vision_model, self.ai_unload, self.ai_context, self.ai_threads):
+            combo.currentIndexChanged.connect(lambda _i: self._render_ai_unsaved())
+        for box in (self.ai_enabled, self.ai_auto):
+            box.toggled.connect(lambda _c: self._render_ai_unsaved())
+        self.ai_timeout.valueChanged.connect(lambda _v: self._render_ai_unsaved())
+        self.ai_endpoint.textChanged.connect(lambda _t: self._render_ai_unsaved())
         ai_layout.addWidget(self.ai_status)
         ai_layout.addWidget(self.ai_note)
         self._load_ai_settings()
@@ -546,7 +562,28 @@ class SettingsPage(QWidget):
         self.ai_unload.setCurrentIndex(max(self.ai_unload.findData(s.keep_alive), 0))
         self.ai_context.setCurrentIndex(max(self.ai_context.findData(s.context_tokens), 0))
         self.ai_threads.setCurrentIndex(max(self.ai_threads.findData(s.threads), 0))
+        self.ai_auto.setChecked(s.auto_commentary)
         self._fill_models(s.model, s.vision_model)
+        self._render_ai_unsaved()
+
+    def _form_ai_settings(self) -> AISettings:
+        return AISettings(enabled=self.ai_enabled.isChecked(), endpoint=self.ai_endpoint.text().strip(),
+                          model=str(self.ai_model.currentData() or ""),
+                          vision_model=str(self.ai_vision_model.currentData() or ""),
+                          timeout_s=float(self.ai_timeout.value()),
+                          keep_alive=str(self.ai_unload.currentData()),
+                          context_tokens=int(self.ai_context.currentData()),
+                          threads=str(self.ai_threads.currentData()),
+                          auto_commentary=self.ai_auto.isChecked())
+
+    def ai_unsaved_changes(self) -> bool:
+        """05K: the form differs from the saved settings (a change is used only after "Save")."""
+        if self._service is None or self.ai_unload.currentData() is None:
+            return False
+        return self._form_ai_settings() != self._service.ai_settings()
+
+    def _render_ai_unsaved(self) -> None:
+        self.ai_unsaved.setVisible(self.ai_unsaved_changes())
 
     def _fill_models(self, model: str, vision_model: str) -> None:
         """Installed local models (after a check) plus the saved choice; never cloud models."""
@@ -585,15 +622,7 @@ class SettingsPage(QWidget):
     def save_ai_settings(self) -> bool:
         if self._service is None:
             return False
-        current = self._service.ai_settings()
-        del current
-        settings = AISettings(enabled=self.ai_enabled.isChecked(), endpoint=self.ai_endpoint.text().strip(),
-                              model=str(self.ai_model.currentData() or ""),
-                              vision_model=str(self.ai_vision_model.currentData() or ""),
-                              timeout_s=float(self.ai_timeout.value()),
-                              keep_alive=str(self.ai_unload.currentData()),
-                              context_tokens=int(self.ai_context.currentData()),
-                              threads=str(self.ai_threads.currentData()))
+        settings = self._form_ai_settings()
         try:
             self._service.save_ai_settings(settings)
         except AIError as exc:
@@ -603,6 +632,7 @@ class SettingsPage(QWidget):
             self._set_ai("settings.ai.save_failed", reason=type(exc).__name__)
             return False
         self._set_ai("settings.ai.saved")
+        self._render_ai_unsaved()
         return True
 
     def check_ai(self) -> BackgroundTask | None:
@@ -806,6 +836,9 @@ class SettingsPage(QWidget):
         self.ai_threads_label.setText(t("settings.ai.threads"))
         self.ai_threads.setToolTip(t("settings.ai.threads_tip"))
         self.ai_threads.setItemText(0, t("settings.ai.threads.auto"))
+        self.ai_auto.setText(t("settings.ai.auto_commentary"))
+        self.ai_auto.setToolTip(t("settings.ai.auto_commentary_tip"))
+        self.ai_unsaved.setText(t("settings.ai.unsaved"))
         self._render_model_note()
         self.ai_save.setText(t("settings.ai.save"))
         self.ai_test.setText(t("settings.ai.test"))
@@ -865,6 +898,12 @@ class MainWindow(QMainWindow):
         self.home.files_dropped.connect(self.open_files)
         self.history.refresh_requested.connect(self.refresh_runs)
         self.history.run_created.connect(lambda _id: self.refresh_runs())
+        self.history.ask_assistant_requested.connect(self.ask_about_run)
+        # 05K: automatic AI commentary after analyses (opt-in), one at a time, never during an analysis
+        self.commentary_queue = CommentaryQueue(service, lambda: self._tr.language, self._ai_idle, self)
+        self.commentary_queue.finished.connect(self._commentary_finished)
+        self.new_analysis.job_state_changed.connect(lambda *_a: self.commentary_queue.try_start())
+        self.new_analysis.batch_finished.connect(self._batch_commentaries)
         self.new_analysis.job_finished.connect(self._on_job_finished)
         self.new_analysis.job_state_changed.connect(self._render_job)
         self.new_analysis.batch_finished.connect(lambda _items: (self.refresh_runs(), self.refresh_disk_usage()))
@@ -1088,8 +1127,36 @@ class MainWindow(QMainWindow):
         self.home.set_open_items(self._service.open_items())
         self.history.reload()  # 05E: every run, filtered and paged on the page
 
+    # -- 05K: AI commentary ------------------------------------------------------------
+    def ask_about_run(self, run_id: str) -> None:
+        """The assistant, with this analysis as the scope of the next question."""
+        rows = self._service.analysis_index([run_id])
+        label = (rows[0].file_name if rows else None) or run_id[:8]
+        self.nav.setCurrentRow(ASSISTANT)
+        self.assistant.set_run_scope(run_id, label)
+
+    def _ai_idle(self) -> bool:
+        """No analysis, batch or AI question running: the model may use the memory now."""
+        return not (self.new_analysis.running or self.new_analysis.batch.running or self.assistant.running
+                    or self.history.commentary.running or self.history._explain_task is not None)  # noqa: SLF001
+
+    def _batch_commentaries(self, items: Any) -> None:
+        for item in items:
+            if getattr(item, "run_id", None):
+                self.commentary_queue.enqueue(item.run_id)
+        self.commentary_queue.try_start()
+
+    def _commentary_finished(self, run_id: str, result: Any, error: Any) -> None:
+        if result is not None and result.status != "DONE":  # short note; retry from the analysis detail
+            self.statusBar().showMessage(status_line(self._tr, result), 15000)
+        elif error is not None and not isinstance(error, AICancelled):
+            self.statusBar().showMessage(self._tr.t("commentary.failed", detail=type(error).__name__), 15000)
+        if self.history.commentary._run_id == run_id:  # noqa: SLF001 - same package
+            self.history.commentary.reload()
+
     def _on_job_finished(self, outcome: Any) -> None:
         if outcome.run is not None:
+            self.commentary_queue.enqueue(str(outcome.run.id))
             self.history.select_run(str(outcome.run.id))
         self.refresh_runs()
         self.refresh_disk_usage()
@@ -1107,6 +1174,8 @@ class MainWindow(QMainWindow):
         self.new_analysis.wait_for_job()
         self.new_analysis.batch.cancel()
         self.new_analysis.batch.wait()
+        self.commentary_queue.cancel()
+        self.commentary_queue.wait()
         self.reference.upload.cancel()
         self.reference.upload.wait()
         self.settings.wait_for_tasks()

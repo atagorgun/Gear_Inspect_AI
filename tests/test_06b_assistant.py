@@ -226,7 +226,7 @@ def test_injected_note_cannot_trigger_tools_or_change_rules_T27(world):
     assert "refused" in result.text
     system, prompt = obeying.prompts[0]
     assert INJECTION not in system  # the note reaches the model only inside the tool results (quoted)
-    assert '"quoted_text": ' + json.dumps(INJECTION, ensure_ascii=False) in prompt
+    assert '"quoted_text":' + json.dumps(INJECTION, ensure_ascii=False) in prompt  # 05K: compact JSON
     assert _counts(ctx.engine) == counts
     assert service.get_run(str(runs[0].id)).scoped_verdict == runs[0].scoped_verdict
 

@@ -81,6 +81,16 @@ Use configurable writable user directory, not app install folder. Backup DB usin
 
 - `0008_reference_archive` (05G): additive only; eight append-only reference archive tables (see
   "Reference Data Archive" below). Downgrade drops only these tables.
+- `0009_ai_commentary` (05K): additive only. One append-only table, `ai_commentaries`, stores one row
+  per attempt to comment on one analysis version (run). Each row holds:
+  - the trigger: AUTO or MANUAL;
+  - the status (DONE / SKIPPED / FAILED) with a reason;
+  - the origin, model, model digest, prompt version and program version;
+  - the question, the text shown, the sections, the sources and the AI settings used;
+  - the self-reported author.
+
+  A comment never changes a verdict, a measurement or a rule, and is not copied to a corrected run.
+  Downgrade drops only this table.
 ## Backup and restore (05B, `app/backup.py`)
 - Backup (Settings → "Back up now"): `backups/full_<stamp>/` with `database/inspection.db` (SQLite
   backup API, consistent while the app runs), `documents/` (originals, `.staging` skipped) and

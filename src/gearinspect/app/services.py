@@ -114,6 +114,10 @@ def create_context(paths: DataPaths) -> AppContext:
     return AppContext(paths=paths, engine=engine, repository=Repository(engine))
 
 
+# 05K: why a stored commentary did not come from the model, when that is not a failure of the model
+SKIP_REASONS = frozenset({"AI_UNAVAILABLE", "AI_DISABLED", "AI_LOW_MEMORY", "AI_UNREACHABLE", "AI_MODEL_MISSING"})
+
+
 class AnalysisService:
     def __init__(self, repository: Repository, paths: DataPaths | None = None, *,
                  ocr: OcrProvider | None = None) -> None:
@@ -303,11 +307,13 @@ class AnalysisService:
         return settings.enabled and bool(settings.model.strip())
 
     def ask_assistant(self, question: str, language: str, *, scope_part: str | None = None,
-                      cancel: Callable[[], bool] | None = None, history: tuple[tuple[str, str], ...] = ()) -> Any:
+                      cancel: Callable[[], bool] | None = None, history: tuple[tuple[str, str], ...] = (),
+                      scope_run: str | None = None) -> Any:
         """06B: answer a question from read-only tool results (call off the UI thread; nothing is stored).
 
         The tools open their own read-only connection to the database file; the model never
-        reaches this service's writable repository."""
+        reaches this service's writable repository. 05K: ``scope_run`` = the analysis the user is
+        looking at (its summary is fetched by the program before the model is asked)."""
         from gearinspect.ai import assistant
 
         from .assistant_data import AssistantData
@@ -315,9 +321,60 @@ class AnalysisService:
         if self._paths is None:
             raise RuntimeError("data folder not configured")
         provider = self.ai_provider()
-        with AssistantData(self._paths.database_file) as data, self._model_held(provider):
+        with AssistantData(self._paths.database_file, language) as data, self._model_held(provider):
             return assistant.ask(question, scope_part=scope_part, run_tool=data.run, provider=provider,
-                                 tr=Translator(language), cancel=cancel, history=history)
+                                 tr=Translator(language), cancel=cancel, history=history, scope_run=scope_run)
+
+    # -- 05K: stored AI commentary of an analysis ----------------------------------------------
+    def run_commentaries(self, run_id: str) -> list[Any]:
+        """Every stored comment of this analysis version, oldest first (append-only)."""
+        from gearinspect.persistence.commentary_repository import CommentaryRepository
+
+        return CommentaryRepository(self._repo.engine).for_run(run_id)
+
+    def comment_on_run(self, run_id: str, language: str, *, trigger: str, author: str,
+                       cancel: Callable[[], bool] | None = None) -> Any:
+        """Ask the local model for an engineering commentary on one analysis and store it (call off the UI
+        thread). Always stores one row: the model's checked answer (DONE), or the program's own text with
+        the reason the model was not used (SKIPPED: model not available or not enough memory; FAILED:
+        answer rejected, time limit). Raises AICancelled when cancelled (nothing stored)."""
+        from gearinspect import __version__
+        from gearinspect.ai import assistant
+        from gearinspect.persistence.commentary_repository import CommentaryRepository
+
+        from .assistant_data import AssistantData
+
+        if self._paths is None:
+            raise RuntimeError("data folder not configured")
+        if self._repo.get_run(run_id) is None:
+            raise ValueError("RUN_NOT_FOUND")
+        settings = self.ai_settings()
+        provider = self.ai_provider()
+        tr = Translator(language)
+        question = tr.t("commentary.question")
+        with AssistantData(self._paths.database_file, language) as data, self._model_held(provider):
+            answer = assistant.ask(question, scope_part=None, scope_run=run_id, run_tool=data.run,
+                                   provider=provider, tr=tr, cancel=cancel)
+        digest = None
+        if provider is not None:
+            try:
+                digest = next((m.digest for m in provider.installed_models() if m.name == provider.model), None)
+            except AIError:
+                digest = None
+        reason = answer.fallback_reason
+        code = (reason or "").split(":")[0]
+        status = "DONE" if answer.origin.startswith("AI:") else (
+            "SKIPPED" if code in SKIP_REASONS else "FAILED")
+        return CommentaryRepository(self._repo.engine).add(
+            run_id=run_id, language=language, trigger=trigger, status=status, reason=reason,
+            origin=answer.origin, model=getattr(provider, "model", None), model_digest=digest,
+            prompt_version=assistant.PROMPT_VERSION, program_version=__version__, question=question,
+            text=answer.text, sections=answer.sections,
+            sources=[{"id": s.id, "kind": s.kind, "object_id": s.object_id, "label": s.label, "page": s.page}
+                     for s in answer.sources],
+            settings={"context_tokens": settings.context_tokens, "threads": settings.threads,
+                      "keep_alive": settings.keep_alive, "timeout_s": settings.timeout_s},
+            author=author)
 
     def cross_check_value(self, run_id: str, observation_id: UUID, *,
                           cancel: Callable[[], bool] | None = None) -> tuple[Reading | None, ReconcileStatus]:

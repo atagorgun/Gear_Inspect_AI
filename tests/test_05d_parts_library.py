@@ -257,7 +257,8 @@ def test_part_overview_counts(s2_context):
 
 # tables of later migrations (dropped by the same downgrade)
 LATER = {"reference_items", "reference_item_meta", "reference_groups", "reference_memberships",
-         "reference_links", "reference_split_log", "reference_values", "reference_seals"}
+         "reference_links", "reference_split_log", "reference_values", "reference_seals",
+         "ai_commentaries"}  # 0009 (05K)
 
 
 def test_migration_0007_is_additive_and_downgradable(s2_context):
@@ -267,7 +268,7 @@ def test_migration_0007_is_additive_and_downgradable(s2_context):
     part = _part(service, revision="B")
     service.add_part_note(part.id, "n", author=AUTHOR)
     service.verify_part_value(service.set_part_value(part.id, "teeth", "31", author=AUTHOR).id, author=AUTHOR)
-    assert current_revision(ctx.engine) == head_revision() == "0008_reference_archive"
+    assert current_revision(ctx.engine) == head_revision() == "0009_ai_commentary"
     new = {"part_value_checks", "part_notes"}
     before = {k: v for k, v in db_digest(ctx.paths.database_file).items() if k not in new | LATER | {"alembic_version"}}
     cfg = _alembic_config()

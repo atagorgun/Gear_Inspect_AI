@@ -28,9 +28,10 @@ class AISettings:
     model: str = ""  # text model for explanations
     vision_model: str = ""  # optional; candidate readings of image regions
     timeout_s: float = 120.0
-    keep_alive: str = "5m"  # runtime unloads the model after this idle time
+    keep_alive: str = "0"  # 05K: unload right after each answer (user decision); files keep their own value
     context_tokens: int = 4096  # num_ctx sent with every request (no silent default of the runtime)
     threads: str = "auto"  # num_thread; a number leaves the other cores to other programs
+    auto_commentary: bool = False  # 05K: comment on each finished analysis in the background (opt-in)
 
     @classmethod
     def load(cls, data_root: Path) -> AISettings:
@@ -58,6 +59,8 @@ class AISettings:
         if not all(isinstance(v, str) for v in (settings.endpoint, settings.model, settings.vision_model)) \
                 or not isinstance(settings.enabled, bool):
             return cls()
+        if not isinstance(settings.auto_commentary, bool):
+            settings = replace(settings, auto_commentary=False)
         return settings
 
     def save(self, data_root: Path) -> Path:

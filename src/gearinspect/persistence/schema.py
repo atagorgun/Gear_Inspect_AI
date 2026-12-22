@@ -403,3 +403,27 @@ APPEND_ONLY_TABLES = ("documents", "analysis_runs", "analysis_results", "correct
                       "part_value_checks", "part_notes",
                       "reference_items", "reference_item_meta", "reference_groups", "reference_memberships",
                       "reference_links", "reference_split_log", "reference_values", "reference_seals")
+
+ai_commentaries = Table(  # 0009 (05K)
+    "ai_commentaries",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("created_at", String(40), nullable=False),
+    Column("run_id", String(36), ForeignKey("analysis_runs.id"), nullable=False),
+    Column("language", String(5), nullable=False),
+    Column("trigger", String(10), nullable=False),
+    Column("status", String(20), nullable=False),
+    Column("reason", Text, nullable=True),
+    Column("origin", Text, nullable=False),
+    Column("model", Text, nullable=True),
+    Column("model_digest", Text, nullable=True),
+    Column("prompt_version", Text, nullable=False),
+    Column("program_version", Text, nullable=False),
+    Column("question", Text, nullable=False),
+    Column("text", Text, nullable=False),
+    Column("sections_json", Text, nullable=False),
+    Column("sources_json", Text, nullable=False),
+    Column("settings_json", Text, nullable=False),
+    Column("author", Text, nullable=False),
+    Index("ix_ai_commentaries_run", "run_id"),
+)

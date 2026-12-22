@@ -100,6 +100,13 @@ No new dependency. Ollama is still optional, installed by the user; GearInspect 
 reports as installed and never pulls one. The user records the licence of each model they install (name,
 digest, licence, source) before using it with production data.
 
+## 05K revision 2 (2026-12-22)
+No new dependency. New data file `src/gearinspect/ai/knowledge/gear_measurement.json`: a qualitative
+engineering knowledge base written for this project. It contains no values, tolerances, formulas or
+clause numbers, and is not taken from a standard or publication. It is packaged with the program
+(`pyproject.toml` package data, PyInstaller `collect_data_files`). Every entry is DRAFT_UNREVIEWED
+until an engineer reviews it.
+
 ## 06B (2026-12-19)
 No new dependency. The read-only connection uses the standard `sqlite3` URI mode (`mode=ro`) through
 SQLAlchemy's `creator` hook. The sidebar entry reuses the bundled `scan-text` Lucide icon (no new file).

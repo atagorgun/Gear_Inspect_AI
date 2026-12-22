@@ -243,6 +243,17 @@ def validate(answer: dict[str, Any], data: dict[str, Any]) -> list[str]:
         for word in _verdict_words(issue["rationale"] + " " + issue["proposed_check"]):
             if word not in (row["verdict"], row["device_result"]):
                 problems.append("VERDICT_CONTRADICTION")
+        # 05K: a number of another result written in this result's issue
+        own: set[Decimal] = set()
+        _numbers_in(row, own)
+        others: set[Decimal] = set()
+        for rid, other in results.items():
+            if rid != issue["result_id"].strip():
+                _numbers_in(other, others)
+        for token in _NUMBER.findall(issue["rationale"] + " " + issue["proposed_check"]):
+            n = _num(token)
+            if n is not None and n not in own and n in others:
+                problems.append("MISATTRIBUTED_FACT")
     return sorted(set(problems))
 
 
@@ -328,9 +339,17 @@ def explain(run: AnalysisRun, tr: Translator, provider: AIProvider | None, *,
     limitations = tuple(dict.fromkeys([*fallback.limitations, *(x.strip() for x in answer["limitations"])]))
     citations = tuple(dict.fromkeys([*(full(c) for c in answer["citations"]), *(i.result_id for i in issues)]))
     model = getattr(provider, "model", provider.name)
-    return Explanation(_short_ids_out(answer["summary"].strip(), short), tuple(
-        IssueText(i.result_id, _short_ids_out(i.rationale, short), _short_ids_out(i.proposed_check, short))
+    names = {k: _row_name(row, tr) for k, row in zip(short, view["results"], strict=True)}
+    return Explanation(_short_ids_out(answer["summary"].strip(), names), tuple(
+        IssueText(i.result_id, _short_ids_out(i.rationale, names), _short_ids_out(i.proposed_check, names))
         for i in issues), limitations, citations, f"AI:{model}", attempts=attempts)
+
+
+def _row_name(row: dict[str, Any], tr: Translator) -> str:
+    """How a result is named to a person: parameter, tooth and flank."""
+    flank = tr.t("flank." + row["flank"]) if row.get("flank") and tr.has("flank." + row["flank"]) else ""
+    tooth = tr.t("assistant.fact.tooth", tooth=row["tooth"]) if row.get("tooth") not in (None, "") else ""
+    return " ".join(x for x in (row["parameter"], tooth, flank) if x)
 
 
 def _to_short(answer: dict[str, Any], back: dict[str, str]) -> dict[str, Any]:
@@ -354,9 +373,22 @@ def _dump(answer: Any) -> str:
         return str(answer)[:4000]
 
 
-def _short_ids_out(text: str, short: dict[str, str]) -> str:
-    """The person never sees R1/R2: they mean nothing outside the prompt."""
-    return re.sub(r"\s*\(?\bR\d+\b\)?", "", text) if short else text
+def _short_ids_out(text: str, names: dict[str, str]) -> str:
+    """The person never sees R1/R2: they mean nothing outside the prompt. 05K: the result is named
+    (parameter, tooth, flank) instead of being cut out, which left broken sentences."""
+    if not names:
+        return text
+
+    def one(m: re.Match[str]) -> str:
+        name = names.get(m.group(1) or m.group(2))
+        if name is None:
+            return ""
+        if name.split(" ")[0] in text[max(0, m.start() - 40):m.start()]:  # "F_ALPHA (R1)": already named
+            return ""
+        return f" ({name})" if m.group(1) else name
+
+    out = re.sub(r"\s?\(\s*\b(R\d+)\b\s*\)|\b(R\d+)\b", one, text)
+    return re.sub(r"[ \t]{2,}", " ", out).strip()
 
 
 def _fallback(explanation: Explanation, reason: str, rejected: str | None = None, attempts: int = 0) -> Explanation:

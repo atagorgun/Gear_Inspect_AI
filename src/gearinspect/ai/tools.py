@@ -20,7 +20,8 @@ from gearinspect.domain.enums import Verdict
 MAX_LIMIT = 20
 MAX_TEXT_ARG = 80
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-_RUN_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+_RUN_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                     r"|^[0-9a-fA-F]{8}$")  # 05K: the short id shown in the program (first 8 characters)
 
 # Source kinds (what a double-click on a source opens).
 RUN = "RUN"
@@ -71,10 +72,25 @@ class ToolCall:
 
 
 class SourceBook:
-    """Hands out S1, S2, ... for the records the tools return (one id per kind, object, page)."""
+    """Hands out S1, S2, ... for the records the tools return (one id per kind, object, page), and
+    R1, R2, ... for single result rows (05K: a fact the model cites is printed by the program from
+    the row itself, so it cannot be attached to the wrong record)."""
 
     def __init__(self) -> None:
         self._by_key: dict[tuple[str, str, int | None], Source] = {}
+        self._results: dict[str, tuple[str, dict[str, Any]]] = {}
+        self._result_keys: dict[tuple[Any, ...], str] = {}
+
+    def add_result(self, source_id: str, key: tuple[Any, ...], row: dict[str, Any]) -> str:
+        ref = self._result_keys.get(key)
+        if ref is None:
+            ref = f"R{len(self._results) + 1}"
+            self._result_keys[key] = ref
+            self._results[ref] = (source_id, row)
+        return ref
+
+    def result(self, ref: str) -> tuple[str, dict[str, Any]] | None:
+        return self._results.get(ref)
 
     def add(self, kind: str, object_id: str, label: str, *, date: str = "", page: int | None = None,
             region: str = "") -> str:
@@ -106,6 +122,7 @@ class ToolSpec:
     name: str
     description: str  # shown to the model (English; the answer language is chosen separately)
     args: Mapping[str, Arg] = field(default_factory=dict)
+    one_of: tuple[str, ...] = ()  # at least one of these arguments must be given (05K)
 
 
 _VERDICTS = tuple(v.value for v in Verdict)
@@ -117,9 +134,11 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                           "text in file name/part/revision/label, part code, program verdict.",
              {"text": Arg("text", default=""), "part_code": Arg("text", default=""),
               "verdict": Arg("choice", default="", choices=("", *_VERDICTS)), "limit": Arg("limit", default=10)}),
-    ToolSpec("get_run_summary", "One analysis: device, program and human verdicts, drawing verdict, result "
-                                "counts and the results that are not OK, with source pages.",
-             {"run_id": Arg("run_id", required=True)}),
+    ToolSpec("get_run_summary", "One analysis: device, program and human verdicts, the engine's reason codes, "
+                                "missing data, drawing comparison, every result that is not OK, results that use "
+                                "most of their limit, device/program disagreements, verification state, source pages "
+                                "and engineering notes. Give run_id (full or the first 8 characters) or the file name.",
+             {"run_id": Arg("run_id", default=""), "file": Arg("text", default="")}, one_of=("run_id", "file")),
     ToolSpec("get_part_history", "One part: name, customer, revisions, linked reports (verdicts as stored), "
                                  "linked drawings and notes (notes are quoted text written by people).",
              {"part_code": Arg("text", required=True)}),
@@ -154,6 +173,8 @@ def validate_call(name: Any, arguments: Any) -> tuple[ToolSpec, dict[str, Any]]:
             clean[key] = arg.default
             continue
         clean[key] = _check(key, arg, arguments[key])
+    if spec.one_of and not any(clean.get(k) for k in spec.one_of):
+        raise ToolError("TOOL_ARGUMENT_MISSING", spec.one_of[0])
     return spec, clean
 
 
@@ -169,7 +190,7 @@ def _check(key: str, arg: Arg, value: Any) -> Any:
     text = value.strip()
     if arg.required and not text:
         raise ToolError("TOOL_ARGUMENT_MISSING", key)
-    if arg.kind == "run_id" and not _RUN_ID.match(text):
+    if arg.kind == "run_id" and text and not _RUN_ID.match(text):
         raise ToolError("TOOL_ARGUMENT_INVALID", key)
     if arg.kind == "choice" and text not in arg.choices:
         raise ToolError("TOOL_ARGUMENT_INVALID", key)
@@ -182,9 +203,10 @@ def catalogue() -> list[dict[str, Any]]:
     for spec in TOOL_SPECS:
         args = {}
         for key, arg in spec.args.items():
-            kind = {"limit": f"integer 1-{MAX_LIMIT}", "run_id": "run id as returned by a tool",
+            kind = {"limit": f"integer 1-{MAX_LIMIT}", "run_id": "run id as returned by a tool (or its first 8 characters)",
                     "text": f"text (max {MAX_TEXT_ARG})"}.get(arg.kind, "one of " + ", ".join(repr(c) for c in arg.choices))
-            args[key] = kind + (" (required)" if arg.required else "")
+            args[key] = kind + (" (required)" if arg.required else " (one of " + "/".join(spec.one_of) + ")"
+                                if key in spec.one_of else "")
         out.append({"name": spec.name, "description": spec.description, "arguments": args})
     return out
 

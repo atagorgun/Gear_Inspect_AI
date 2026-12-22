@@ -107,12 +107,21 @@ class OllamaProvider(AIProvider):
         if self._installed_size and free < needed:
             raise AIError("AI_LOW_MEMORY", f"{free:.0f} MB free, about {needed:.0f} MB needed")
 
-    def release(self) -> None:
-        """Ask the runtime to drop the model from memory now (keep-alive 0). Errors are ignored."""
-        try:
-            self._request("POST", "/api/generate", {"model": self.model, "keep_alive": 0}, timeout=HEALTH_TIMEOUT_S)
-        except AIError:
-            pass
+    def release(self, *, wait: bool = False) -> threading.Thread | None:
+        """Ask the runtime to drop the model from memory now (keep-alive 0). Errors are ignored.
+        05K: sent in the background so that an answer is never held back by it (``wait`` for tests)."""
+        def send() -> None:
+            try:
+                self._request("POST", "/api/generate", {"model": self.model, "keep_alive": 0},
+                              timeout=HEALTH_TIMEOUT_S)
+            except AIError:
+                pass
+
+        thread = threading.Thread(target=send, name="ai-release", daemon=True)
+        thread.start()
+        if wait:
+            thread.join(HEALTH_TIMEOUT_S + 1)
+        return thread
 
     # -- HTTP --------------------------------------------------------------------------------
     def _request(self, method: str, path: str, body: dict[str, Any] | None, *, timeout: float,

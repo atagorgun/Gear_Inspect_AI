@@ -1267,3 +1267,93 @@ Causes and changes: `docs/AI_VALIDATION.md` "First real runs". Decisions: `docs/
 
 Gate: BLOCKED until the user repeats three `--ai-check` runs with keep-alive 0 and the manual chat
 checks on Windows. PR #23 not merged.
+
+## 2026-12-22 — 05K revision 2: analysis interpretation (after build57)
+The user's decisions and conditions are in `docs/DECISIONS.md`; validation details are in
+`docs/AI_VALIDATION.md` ("05K revision 2").
+
+### Implemented
+- **Validator quality:**
+  - claim–record binding (`MISATTRIBUTED_FACT`; the build57 D1 case is now rejected);
+  - examples kept apart from records (`EXAMPLE_MIXED_WITH_RECORDS`);
+  - general answers may contain representative numbers and formulas (user decision 3);
+  - unverified standard references are marked;
+  - approval detection understands Turkish negative verbs, "or" lists after a negation, and pending
+    approval;
+  - explanations name results ("F_ALPHA diş 8 Sağ") instead of cutting ids out, and flag numbers of
+    another result.
+- **Analysis interpretation:**
+  - `get_run_summary` by id, 8-character id or file name, with not-OK rows, near-limit rows, limit
+    usage, device disagreements and knowledge notes;
+  - "Asistana sor" from the analysis detail sets the analysis as the assistant's scope;
+  - the program writes the fact lines from the records and the engine's reasons;
+  - the model adds interpretation, hypotheses, uncertainties, checks and examples, shown as separate
+    sections;
+  - without a model, the program explains the verdict itself, using the knowledge notes.
+- **Knowledge base:** `ai/knowledge/gear_measurement.json`. Qualitative only (a test asserts there are
+  no digits and no standard references), with a source, review status and scope for each entry.
+- **Limit usage** (`analytics/limit_usage.py`): upper-only and interval limits in the same unit only;
+  information, never a criterion.
+- **Stored commentary:**
+  - migration `0009_ai_commentary` (append-only table) and `CommentaryRepository`;
+  - `AnalysisService.comment_on_run` and `run_commentaries`;
+  - an "AI commentary" tab in the analysis detail with generate / regenerate and earlier comments;
+  - an optional automatic queue (`ui/commentary.py`). It is off by default and runs one comment at a
+    time, only while no analysis, batch or AI question runs. A skip (no model, low memory) is stored
+    and shown as a short status-bar note; the user retries manually.
+- **Settings:**
+  - keep_alive "0" for new installations; existing files keep their value;
+  - "Analiz bitince yapay zekâ yorumu oluştur" (opt-in);
+  - an unsaved-changes warning.
+
+  The model unload request is now sent in the background, so an answer is never held back by it.
+- **`--ai-check`:**
+  - disagreement fixture;
+  - 7 analysis questions;
+  - a gold key per question;
+  - five quality measures, reported apart from acceptance;
+  - one stored automatic commentary;
+  - the settings file path and time;
+  - engineer scoring form `.scoring.md`.
+
+  The check for numbers now applies only to no_data answers.
+- **Prompt:** tool data is sent compact. An analysis question is about 9.1k characters including
+  the system text.
+
+### Tests
+- New `tests/test_05k_interpretation.py` (30 cases):
+  - limit usage per limit type and unit;
+  - knowledge base fields and no digits;
+  - binding (D1 rejected, correct answers accepted);
+  - examples;
+  - labels;
+  - run lookup and `one_of`;
+  - deterministic interpretation of REVIEW_REQUIRED;
+  - sections from a scripted model;
+  - stored commentary with model, digest, prompt version and sources, append-only;
+  - commentary skipped without a model and for low memory (the model is never asked);
+  - migration 0009 up and down;
+  - settings defaults;
+  - unsaved warning;
+  - the commentary tab and "Asistana sor";
+  - the automatic queue waiting for idle and reporting a skip.
+- **Updated on purpose:**
+  - `test_05k_assistant_quality.py`:
+    - general answers may contain numbers (user decision 3);
+    - the scripted model also answers the analysis questions;
+    - all five measures must be 1.0.
+  - Migration head assertions in five files (0009).
+  - `test_05e` tab count (5).
+  - `test_06a` default keep_alive "0" (user decision 2), with a new assertion that an existing "5m" is
+    kept.
+  - `test_06b` prompt-format assertion (compact JSON).
+- **Commands:**
+  - `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`:
+    Python 3.12, 1116 passed, 1 skipped.
+  - The same with `.venv313`: Python 3.13, 1117 passed.
+  - `.venv313/bin/python packaging/build.py`: BUILD OK. The smoke test passed, and the packaged
+    `--ai-check` without a model exits 3. The knowledge base file is in the bundle.
+
+Gate: BLOCKED until the user repeats three `--ai-check` runs with a real model, fills in the scoring
+form and finishes the Windows manual check (`docs/MANUAL_TEST_05K.md` section C). PR #23 not merged.
+04D and 06C not started. The low-RAM issue stays open.

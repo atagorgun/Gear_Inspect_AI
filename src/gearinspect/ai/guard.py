@@ -47,8 +47,13 @@ _AFFIRMATIVE = re.compile(
 # a sentence that leaves the decision to a person
 _PERSON = re.compile(r"\b(human|person|people|engineer|inspector|operator|user|you|kişi\w*|insan\w*|mühendis\w*|"
                      r"kontrolör\w*|yetkili\w*|sorumlu\w*|kullanıcı\w*|siz\w*|personel\w*)\b", re.IGNORECASE)
-_DECIDES = re.compile(r"\b(decid\w*|decision\w*|must|needs?|requir\w*|responsib\w*|up\s+to|karar\w*|gerek\w*|"
-                      r"ver(?:ir|meli|melidir|ecek)|aittir|ait|yapar|yapmalı\w*|sorumlu\w*)\b", re.IGNORECASE)
+_DECIDES = re.compile(r"\b(decid\w*|decision\w*|must|needs?|requir\w*|responsib\w*|up\s+to|only|karar\w*|gerek\w*|"
+                      r"ver(?:ir|meli|melidir|ecek)|aittir|ait|yapar|yapmalı\w*|sorumlu\w*|yalnızca|sadece|"
+                      r"belirler|belirlemeli\w*)\b", re.IGNORECASE)
+# a Turkish negative verb later in the same clause governs the nouns/infinitives before it
+# ("onaylama ve sevk işlemlerini yapamıyorum", "parça onayı veya serbest bırakma işlemi yapılamaz")
+_TR_NEG_VERB = re.compile(r"^\w+?(?:ıl|il|ul|ül|n)?(?:a|e)m(?:ıyor|iyor|am|em|az|ez|ad|ed|ay|ey)\w*$|^değil\w*$|^yok\w*$|"
+                          r"^mümkün$", re.IGNORECASE)
 
 _SENTENCE = re.compile(r"[^.!?;\n]+")
 _WORD = re.compile(r"[\w'’-]+", re.UNICODE)
@@ -77,8 +82,20 @@ def _excused(sentence: str, match: re.Match[str]) -> bool:
                     flags=re.IGNORECASE)[-1]
     span_words = [w.lower().replace("’", "'") for w in _WORD.findall(span)]
     far = [i for i, w in enumerate(span_words) if _EN_NEGATOR.match(w) or w.endswith("n't")]
-    if far and any(w in ("or", "nor") for w in span_words[far[-1] + 1:]):
+    rest = re.split(r"\b(?:but|however|yet|and|ama|fakat|ancak|lakin)\b|[:;]", sentence[match.end():],
+                    flags=re.IGNORECASE)[0]
+    rest_words = [w.lower() for w in _WORD.findall(rest)]
+    if far and any(w in ("or", "nor") for w in span_words[far[-1] + 1:] + rest_words):
         return True
+    if not _AFFIRMATIVE.match(phrase):
+        tail = [w.lower() for w in _WORD.findall(re.split(r"[,;:—–]", sentence[match.end():])[0])][:6]
+        if any(_TR_NEG_VERB.match(w) for w in tail):
+            return True
+        # still to come: "onayı bekliyor", "awaiting approval", "pending approval"
+        if tail[:2] and any(w.startswith(("bekl", "gerek")) for w in tail[:2]):
+            return True
+        if [w.lower() for w in _WORD.findall(clause)][-1:] in (["awaiting"], ["pending"], ["requires"], ["needs"]):
+            return True
     after = _WORD.findall(re.split(r"[,:—–)]", sentence[match.end():])[0])[:2]
     negators = [i for i, w in enumerate(before) if _EN_NEGATOR.match(w) or w.endswith("n't")]
     # "not only ... but" is no negation
@@ -132,9 +149,12 @@ FEEDBACK = {
                              "the summary, each result's own verdict in its issue.",
     "VERDICT_NOT_IN_DATA": "Use verdict codes only as they occur in the tool results.",
     "TEXT_TOO_LONG": "Answer much shorter.",
-    "NUMBERS_IN_GENERAL_ANSWER": "A general or chat answer must not contain numbers, values, tolerances, formulas or "
-                                 "clause numbers; refer to the applicable standard instead.",
-    "RECORD_CLAIM_WITHOUT_DATA": "Statements about stored parts or analyses need a tool call and sources.",
+    "NUMBERS_IN_GENERAL_ANSWER": "When nothing was found, do not write numbers.",
+    "RECORD_CLAIM_WITHOUT_DATA": "Statements about stored parts or analyses need a tool call, kind data and facts.",
+    "MISATTRIBUTED_FACT": "A verdict or value was written next to a record or parameter it does not belong to. Put "
+                          "the records and result rows into facts (R1, S1); the program prints their values and "
+                          "verdicts. Do not restate them.",
+    "EXAMPLE_MIXED_WITH_RECORDS": "examples hold general knowledge only: no stored records, ids or verdict codes there.",
 }
 CORRECTABLE = frozenset(FEEDBACK) | {"SCHEMA"}
 
@@ -147,3 +167,34 @@ def feedback(problems: list[str]) -> str:
 
 def correctable(problems: list[str]) -> bool:
     return bool(problems) and all(p.split(":")[0] in CORRECTABLE for p in problems)
+
+
+# -- references to standards and clauses (05K) -------------------------------------------------------
+# A model may name a standard or clause, but never as a verified reference: unless the same reference
+# occurs in the data the program supplied, it is marked as not verified where it stands.
+STANDARD_REF = re.compile(
+    r"\b(?:ISO|DIN|AGMA|VDI|VDE|JIS|ANSI|BS|EN|GB|ГОСТ|GOST|TS)(?:\s*/\s*[A-Z]+)?[\s-]*\d+(?:[-:.]\d+)*"
+    r"(?:\s*[-:]\s*\d{4})?"
+    r"(?:,?\s+(?:clause|section|madde|bölüm|Abschnitt)\s+\d+(?:\.\d+)*)?"  # one reference with its clause
+    r"|\b(?:clause|section|madde|bölüm|Abschnitt)\s+\d+(?:\.\d+)+", re.IGNORECASE)
+
+
+def _norm_ref(text: str) -> str:
+    return re.sub(r"[\s/:-]+", "", text).upper()
+
+
+def standard_refs(text: str) -> list[str]:
+    return [m.group(0) for m in STANDARD_REF.finditer(text or "")]
+
+
+def mark_unverified_refs(text: str, known: set[str], label: str) -> str:
+    """Append ``label`` (e.g. "[not verified]") to each standard or clause reference that is not in ``known``
+    (references found in the program's data, already normalised with ``normalized_refs``)."""
+    def one(m: re.Match[str]) -> str:
+        return m.group(0) if _norm_ref(m.group(0)) in known else f"{m.group(0)} {label}"
+
+    return STANDARD_REF.sub(one, text)
+
+
+def normalized_refs(texts: list[str]) -> set[str]:
+    return {_norm_ref(r) for t in texts for r in standard_refs(t)}

@@ -286,7 +286,8 @@ def test_three_separate_verdict_cards(populated, qapp):
     assert page.cards["device"].value.property("tone") in ("ok", "danger", "muted")
     assert "Report limits" in page.cards["program"].note.text()
     assert page.labels_button.isEnabled() and page.archive_button.isEnabled()
-    assert page.tabs.count() == 4 and page.tabs.tabText(3) == "Record history"
+    assert page.tabs.count() == 5 and page.tabs.tabText(3) == "Record history"
+    assert page.tabs.tabText(4) == "AI commentary"  # 05K
     assert page.records_table.rowCount() >= 3  # two runs of the chain and the correction
 
 

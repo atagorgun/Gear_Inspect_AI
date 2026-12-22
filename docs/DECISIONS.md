@@ -508,3 +508,43 @@ Decided and implemented (details: `docs/AI_VALIDATION.md`):
 - **Explanations.** Short result ids.
 - **Not changed:** readers, decision engine, part evaluation rules, the tools, read-only access.
   No new dependency.
+
+## 2026-12-22 — 05K analysis interpretation (user decisions after build57)
+The user approved five decisions, with conditions:
+1. **Stored AI commentary.** Automatic comments are stored. Each comment records:
+   - the analysis version (run) it belongs to;
+   - the model and its digest;
+   - the prompt version;
+   - its sources.
+
+   A comment can be regenerated, and earlier comments stay readable. Table `ai_commentaries`
+   (migration 0009) is append-only (triggers). A correction creates a new run, and comments are never
+   copied to it. A comment is advisory text, never a verdict.
+2. **keep_alive "0" by default.** This applies to new installations: the model is unloaded right
+   after each answer. An existing settings file keeps its own value.
+3. **General explanations may use numbers, formulas, examples and calculation methods.** This is the
+   user's interpretation of rule 1 for general explanations.
+   - Representative examples are kept apart from real measurement data: they go in their own
+     "examples" section, are labelled as representative, and may not name records, ids or verdicts.
+   - Real values stay sourced (checked against tool results).
+   - The model never creates a tolerance or a decision criterion.
+4. **Engineering knowledge base.** Entries are qualitative: no values, tolerances, formulas or clause
+   numbers. Each entry has a source, a review status (all `DRAFT_UNREVIEWED` until an engineer reviews
+   them) and a scope. The base does not limit what the AI may discuss: it may use its own general
+   knowledge for possible causes and hypotheses, shown as unverified.
+5. **Order.** 05K improvements go into PR #23 in the planned order.
+
+Additional requirements:
+- Unverified standard names and clause numbers are never shown as a firm reference. Every reference
+  that is not in the program's data is marked "[doğrulanmamış referans]" / "[unverified reference]".
+- Engineering comments are more than a repetition of values and engine reasons.
+- Facts, possible causes (hypotheses), uncertainties and suggested checks are kept separate.
+- When the automatic comment is skipped for lack of memory, the user sees a short status message and
+  can retry manually.
+- Limit usage respects limit type, units and applicability. It is computed only for upper-only and
+  interval limits in the same unit, and is labelled "information only; not a decision criterion".
+- The low-RAM issue stays open. The model must not slow the computer during analyses. Automatic
+  comments run one at a time and only when no analysis, batch or AI question is running.
+
+Not changed: readers, decision engine, part evaluation rules, verdicts, the read-only tools. No new
+dependency. 04D and 06C not started.

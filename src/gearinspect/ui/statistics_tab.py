@@ -35,6 +35,7 @@ from gearinspect.analytics.statistics import (
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 
+from . import param_display
 from .common import item
 from .theme import tokens
 
@@ -189,6 +190,8 @@ class StatisticsTab(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.verticalHeader().setVisible(False)
+        self._symbols = param_display.SymbolDelegate(self)  # 05N: subscripts in the parameter column
+        self.table.setItemDelegateForColumn(0, self._symbols)
         self.table.itemSelectionChanged.connect(self._on_parameter)
         self.chart = TrendChart()
         pick = QHBoxLayout()
@@ -302,10 +305,11 @@ class StatisticsTab(QWidget):
         self.warnings.setVisible(bool(s.warnings))
         self.table.setRowCount(len(s.parameters))
         for i, ps in enumerate(s.parameters):
-            cells = (ps.parameter_id, f"{ps.reports} / {n}", f"{ps.evaluated} / {ps.reports}",
+            self.table.setItem(i, 0, param_display.table_item(self._tr, ps.parameter_id, data=ps.parameter_id))
+            cells = (f"{ps.reports} / {n}", f"{ps.evaluated} / {ps.reports}",
                      f"{ps.nok} / {ps.evaluated}", str(ps.unresolved), f"{ps.nok_rows} / {ps.rows}")
-            for j, text in enumerate(cells):
-                self.table.setItem(i, j, item(text, ps.parameter_id if j == 0 else None))
+            for j, text in enumerate(cells, start=1):
+                self.table.setItem(i, j, item(text))
         self.table.resizeColumnsToContents()
         self.table.blockSignals(False)
         if s.parameters:
@@ -327,7 +331,8 @@ class StatisticsTab(QWidget):
         legend = [(t("flank." + f), *_series(f)) for f in flanks]
         legend.append((t("stats.nok_marker"), tokens().danger_text, "circle"))
         self.chart.show_trend(self.trend, "", legend,
-                              t("stats.axis", parameter=self.trend.parameter_id, unit=self.trend.unit))
+                              t("stats.axis", parameter=param_display.text(self._tr, self.trend.parameter_id),
+                                unit=self.trend.unit))
         self.chart.setToolTip(t("stats.chart_tip"))
 
     def retranslate(self) -> None:

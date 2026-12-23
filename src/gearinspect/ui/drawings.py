@@ -48,6 +48,7 @@ from gearinspect.persistence.drawing_repository import DrawingRow
 from gearinspect.domain.parts import ObjectType
 from gearinspect.persistence.parts_repository import PartRecordError
 
+from . import param_display
 from .analysis_filters import ArchiveDialog
 from .common import heading, item, requirement_text
 from .dialogs import GearValueDialog, ReviewDialog
@@ -239,6 +240,8 @@ class DrawingsPage(QWidget):
         self.req_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.req_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.req_table.itemSelectionChanged.connect(self._on_select_requirement)
+        self._symbols = param_display.SymbolDelegate(self)  # 05N: subscripts in the parameter column
+        self.req_table.setItemDelegateForColumn(0, self._symbols)
         self.confirm_req_button = QPushButton()
         self.confirm_req_button.clicked.connect(self._confirm_requirement_clicked)
         req_tab = QWidget()
@@ -528,10 +531,11 @@ class DrawingsPage(QWidget):
         for i, r in enumerate(reqs):
             d = to_jsonable(r)
             source = r.evidence[0].original_text if r.evidence else "—"
-            values = (r.parameter_id, t("flank." + r.flank.value), requirement_text(d),
+            self.req_table.setItem(i, 0, param_display.table_item(self._tr, r.parameter_id, data=str(r.id)))
+            values = (t("flank." + r.flank.value), requirement_text(d),
                       t("state." + r.verification_state.value), source)
-            for j, v in enumerate(values):
-                self.req_table.setItem(i, j, item(v, str(r.id) if j == 0 else None))
+            for j, v in enumerate(values, start=1):
+                self.req_table.setItem(i, j, item(v))
             if str(r.id) == self._selected_req:
                 self.req_table.selectRow(i)
         self.req_table.resizeColumnsToContents()
@@ -838,7 +842,7 @@ class DrawingsPage(QWidget):
         req = self._requirement()
         if req is None:
             return
-        dialog = ReviewDialog(self._tr, "confirm", f"{req.parameter_id}: {requirement_text(to_jsonable(req))}",
+        dialog = ReviewDialog(self._tr, "confirm", f"{param_display.text(self._tr, req.parameter_id)}: {requirement_text(to_jsonable(req))}",
                               self, ocr_context=None)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.confirm_requirement(dialog.values())

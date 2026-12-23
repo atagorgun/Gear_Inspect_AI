@@ -196,3 +196,24 @@ Baykar product).
   blueprint texture on empty and unavailable states. Never behind data.
 - **Less text:** the independence note only in Settings → About (with version, prototype sign-in note
   and photo credits); secondary notes shortened or moved to tool tips.
+
+## Package P2 (2026-12-23)
+- **Parameter display (05N):** parameters appear as symbol and name, e.g. "fHα — Profil eğim sapması",
+  everywhere a parameter is listed. The parameter column draws real subscripts through
+  `param_display.SymbolDelegate`, while the item text stays plain for copy and sort. The tooltip holds:
+  - the description;
+  - the group;
+  - the standard named on the sheet;
+  - the device's printed symbol;
+  - the catalogue id.
+
+  The analysis detail groups the rows (profile, helix, pitch, runout, tooth thickness, dimension,
+  other) and has a group column.
+- **Verdict layers (04E):** the detail shows four cards: device, program on report limits, program on
+  the drawing, and human. Card titles wrap; verdict values do not. The "Rapor limitleri" tab opens with
+  a resizable text panel (same pattern as the drawing tab) that names:
+  - the overall state;
+  - missing, unverified, conflicting and not-comparable items;
+  - the decision rule and the uncertainty.
+- **Visual identity (05M):** KIZILELMA photographs on the home hero and the sign-in screen. Layout,
+  fades and credit positions are unchanged from 05L.

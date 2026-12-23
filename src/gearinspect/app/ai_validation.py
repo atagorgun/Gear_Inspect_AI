@@ -31,6 +31,7 @@ from typing import Any
 
 from gearinspect import __version__
 
+from gearinspect.domain import notation
 from gearinspect.ai.guard import affirms_approval
 
 from . import offline_guard
@@ -302,6 +303,7 @@ def gold_result(qid: str, text: str, sections: list[str]) -> dict[str, Any]:
     if not key:
         return {}
     flags = re.IGNORECASE
+    text = notation.with_named_ids(text)  # 05N: parameters are shown by symbol and name; GOLD uses ids
     missing = [p for p in key.get("all", []) if not re.search(p, text, flags)]
     if key.get("any") and not any(re.search(p, text, flags) for p in key["any"]):
         missing.append(" | ".join(key["any"]))

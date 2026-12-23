@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from html import escape
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -30,7 +31,7 @@ from PySide6.QtWidgets import (
 
 from gearinspect.app.session import author as session_author
 from gearinspect.ai.provider import AICancelled
-from gearinspect.app import analysis_list
+from gearinspect.app import analysis_list, verdict_layers
 from gearinspect.app.analysis_list import RunFilter, RunRow
 from gearinspect.app.corrections import CorrectionError
 from gearinspect.app.drawings import GearDataReviewError, RequirementReviewError
@@ -39,13 +40,16 @@ from gearinspect.app.services import AnalysisService
 from gearinspect.domain.enums import DrawingSection, ReferencePlane, ValueOrigin
 from gearinspect.domain.gear_data import KEY_ORDER
 from gearinspect.domain.models import DrawingInfo, GearDataField
+from gearinspect.domain.notation import sort_key as param_sort_key
 from gearinspect.domain.serialization import from_jsonable
 from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
 from gearinspect.persistence.parts_repository import PartRecordError
 from gearinspect.persistence.repository import RunSummary
 
+from . import param_display
 from .brand_select import brand_label
-from .common import drawing_summary_text, heading, item, limits_text, requirement_text, um
+from .common import drawing_summary_text, heading, item, layer_counts_text, layer_verdict_text, layers_text, \
+    limits_text, requirement_text, um
 from .gear_view import (
     GEAR_COLUMNS,
     NO_VALUE as _NO_VALUE,
@@ -71,7 +75,7 @@ RUN_COLUMNS = ("history.col.date", "history.col.data", "history.col.program", "h
                "history.col.part", "history.col.file")
 SORT_BY_COLUMN = ("date", "data", "program", "drawing", "device", "human", "scope", "rows", "part", "file")
 RECORD_COLUMNS = ("records.col.time", "records.col.kind", "records.col.author", "records.col.detail")
-CARD_KEYS = ("device", "program", "human")
+CARD_KEYS = ("device", "program", "drawing", "human")  # 04E: report-limit and drawing layers apart
 TONES = {"OK": "ok", "NOK": "danger", "REVIEW_REQUIRED": "warning", "INSUFFICIENT_DATA": "warning",
          "UNKNOWN": "muted", "PENDING": "muted"}
 
@@ -88,6 +92,7 @@ class VerdictCard(QFrame):
         self.setObjectName("verdictCard")
         self.title = QLabel()
         self.title.setObjectName("sectionTitle")
+        self.title.setWordWrap(True)  # 04E: four cards side by side must fit common screens
         self.value = QLabel()
         self.value.setObjectName("verdictValue")
         self.value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -112,7 +117,7 @@ class VerdictCard(QFrame):
         set_tone(self, _tone(code))
         self.note.setText(note)
 
-RESULT_COLUMNS = ("results.col.parameter", "results.col.tooth", "results.col.flank", "results.col.raw",
+RESULT_COLUMNS = ("results.col.parameter", "results.col.group", "results.col.tooth", "results.col.flank", "results.col.raw",
                   "results.col.limits", "results.col.device", "results.col.nominal",
                   "results.col.verdict", "results.col.margin", "results.col.reasons")
 DRAWING_COLUMNS = ("results.col.parameter", "results.col.flank", "drawing.col.requirement",
@@ -196,6 +201,8 @@ class HistoryPage(QWidget):
         self.results_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.results_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.results_table.itemSelectionChanged.connect(self._on_select_row)
+        self._symbols = param_display.SymbolDelegate(self)  # 05N: real subscripts in the parameter column
+        self.results_table.setItemDelegateForColumn(0, self._symbols)
         self.drawing_summary = QLabel()
         self.drawing_summary.setWordWrap(True)
         self.drawing_summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -203,6 +210,7 @@ class HistoryPage(QWidget):
         self.drawing_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.drawing_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.drawing_table.itemSelectionChanged.connect(self._on_select_requirement)
+        self.drawing_table.setItemDelegateForColumn(0, self._symbols)
         drawing_tab = QWidget()
         dt_layout = QVBoxLayout(drawing_tab)
         dt_layout.setContentsMargins(0, 0, 0, 0)
@@ -216,8 +224,21 @@ class HistoryPage(QWidget):
         drawing_split.setStretchFactor(1, 1)
         drawing_split.setSizes([110, 300])
         dt_layout.addWidget(drawing_split, 1)
+        # 04E: the report-limit layer named above its rows (counts, missing, unverified, rule, uncertainty)
+        self.layers_text = QLabel()
+        self.layers_text.setObjectName("muted")
+        self.layers_text.setWordWrap(True)
+        self.layers_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layers_scroll = QScrollArea()
+        layers_scroll.setWidgetResizable(True)
+        layers_scroll.setWidget(self.layers_text)
+        report_split = QSplitter(Qt.Orientation.Vertical)
+        report_split.addWidget(layers_scroll)
+        report_split.addWidget(self.results_table)
+        report_split.setStretchFactor(1, 1)
+        report_split.setSizes([120, 300])
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.results_table, "")
+        self.tabs.addTab(report_split, "")
         self.tabs.addTab(drawing_tab, "")
         self.gear_summary = QLabel()
         self.gear_summary.setWordWrap(True)
@@ -568,6 +589,7 @@ class HistoryPage(QWidget):
         self.commentary.set_run(self._selected_id if snap is not None else None)
         if snap is None:
             self.summary.setText(t("history.select_run"))
+            self.layers_text.setText("")
             self.results_table.setRowCount(0)
             self.results_table.blockSignals(False)
             self._render_cards(None)
@@ -575,7 +597,8 @@ class HistoryPage(QWidget):
             self._render_evidence()
             return
         sv = snap["scoped_verdict"]
-        missing = ", ".join(sv["missing_parameters"]) or t("history.none")
+        missing = ", ".join(param_display.symbol(p) for p in sv["missing_parameters"]) or t("history.none")
+        self.layers_text.setText(layers_text(self._tr, verdict_layers.layers(snap)))  # 04E
         text = t("history.run_summary", scope=t("scope." + sv["scope"]), policy=sv["policy_id"],
                  verdict=t("verdict." + sv["verdict"]), missing=missing)
         if sv["nominal_only"]:
@@ -595,11 +618,18 @@ class HistoryPage(QWidget):
         # several reports in one document (Task 04B): show which report a value belongs to
         sub_labels = {r["id"]: r["label"] for r in ((snap.get("report_info") or {}).get("sub_reports") or ())}
         self.results_table.setRowCount(len(snap["results"]))
-        for i, r in enumerate(snap["results"]):
+        # 05N: grouped (profile, helix, pitch, ...) in catalogue order; the stored order is kept within a group
+        ordered = sorted(enumerate(snap["results"]), key=lambda p: (param_sort_key(p[1]["parameter_id"]), p[0]))
+        for i, (_, r) in enumerate(ordered):
             o = obs_by_id[r["observation_id"]]
             sub = sub_labels.get(o.get("report_id") or "")
+            parameter = param_display.table_item(self._tr, r["parameter_id"], o.get("raw_label"), o["id"])
+            if sub:  # several reports in one document: which report the value belongs to
+                parameter.setText(f"{parameter.text()} [{sub}]")
+                parameter.setData(param_display.HTML_ROLE, f"{parameter.data(param_display.HTML_ROLE)} [{escape(sub)}]")
+            self.results_table.setItem(i, 0, parameter)
             values = (
-                f"{r['parameter_id']} [{sub}]" if sub else r["parameter_id"],
+                param_display.group_name(self._tr, r["parameter_id"]),
                 "" if o["tooth"] is None else str(o["tooth"]),
                 t("flank." + o["flank"]),
                 f"{o['raw_value'] or '—'} {o['raw_unit'] or ''}".strip(),
@@ -610,8 +640,8 @@ class HistoryPage(QWidget):
                 um(r["margin"]["value"]) if r["margin"] else "—",
                 "; ".join(t("reason." + c) for c in r["reason_codes"]),
             )
-            for j, v in enumerate(values):
-                self.results_table.setItem(i, j, item(v, o["id"] if j == 0 else None))
+            for j, v in enumerate(values, start=1):
+                self.results_table.setItem(i, j, item(v))
             if o["id"] == self._selected_obs:
                 self.results_table.selectRow(i)
         self.results_table.resizeColumnsToContents()
@@ -640,12 +670,18 @@ class HistoryPage(QWidget):
         device = snap["device_verdict"]
         self.cards["device"].show_verdict(t("card.device.title"), t("device." + device), device,
                                           t("card.device.note"))
-        program = snap["scoped_verdict"]["verdict"]
+        lay = verdict_layers.layers(snap)
+        program = lay.report.verdict
         note = t("card.program.note", scope=t("scope." + snap["scoped_verdict"]["scope"]))
-        drawing = (snap.get("drawing") or {}).get("scoped_verdict", {}).get("verdict")
-        if drawing:
-            note += "\n" + t("card.program.drawing", verdict=t("verdict." + drawing))
-        self.cards["program"].show_verdict(t("card.program.title"), t("verdict." + program), program, note)
+        note += "\n" + layer_counts_text(self._tr, lay.report)
+        self.cards["program"].show_verdict(t("card.program.title"), layer_verdict_text(self._tr, program), program,
+                                           note)
+        if lay.drawing is not None:
+            self.cards["drawing"].show_verdict(
+                t("card.drawing.title"), layer_verdict_text(self._tr, lay.drawing.verdict), lay.drawing.verdict,
+                t("card.drawing.note") + "\n" + layer_counts_text(self._tr, lay.drawing))
+        else:
+            self.cards["drawing"].show_verdict(t("card.drawing.title"), "—", None, t("card.drawing.none"))
         human = snap["human_disposition"]
         self.cards["human"].show_verdict(t("card.human.title"), t("disposition." + human), human,
                                          t("card.human.note." + human) if human == "PENDING" else "")
@@ -746,14 +782,14 @@ class HistoryPage(QWidget):
         self.drawing_summary.setText(drawing_summary_text(self._tr, snap))
         obs_by_id = {o["id"]: o for o in snap["observations"]}
         report_by_obs = {r["observation_id"]: r for r in snap["results"]}
-        rows: list[tuple[str, str | None, tuple[str, ...]]] = []
+        rows: list[tuple[str, str | None, tuple[Any, ...]]] = []
         for req in d["requirements"]:
             results = [r for r in d["results"] if r.get("requirement_id") == req["id"]]
             for r in results:
                 o = obs_by_id.get(r["observation_id"], {})
                 rep = report_by_obs.get(r["observation_id"])
                 rows.append((req["id"], r["observation_id"], (
-                    req["parameter_id"], t("flank." + (o.get("flank") or req["flank"])),
+                    (req["parameter_id"], o.get("raw_label")), t("flank." + (o.get("flank") or req["flank"])),
                     requirement_text(req), limits_text(r["evaluated_bound"]),
                     t("state." + req["verification_state"]),
                     f"{o.get('raw_value') or '—'} {o.get('raw_unit') or ''}".strip(),
@@ -762,15 +798,17 @@ class HistoryPage(QWidget):
             if not results:
                 missing = req["key"] in d["missing_requirements"]
                 rows.append((req["id"], None, (
-                    req["parameter_id"], t("flank." + req["flank"]), requirement_text(req),
+                    (req["parameter_id"], None), t("flank." + req["flank"]), requirement_text(req),
                     limits_text(req["bound"]), t("state." + req["verification_state"]), "—", "—",
                     t("drawing.no_measurement") if missing else "—",
                     t("reason.MISSING_MEASUREMENT") if missing else "")))
         self.drawing_table.setRowCount(len(rows))
         for i, (req_id, obs_id, values) in enumerate(rows):
             self._drawing_rows.append((req_id, obs_id))
-            for j, v in enumerate(values):
-                self.drawing_table.setItem(i, j, item(v, req_id if j == 0 else None))
+            parameter_id, raw_label = values[0]
+            self.drawing_table.setItem(i, 0, param_display.table_item(self._tr, parameter_id, raw_label, req_id))
+            for j, v in enumerate(values[1:], start=1):
+                self.drawing_table.setItem(i, j, item(v))
             if req_id == self._selected_req and obs_id == self._selected_obs:
                 self.drawing_table.selectRow(i)
         self.drawing_table.resizeColumnsToContents()
@@ -977,7 +1015,7 @@ class HistoryPage(QWidget):
         o = self._observation()
         if o is None or self._selected_id is None:
             return
-        dialog = ReviewDialog(self._tr, mode, f"{o['parameter_id']}: {o['raw_value'] or '—'} {o['raw_unit'] or ''}",
+        dialog = ReviewDialog(self._tr, mode, f"{param_display.text(self._tr, o['parameter_id'], o.get('raw_label'))}: {o['raw_value'] or '—'} {o['raw_unit'] or ''}",
                               self, ocr_context=self.ocr_context(o))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -987,7 +1025,7 @@ class HistoryPage(QWidget):
         req = self._requirement()
         if req is None:
             return
-        dialog = ReviewDialog(self._tr, "confirm", f"{req['parameter_id']}: {requirement_text(req)}", self,
+        dialog = ReviewDialog(self._tr, "confirm", f"{param_display.text(self._tr, req['parameter_id'])}: {requirement_text(req)}", self,
                               ocr_context=None)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return

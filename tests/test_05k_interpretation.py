@@ -164,7 +164,8 @@ def test_without_a_model_the_program_explains_why_review_is_needed(runs):
     assert {"reasoning", "facts"} <= set(keys) and not {"kb_causes", "kb_checks"} & set(keys)  # what was asked
     text = answer.text
     assert "DEVICE_DISAGREEMENT" in text or "cihaz" in text.lower()
-    assert "F_ALPHA" in text and "%124" in text.replace(" ", "")
+    assert "Fα (Toplam profil sapması)" in text and "%124" in text.replace(" ", "")  # 05N: symbol and name
+    assert "F_ALPHA" not in text
     assert not re.search(r"\b[SR]\d+\b", text)  # internal ids are never shown
 
 
@@ -199,7 +200,8 @@ def test_scoped_question_gets_separated_facts_hypotheses_and_checks(runs, fake):
     assert answer.origin == "AI:qwen-test:4b", answer.fallback_reason
     keys = [k for k, _l in answer.sections]
     assert keys.index("facts") < keys.index("hypotheses") < keys.index("checks")
-    assert "F_ALPHA" in answer.text and not re.search(r"\b[SR]\d+\b", answer.text)
+    assert "Fα (Toplam profil sapması)" in answer.text and not re.search(r"\b[SR]\d+\b", answer.text)
+    assert "F_ALPHA" not in answer.text  # 05N: the model wrote the id; the person reads symbol and name
     prompt = [r for r in fake.requests if r["path"] == "/api/chat"][0]["body"]["messages"][1]["content"]
     assert "disagreement.pdf" in prompt and "get_run_summary" in prompt
 

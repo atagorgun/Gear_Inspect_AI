@@ -1499,3 +1499,40 @@ Gate: BLOCKED. Next step: the user runs the short diagnosis with the new build. 
     `GearInspect-0.3.0-build68-windows-x64`.
 - 05M image candidates recorded in `tasks/05m_visual_identity.md` (waiting for the user's choice).
 - 06C parallel assessment in `docs/ROADMAP.md`.
+
+## 2026-12-23 — Package P2: 05M visual identity, 05N parameter display, 04E verdict layers
+- PR #24 (P1 + 05M) merged on the user's approval after Windows CI run 70. CI 70 results:
+  - Python 3.12 and 3.13 tests passed;
+  - EXE build passed; artifact `GearInspect-0.3.0-build70-windows-x64`.
+
+  Merge commit `6406006`; the branch was restarted from main.
+- 05M (`tasks/05m_visual_identity.md`):
+  - KIZILELMA photographs: home by Ata Barış (CC BY-SA 4.0), sign-in by Erişim (CC BY 4.0);
+  - attribution and licence collection updated; layout unchanged.
+- 05N (`tasks/05n_parameter_display.md`):
+  - one display system: symbol with subscripts, TR/EN name, description, group, the standard named on
+    the sheet and the device symbol;
+  - used on the screens, in Excel (rich text, plus the `parameter_id` machine column), in AI text shown
+    to people and in statistics;
+  - ids, snapshots and AI validation unchanged;
+  - engineer review sheet: `docs/PARAMETER_DISPLAY.md`.
+- 04E (`tasks/04e_verdict_layers.md`):
+  - four separate cards: device, program on report limits, program on the drawing, human;
+  - counts per layer; "EKSİK" (incomplete) when data is missing;
+  - named missing, unverified, conflicting and not-comparable items;
+  - the decision rule and uncertainty are visible;
+  - display only: no engine, aggregation or verdict change.
+- Test changes are behaviour updates, with the same or stricter checks:
+  - the Excel nonconformity sheet and the AI display texts now expect symbol and name, and also check
+    that the raw id is absent;
+  - the detail card title is now "Program · report limits";
+  - the AI quality measures (`ai_quality.measure`, `ai_validation.gold_result`) count a shown label as
+    the same parameter id.
+- New tests: `tests/test_p2_display_layers.py` (15).
+- Manual guide: `docs/MANUAL_TEST_P2.md` (one combined EXE test for KIZILELMA, brand selection and
+  P2, as the user asked).
+- Open:
+  - engineer review of names, descriptions and groups;
+  - the company decision rule and uncertainty source;
+  - the Excel presentation of the layers (05O).
+- Next: P3, which starts with the Excel redesign (05O), after the user's approval.

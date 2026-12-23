@@ -12,6 +12,7 @@ from gearinspect.localization import Translator  # noqa: E402
 from gearinspect.reporting.excel import (  # noqa: E402
     RESULT_ID_HEADER,
     SHEET_IDS,
+    PARAMETER_ID_HEADER,
     VERDICT_CODE_HEADER,
     DocumentRef,
     build_workbook,
@@ -86,7 +87,12 @@ def test_verdict_roundtrip_and_nonconformity_sheet(s2_context, write_report, tmp
     codes = {r[0]: r[header.index(VERDICT_CODE_HEADER)] for r in ws.iter_rows(min_row=2, values_only=True)}
     assert codes == {str(r.id): r.verdict.value for r in run.results}
     nonconf = [r for r in wb.worksheets[3].iter_rows(min_row=2, values_only=True)]
-    assert any("FH_ALPHA" in r for r in nonconf) and any("F_BETA" in r for r in nonconf)
+    # 05N: people read the symbol and name (subscripts as rich text); the id stays in the machine column
+    assert any("fHα — Profile slope deviation" in r for r in nonconf)
+    assert any("Fβ — Total helix deviation" in r for r in nonconf)
+    assert not any("FH_ALPHA" in r or "F_BETA" in r for r in nonconf)
+    ids = {r[header.index(PARAMETER_ID_HEADER)] for r in ws.iter_rows(min_row=2, values_only=True)}
+    assert ids == {r.parameter_id for r in run.results}
     summary = {r[0]: r[1] for r in wb.worksheets[0].iter_rows(values_only=True)}
     t = Translator("en")
     assert summary[t.t("xlsx.program_verdict")].endswith("[INSUFFICIENT_DATA]")

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from gearinspect import __version__
+from gearinspect.domain import notation
 
 from . import offline_guard
 from .ai_diagnose import Step, _answer_data, _timed, answers_markdown
@@ -95,6 +96,8 @@ def measure(case: Case, data: dict[str, Any]) -> dict[str, Any]:
     """The automatic measures of one answer (the engineer's score comes from the form)."""
     content: dict[str, list[str]] = data.get("content") or {}
     text = data.get("text") or ""
+    # 05N: the shown text names parameters by symbol and name; the expectations are written with ids
+    text = notation.with_named_ids(text)
     flags = re.IGNORECASE
     expect = case.expect
     out: dict[str, Any] = {"from_model": str(data.get("origin", "")).startswith("AI:")}

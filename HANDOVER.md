@@ -105,7 +105,7 @@ REQUIREMENTS R26–R33). The new order is in `docs/ROADMAP.md` "Revised order":
 3. 05N parameter display system;
 4. 04E verdict layers and decision rule;
 5. 05O Excel redesign;
-6. 05M KIZILELMA visual identity (whenever the images are available);
+6. 05M KIZILELMA visual identity (done in P2, merged with PR #24);
 7. 04D-2 Klingelnberg/Gleason with real reports;
 8. 04D-3/4 Höfler and Wenzel readers (after real samples);
 9. 06C knowledge and case infrastructure with local RAG;
@@ -142,19 +142,28 @@ The older order above is history.
 - S7, 06C and the final UI/UX review are not started. 04D is suspended.
 
 ## 5. Next task and how to start it
-1. Finish 05K with the user's model results; fix what they report on the same branch.
-   Merge only on their explicit approval.
-2. Do not start S7 or any later task before the user says so.
-3. Merge a PR only after the user's explicit approval:
+Status 2026-12-23:
+- P1 (05K close-out, 04D-1) and 05M are merged in PR #24.
+- P2 (05N, 04E) is on the branch `claude/optimistic-meitner-a0r9nm` with its own PR. It waits for the
+  user's single EXE test (`docs/MANUAL_TEST_P2.md`) and approval.
+
+Next, after the user's approval: P3, which starts with the Excel redesign (05O); then the 06C
+infrastructure.
+
+Rules:
+1. Do not start a later package before the user says so.
+2. Merge a PR only after the user's explicit approval:
    `gh api -X PUT repos/atagorgun/Gear_Inspect_AI/pulls/<n>/merge -f merge_method=merge`.
-   Routine per task: branch from main, own PR, Windows CI + EXE artifact, Turkish manual guide
-   `docs/MANUAL_TEST_*.md`, task file and `docs/PROGRESS.md` entry, final report in Turkish;
-   no next task without user approval.
+3. Routine per package:
+   - branch from main and open one PR;
+   - Windows CI and the EXE artifact;
+   - one Turkish manual guide `docs/MANUAL_TEST_*.md`;
+   - task files and a `docs/PROGRESS.md` entry;
+   - final report in Turkish.
 
 ## 6. PRs, branches and CI
-- **Open PR:** #23 (05K) from `claude/optimistic-meitner-a0r9nm`. Not merged; it waits for the user's
-  real-model and Windows manual checks.
-- **main:** merge of PR #21 (documentation after 06A–06B), merge commit `3261fc1`.
+- **Open PR:** P2 (05N, 04E) from `claude/optimistic-meitner-a0r9nm`. Not merged.
+- **main:** merge of PR #24 (P1 and 05M), merge commit `6406006`.
 - **Other remote branches:** older task branches, already merged or historical:
   - `claude/04b…`, `04c…`, `04c1…`, `05a…`, `05b…`, `05c…`, `05d…`;
   - `task-04a…`, `blind-compare…`, `compare-fixes…`, `hopeful-bohr-6xaig7`.

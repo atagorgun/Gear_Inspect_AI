@@ -33,6 +33,7 @@ from gearinspect.app.session import author as session_author
 from gearinspect.app.batch import BatchMode, QueueItem
 from gearinspect.app.reference import DRAWING_COLUMNS, ItemFilter, possible_duplicates
 from gearinspect.app.services import AnalysisService
+from gearinspect.domain import notation
 from gearinspect.domain.parameters import PARAMETERS
 from gearinspect.domain.reference import (
     FLANKS,
@@ -51,6 +52,7 @@ from gearinspect.localization import Translator
 from gearinspect.parsers.devices import BRANDS, parse_brand, profile
 from gearinspect.persistence.reference_repository import ReferenceItem
 
+from . import param_display
 from .batch_panel import BatchPanel
 from .brand_select import brand_label
 from .svg_icons import icon
@@ -196,7 +198,9 @@ class ReferencePage(QWidget):
         self.v_layer = QComboBox()
         self.v_parameter = QComboBox()
         self.v_parameter.setEditable(True)
-        self.v_parameter.addItems(["", *(p.id for p in PARAMETERS), *DRAWING_COLUMNS])
+        self.v_parameter.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.v_parameter.setMinimumContentsLength(10)  # long "symbol — name" entries must not widen the page
+        self._fill_parameters()
         self.v_page = QSpinBox()
         self.v_page.setRange(0, 9999)
         self.v_case = QLineEdit()
@@ -483,7 +487,7 @@ class ReferencePage(QWidget):
             assert e is not None
             source = (v.reader_version or "") if v.layer is ValueLayer.READER else \
                 f"{v.author} · {v.created_at[:10]}" + (f" · {v.reason}" if v.reason else "")
-            cells = (t("reference.layer." + v.layer.value), v.key.parameter, str(v.key.page or ""), v.key.case,
+            cells = (t("reference.layer." + v.layer.value), self._parameter_label(v.key.parameter), str(v.key.page or ""), v.key.case,
                      v.key.flank, v.key.tooth, e.value, e.lower, e.upper, e.unit, e.status, source)
             for c, text in enumerate(cells):
                 self.values_table.setItem(r, c, item(text))
@@ -499,7 +503,11 @@ class ReferencePage(QWidget):
         if not 0 <= row < len(self._shown):
             return
         layer, key = self._shown[row].layer.value, self._shown[row].key
-        self.v_parameter.setCurrentText(key.parameter)
+        index = self.v_parameter.findData(key.parameter)
+        if index >= 0:
+            self.v_parameter.setCurrentIndex(index)
+        else:
+            self.v_parameter.setCurrentText(key.parameter)
         self.v_page.setValue(key.page or 0)
         self.v_case.setText(key.case)
         self.v_flank.setCurrentText(key.flank)
@@ -599,8 +607,36 @@ class ReferencePage(QWidget):
         self.refresh()
         return None
 
+    # -- parameter field (05N): symbol and name shown, the catalogue id stored ------------------
+    def _fill_parameters(self) -> None:
+        current = self._parameter_key() if self.v_parameter.count() else ""
+        self.v_parameter.blockSignals(True)
+        self.v_parameter.clear()
+        self.v_parameter.addItem("", "")
+        for p in PARAMETERS:
+            self.v_parameter.addItem(param_display.text(self._tr, p.id), p.id)
+            self.v_parameter.setItemData(self.v_parameter.count() - 1, param_display.tooltip(self._tr, p.id),
+                                         Qt.ItemDataRole.ToolTipRole)
+        for column in DRAWING_COLUMNS:
+            self.v_parameter.addItem(column, column)
+        index = self.v_parameter.findData(current)
+        if index >= 0:
+            self.v_parameter.setCurrentIndex(index)
+        else:
+            self.v_parameter.setCurrentText(current)
+        self.v_parameter.blockSignals(False)
+
+    def _parameter_key(self) -> str:
+        """The stored key: the catalogue id of a listed entry, or the text typed by the user."""
+        text = self.v_parameter.currentText().strip()
+        index = self.v_parameter.findText(text)
+        return str(self.v_parameter.itemData(index)) if index >= 0 and text else text
+
+    def _parameter_label(self, key: str) -> str:
+        return param_display.text(self._tr, key) if notation.view(key).known else key
+
     def _form_key(self) -> ValueKey:
-        return ValueKey(self.v_parameter.currentText(), self.v_page.value() or None, self.v_case.text(),
+        return ValueKey(self._parameter_key(), self.v_page.value() or None, self.v_case.text(),
                         self.v_flank.currentText(), self.v_tooth.text())
 
     def _save_value_clicked(self) -> None:
@@ -676,6 +712,7 @@ class ReferencePage(QWidget):
     # -- texts ---------------------------------------------------------------------------------------
     def retranslate(self) -> None:
         t = self._tr.t
+        self._fill_parameters()
         self.heading.setText(t("nav.reference"))
         self.intro.setText(t("reference.intro"))
         self.search.setPlaceholderText(t("reference.search"))

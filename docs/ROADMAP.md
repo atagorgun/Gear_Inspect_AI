@@ -100,8 +100,8 @@ package.
 
 | Package | Tasks | Notes |
 |---|---|---|
-| P1 | 05K close-out, 04D-1 | 05K closed (PR #23 merged); 04D-1 brand selection and four-brand archive |
-| P2 | 05N, 04E, 05M | parameter display, verdict layers, KIZILELMA images (candidates approved by the user first) |
+| P1 | 05K close-out, 04D-1 | done: 05K closed (PR #23 merged); 04D-1 brand selection and four-brand archive (PR #24 merged) |
+| P2 | 05N, 04E, 05M | done 2026-12-23 (PR #24 merged with P1 and 05M; P2 PR waits for approval): parameter display, verdict layers, KIZILELMA images |
 | P3 | 05O, 06C (infrastructure) | Excel redesign; knowledge stores, cases, RAG with synthetic and authorized data while reader validation runs |
 | P4 | 04D-2, 04D-3/4 | readers with real reports as they arrive (Höfler/Wenzel only with real samples) |
 | P5 | 06D | engineering evaluation; final Excel evaluation sheet |

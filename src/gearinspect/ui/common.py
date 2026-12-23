@@ -8,6 +8,7 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QTableWidgetItem
 
+from gearinspect.domain import notation
 from gearinspect.domain.quantities import Quantity
 
 
@@ -95,11 +96,13 @@ def drawing_summary_text(tr: Any, snap: dict[str, Any]) -> str:
     if sv["reason_codes"]:
         lines.append(t("drawing.reasons", reasons="; ".join(t("reason." + c) for c in sv["reason_codes"])))
     if d["differences"]:
-        diffs = ", ".join(f"{x['parameter_id']}: {limits_text(x['report_bound'])} ≠ {limits_text(x['drawing_bound'])}"
+        diffs = ", ".join(f"{notation.view(x['parameter_id']).symbol}: {limits_text(x['report_bound'])} ≠ "
+                          f"{limits_text(x['drawing_bound'])}"
                           for x in d["differences"])
         lines.append(t("drawing.differences", items=diffs))
     if d["missing_requirements"]:
-        names = sorted({k.split("|")[0] for k in d["missing_requirements"]})
+        names = [notation.view(k).symbol for k in sorted({k.split("|")[0] for k in d["missing_requirements"]},
+                                                          key=notation.sort_key)]
         lines.append(t("drawing.missing", items=", ".join(names)))
     g = d.get("grades")
     if g:
@@ -126,3 +129,71 @@ def overall_verdict(snap: dict[str, Any]) -> str:
         if v in verdicts:
             return v
     return "OK" if all(v == "OK" for v in verdicts) else "INSUFFICIENT_DATA"
+
+
+# -- 04E verdict layers (display only; the engine's verdicts are shown as stored) -------------------
+LIST_LIMIT = 8  # named rows per category before "+n more"
+
+
+def layer_verdict_text(tr: Any, verdict: str) -> str:
+    """A layer's verdict; missing data is named "incomplete" (the user's decision 2026-12-23)."""
+    key = "layer.verdict." + verdict
+    return tr.t(key) if tr.has(key) else tr.t("verdict." + verdict)
+
+
+def layer_counts_text(tr: Any, layer: Any) -> str:
+    parts = [f"{n} {tr.t('verdict.' + v)}" for v, n in layer.counts.items()]
+    return tr.t("layers.counts", counts=" · ".join(parts) or "—")
+
+
+def _row_text(tr: Any, ref: Any) -> str:
+    bits = [tr.t("assistant.fact.tooth", tooth=ref.tooth) if ref.tooth is not None else "",
+            tr.t("flank." + ref.flank) if ref.flank and tr.has("flank." + ref.flank) else ""]
+    where = ", ".join(b for b in bits if b)
+    return f"{notation.view(ref.parameter_id).symbol}" + (f" ({where})" if where else "")
+
+
+def _named(tr: Any, key: str, refs: tuple[Any, ...]) -> str:
+    shown = [_row_text(tr, r) for r in refs[:LIST_LIMIT]]
+    if len(refs) > LIST_LIMIT:
+        shown.append(tr.t("layers.more", n=len(refs) - LIST_LIMIT))
+    return tr.t(key, n=len(refs), items=", ".join(shown))
+
+
+def _layer_lines(tr: Any, layer: Any) -> list[str]:
+    lines = []
+    if layer.missing:
+        lines.append(tr.t("layers.missing." + layer.scope,
+                          items=", ".join(notation.view(p).symbol for p in layer.missing)))
+    if not layer.coverage_verified and layer.scope == "REPORT_LIMITS":
+        lines.append(tr.t("layers.coverage_unverified"))
+    for key, refs in (("layers.unverified", layer.unverified), ("layers.conflicting", layer.conflicting),
+                      ("layers.not_comparable", layer.not_comparable)):
+        if refs:
+            lines.append(_named(tr, key, refs))
+    return lines
+
+
+def layers_text(tr: Any, lay: Any) -> str:
+    """The report-limit layer in words, then the drawing layer, the rule and the uncertainty (04E)."""
+    t = tr.t
+    lines = [t("layers.overall", verdict=layer_verdict_text(tr, lay.overall)),
+             t("layers.report", verdict=layer_verdict_text(tr, lay.report.verdict),
+               counts=layer_counts_text(tr, lay.report))]
+    lines += ["  • " + x for x in _layer_lines(tr, lay.report)]
+    if lay.drawing is not None:
+        lines.append(t("layers.drawing", verdict=layer_verdict_text(tr, lay.drawing.verdict),
+                       counts=layer_counts_text(tr, lay.drawing)))
+        lines += ["  • " + x for x in _layer_lines(tr, lay.drawing)]
+    else:
+        lines.append(t("layers.no_drawing"))
+    lines.append(t("layers.per_row"))
+    rule_key = "layers.rule." + lay.policy_kind
+    lines.append(t(rule_key if tr.has(rule_key) else "layers.rule.UNKNOWN", id=lay.policy_id,
+                   version=lay.policy_version))
+    total = lay.uncertainty_given + lay.uncertainty_missing
+    sources = t("layers.uncertainty_sources", sources=", ".join(lay.uncertainty_sources)) \
+        if lay.uncertainty_sources else ""
+    lines.append(t("layers.uncertainty", given=lay.uncertainty_given, total=total, sources=sources))
+    lines.append(t("layers.company_rule"))
+    return "\n".join(lines)

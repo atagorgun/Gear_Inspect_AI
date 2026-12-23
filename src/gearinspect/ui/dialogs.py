@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from gearinspect.domain import notation
 from gearinspect.localization import Translator
 
 from .widgets import session_label
@@ -82,12 +83,13 @@ def explanation_text(tr: Translator, explanation: Any) -> str:
         lines.append(t("explain.fallback", reason=explanation.fallback_reason))
         if explanation.fallback_reason.startswith("AI_LOW_MEMORY"):
             lines.append(t("explain.low_memory"))
-    lines += ["", explanation.summary]
+    human = lambda x: notation.humanize(x, tr.language)  # noqa: E731 - 05N: symbols, not catalogue ids
+    lines += ["", human(explanation.summary)]
     for issue in explanation.issues:
-        lines += ["", "• " + issue.rationale, "  → " + issue.proposed_check]
+        lines += ["", "• " + human(issue.rationale), "  → " + human(issue.proposed_check)]
     if explanation.limitations:
         lines += ["", t("explain.limitations")]
-        lines += ["- " + x for x in explanation.limitations]
+        lines += ["- " + human(x) for x in explanation.limitations]
     return "\n".join(lines)
 
 

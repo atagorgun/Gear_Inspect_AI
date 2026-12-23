@@ -280,7 +280,8 @@ def test_three_separate_verdict_cards(populated, qapp):
     page.select_run(str(first.id))
     snap = service.run_snapshot(str(first.id))
     assert page.cards["device"].value.text() == {"OK": "OK", "NOK": "NOK", "UNKNOWN": "UNKNOWN"}[snap["device_verdict"]]
-    assert page.cards["program"].title.text() == "Program verdict"
+    assert page.cards["program"].title.text() == "Program · report limits"  # 04E: layers shown apart
+    assert page.cards["drawing"].title.text() == "Program · drawing"
     assert page.cards["human"].value.text() == "PENDING"
     assert "never records one by itself" in page.cards["human"].note.text()
     assert page.cards["device"].value.property("tone") in ("ok", "danger", "muted")

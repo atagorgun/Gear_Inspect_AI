@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from gearinspect.domain import notation
 from gearinspect.localization import Translator
 
 from . import knowledge
@@ -679,7 +680,8 @@ def _ref_label(ref: str, book: SourceBook, tr: Translator) -> str | None:
         row = hit[1]
         flank = _code(tr, "flank.", row.get("flank")) if row.get("flank") else ""
         tooth = tr.t("assistant.fact.tooth", tooth=row["tooth"]) if row.get("tooth") not in (None, "") else ""
-        return " ".join(x for x in (str(row.get("parameter") or ""), tooth, flank) if x)
+        name = notation.inline_label(str(row.get("parameter") or ""), tr.language) if row.get("parameter") else ""
+        return " ".join(x for x in (name, tooth, flank) if x)
     src = book.get(ref)
     return src.label if src is not None else None
 
@@ -824,7 +826,9 @@ def shown(reply: dict[str, Any], results: list[ToolResult], book: SourceBook,
     """Text and sections of an accepted model answer: the program prints the facts, names the records
     and marks every standard or clause reference that the data does not contain as not verified."""
     known = _known_refs(results)
-    mark = lambda x: mark_unverified_refs(_render_refs(x.strip(), book, tr), known, tr.t("assistant.ref_unverified"))  # noqa: E731
+    # 05N: catalogue ids the model wrote are shown as symbol and name; validation above used the ids
+    mark = lambda x: notation.humanize(mark_unverified_refs(_render_refs(x.strip(), book, tr), known,  # noqa: E731
+                                                            tr.t("assistant.ref_unverified")), tr.language)
     facts = [line for ref in dict.fromkeys(i.strip() for i in (reply.get("facts") or []))
              if (line := _fact_line(ref, book, results, tr))]
     sections: list[tuple[str, list[str]]] = [("answer", [mark(reply["answer"])])]

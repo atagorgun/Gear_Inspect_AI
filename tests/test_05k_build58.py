@@ -124,7 +124,8 @@ def test_without_a_model_each_question_gets_the_part_it_asks_for(run):
         texts.add(answer.text)
     assert len(texts) == len(QUESTIONS)  # no two questions get the same text
     near = service.ask_assistant("Sınıra yakın ölçüm var mı?", "tr", scope_run=run_id).text
-    assert "F_BETA" in near and "%100" in near.replace(" ", "")
+    # 05N: the person reads the symbol and name, never the catalogue id
+    assert "Fβ (Toplam helis sapması)" in near and "F_BETA" not in near and "%100" in near.replace(" ", "")
 
 
 def _model(body):

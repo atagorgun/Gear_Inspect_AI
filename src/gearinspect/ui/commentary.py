@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from gearinspect.ai.provider import AICancelled
 from gearinspect.app import session
+from gearinspect.domain import notation
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 
@@ -124,7 +125,7 @@ class CommentaryPanel(QWidget):
             self.text.setPlainText(t("commentary.none") if self._run_id else "")
         else:
             self.meta.setText(meta_text(self._tr, c))
-            self.text.setPlainText(c.text)
+            self.text.setPlainText(notation.humanize(c.text, self._tr.language))  # 05N: display only
         self._render_buttons()
 
     def _render_buttons(self) -> None:

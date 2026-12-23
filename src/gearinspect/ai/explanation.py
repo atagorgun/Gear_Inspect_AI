@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from gearinspect.domain import notation
 from gearinspect.domain.enums import ReasonCode, Verdict
 from gearinspect.domain.models import AnalysisRun
 from gearinspect.domain.quantities import decimal_to_str
@@ -275,7 +276,8 @@ def deterministic(run: AnalysisRun, tr: Translator) -> Explanation:
         if row["verdict"] == Verdict.OK.value:
             continue
         reasons = ", ".join(t("reason." + c) for c in row["reasons"] if c != ReasonCode.WITHIN_LIMIT.value)
-        rationale = t("explain.issue", parameter=row["parameter"], tooth=row["tooth"] or "-",
+        rationale = t("explain.issue", parameter=notation.inline_label(row["parameter"], tr.language),
+                      tooth=row["tooth"] or "-",
                       flank=t("flank." + row["flank"]) if row["flank"] else "-", verdict=t("verdict." + row["verdict"]), reasons=reasons or "-",
                       value=row["value"] or "-", page=row["source_page"] or "-")
         check_key = next((f"explain.check.{c}" for c in row["reasons"] if tr.has(f"explain.check.{c}")),
@@ -349,7 +351,7 @@ def _row_name(row: dict[str, Any], tr: Translator) -> str:
     """How a result is named to a person: parameter, tooth and flank."""
     flank = tr.t("flank." + row["flank"]) if row.get("flank") and tr.has("flank." + row["flank"]) else ""
     tooth = tr.t("assistant.fact.tooth", tooth=row["tooth"]) if row.get("tooth") not in (None, "") else ""
-    return " ".join(x for x in (row["parameter"], tooth, flank) if x)
+    return " ".join(x for x in (notation.inline_label(row["parameter"], tr.language), tooth, flank) if x)
 
 
 def _to_short(answer: dict[str, Any], back: dict[str, str]) -> dict[str, Any]:

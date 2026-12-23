@@ -40,7 +40,9 @@ class BrandSelector(QWidget):
         self._optional = optional  # archive upload: "not set" is a valid choice
         self.caption = QLabel()
         self.combo = QComboBox()
-        self.combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        # 1366-pixel screens with Windows font metrics: the combo and the status text must not widen the page
+        self.combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.combo.setMinimumContentsLength(12)
         self.combo.addItem("", NONE)
         for b in BRANDS:
             self.combo.addItem("", b.value)
@@ -48,14 +50,16 @@ class BrandSelector(QWidget):
         self.status = QLabel()
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
-        row = QHBoxLayout()
+        self.status.setMinimumWidth(120)
+        self.caption.setWordWrap(True)
+        row = QHBoxLayout()  # caption above the combo: side by side they widened the New analysis card
         row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(self.caption)
         row.addWidget(self.combo)
         row.addStretch(1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
+        layout.addWidget(self.caption)
         layout.addLayout(row)
         layout.addWidget(self.status)
         self.retranslate()

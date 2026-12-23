@@ -270,7 +270,7 @@ class ReferencePage(QWidget):
         filters = QHBoxLayout()
         for w in (self.split_filter, self.type_filter, self.brand_filter, self.label_filter):
             w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            w.setMinimumContentsLength(8)
+            w.setMinimumContentsLength(6)  # 04D-1: four filters (brand added) in the same width as three
             filters.addWidget(w, 1)
         list_box = QWidget()
         list_layout = QVBoxLayout(list_box)

@@ -155,6 +155,30 @@ def test_built_program(report_dir: Path) -> None:
         if code != 0 or "smoke test OK" not in text:
             raise BuildError(f"start test failed (exit {code})")
 
+    step("AI check of the built program (no model configured: must report it, exit 3, no network)")
+    with tempfile.TemporaryDirectory(prefix="gearinspect-aicheck-") as tmp:
+        ai_file = report_dir / "ai-check-no-model.json"
+        code = _run_program(["--ai-check", "--data-dir", str(Path(tmp) / "data"), "--report", str(ai_file)],
+                            {**env, "QT_QPA_PLATFORM": "offscreen"}, 300)
+        result = json.loads(ai_file.read_text(encoding="utf-8")) if ai_file.is_file() else {}
+        if code != 3 or result.get("unavailable_reason") != "NO_MODEL_CONFIGURED":
+            raise BuildError(f"AI check of the built program failed (exit {code})")
+        print("AI check: no model configured, reported correctly")
+        diag_file = report_dir / "ai-diagnose-no-model.json"
+        code = _run_program(["--ai-diagnose", "--data-dir", str(Path(tmp) / "data2"), "--report", str(diag_file)],
+                            {**env, "QT_QPA_PLATFORM": "offscreen"}, 300)
+        result = json.loads(diag_file.read_text(encoding="utf-8")) if diag_file.is_file() else {}
+        if code != 3 or result.get("unavailable_reason") != "NO_MODEL_CONFIGURED":
+            raise BuildError(f"AI diagnosis of the built program failed (exit {code})")
+        print("AI diagnosis: no model configured, reported correctly")
+        quality_file = report_dir / "ai-quality-no-model.json"
+        code = _run_program(["--ai-quality", "--data-dir", str(Path(tmp) / "data3"), "--report", str(quality_file)],
+                            {**env, "QT_QPA_PLATFORM": "offscreen"}, 300)
+        result = json.loads(quality_file.read_text(encoding="utf-8")) if quality_file.is_file() else {}
+        if code != 3 or result.get("unavailable_reason") != "NO_MODEL_CONFIGURED":
+            raise BuildError(f"AI quality check of the built program failed (exit {code})")
+        print("AI quality check: no model configured, reported correctly")
+
 
 def make_zip() -> Path:
     step("ZIP")

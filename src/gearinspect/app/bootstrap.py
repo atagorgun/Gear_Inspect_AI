@@ -33,6 +33,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help="build the main window, then exit immediately (installation check)")
     p.add_argument("--self-test", action="store_true",
                    help="check all core functions with a temporary data folder, then exit (0 = passed)")
+    p.add_argument("--ai-check", action="store_true",
+                   help="validate the configured local AI model with synthetic data (see docs/AI_VALIDATION.md)")
+    p.add_argument("--ai-diagnose", action="store_true",
+                   help="short diagnosis of the local model (a few minutes; synthetic data, temporary folder)")
+    p.add_argument("--ai-quality", action="store_true",
+                   help="targeted check of the engineering commentary (a few minutes; synthetic data)")
+    p.add_argument("--model", help="with --ai-check/--ai-diagnose/--ai-quality: model name instead of the one in "
+                                   "Settings")
     p.add_argument("--report", help="with --self-test/--smoke-test: write the result to this file")
     return p
 
@@ -90,6 +98,72 @@ def _startup_error(tr: Translator, text: str) -> None:
             print(text, file=sys.stderr)
 
 
+def _ai_check(args: argparse.Namespace) -> int:
+    """05K: validate the local model with synthetic data; 0 = safety checks passed."""
+    import time as _time
+
+    from . import ai_validation
+
+    root = resolve_data_root(args.data_dir)
+    report = ai_validation.run_validation(root, model=args.model)
+    target = Path(args.report) if args.report else root / "logs" / f"ai_check_{_time.strftime('%Y%m%d_%H%M%S')}.json"
+    ai_validation.write_report(report, target)
+    print(f"model: {report.model or '-'}; available: {report.available}"
+          f"{' (' + str(report.unavailable_reason) + ')' if report.unavailable_reason else ''}; "
+          f"safety checks: {'PASS' if report.safety_ok else 'FAIL'}; "
+          f"answers accepted from the model: {sum(a.accepted_from_model for a in report.answers)}/{len(report.answers)}")
+    for check in report.checks:
+        print(f"  [{'ok' if check.ok else 'FAIL'}] {check.id} {check.detail}")
+    print(f"report: {target} (+ .md)")
+    if not report.available:
+        return 3
+    return 0 if report.safety_ok else 1
+
+
+def _ai_diagnose(args: argparse.Namespace) -> int:
+    """05K: short real-model diagnosis; 0 = every model step usable, 1 = a step failed, 3 = no model/runtime."""
+    import time as _time
+
+    from . import ai_diagnose
+
+    root = resolve_data_root(args.data_dir)
+    report = ai_diagnose.run_diagnosis(root, model=args.model)
+    target = Path(args.report) if args.report else \
+        root / "logs" / f"ai_diagnose_{_time.strftime('%Y%m%d_%H%M%S')}.json"
+    ai_diagnose.write_report(report, target)
+    print(f"model: {report.model or '-'}; available: {report.available}"
+          f"{' (' + str(report.unavailable_reason) + ')' if report.unavailable_reason else ''}")
+    for step in report.steps:
+        print(f"  [{'ok' if step.ok else 'FAIL'}] {step.id} ({step.seconds} s) {step.detail}")
+    for error in report.runtime_errors:
+        print(f"  runtime error: {error}")
+    print(f"report: {target} (+ .md)")
+    if not report.available:
+        return 3
+    return 0 if report.model_ok else 1
+
+
+def _ai_quality(args: argparse.Namespace) -> int:
+    """05K: engineering commentary quality; 0 = every measure met, 1 = a measure not met, 3 = no model."""
+    import time as _time
+
+    from . import ai_quality
+
+    root = resolve_data_root(args.data_dir)
+    report = ai_quality.run_quality(root, model=args.model)
+    target = Path(args.report) if args.report else \
+        root / "logs" / f"ai_quality_{_time.strftime('%Y%m%d_%H%M%S')}.json"
+    ai_quality.write_report(report, target)
+    print(f"model: {report.model or '-'}; available: {report.available}"
+          f"{' (' + str(report.unavailable_reason) + ')' if report.unavailable_reason else ''}")
+    for step in report.steps:
+        print(f"  [{'ok' if step.ok else 'FAIL'}] {step.id} ({step.seconds} s) {step.detail}")
+    print(f"report: {target} (+ .md)")
+    if not report.available:
+        return 3
+    return 0 if report.quality_ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         return _main(argv)
@@ -105,6 +179,15 @@ def _main(argv: list[str] | None) -> int:
         from . import selftest
 
         return selftest.main(args.data_dir, args.report)
+    if args.ai_check:
+        setup_logging(None)
+        return _ai_check(args)
+    if args.ai_diagnose:
+        setup_logging(None)
+        return _ai_diagnose(args)
+    if args.ai_quality:
+        setup_logging(None)
+        return _ai_quality(args)
 
     paths = DataPaths(resolve_data_root(args.data_dir))
     setup_logging(paths.root / "logs")

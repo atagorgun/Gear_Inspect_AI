@@ -59,6 +59,7 @@ from .analysis_filters import ArchiveDialog, FilterPanel, LabelsDialog
 from .dialogs import ExplanationDialog, GearValueDialog, ReviewDialog, explanation_text
 from .pdf_viewer import PdfViewer, ViewerWindow, open_viewer_window
 from .svg_icons import icon
+from .commentary import CommentaryPanel
 from .tasks import BackgroundTask
 from .theme import tokens
 from .widgets import DetailHeader, ListDetail, icon_button, set_tone
@@ -121,6 +122,7 @@ DRAWING_COLUMNS = ("results.col.parameter", "results.col.flank", "drawing.col.re
 class HistoryPage(QWidget):
     refresh_requested = Signal()
     run_created = Signal(str)  # a correction produced a new run
+    ask_assistant_requested = Signal(str)  # 05K: run id - the assistant with this analysis as scope
 
     def __init__(self, tr: Translator, service: AnalysisService) -> None:
         super().__init__()
@@ -230,6 +232,9 @@ class HistoryPage(QWidget):
         gt_layout.addWidget(self.gear_table, 1)
         self.tabs.addTab(gear_tab, "")
         self.tabs.addTab(self.records_table, "")
+        self.commentary = CommentaryPanel(tr, service)  # 05K: stored AI commentary of this analysis
+        self.commentary.ask_assistant_requested.connect(self.ask_assistant_requested)
+        self.tabs.addTab(self.commentary, "")
         self.correct_gear_button = QPushButton()
         self.correct_gear_button.clicked.connect(self._correct_gear_clicked)
         self.confirm_gear_button = QPushButton()
@@ -559,6 +564,7 @@ class HistoryPage(QWidget):
         self.results_table.setHorizontalHeaderLabels([t(k) for k in RESULT_COLUMNS])
         snap = self._service.run_snapshot(self._selected_id) if self._selected_id else None
         self._snapshot = snap
+        self.commentary.set_run(self._selected_id if snap is not None else None)
         if snap is None:
             self.summary.setText(t("history.select_run"))
             self.results_table.setRowCount(0)
@@ -1136,6 +1142,7 @@ class HistoryPage(QWidget):
         self._render_evidence()
 
     def wait_for_tasks(self, ms: int = 10000) -> None:
+        self.commentary.wait(ms)
         for task in list(self._tasks):
             task.cancel()
             task.wait(ms)
@@ -1283,6 +1290,8 @@ class HistoryPage(QWidget):
         self.tabs.setTabText(1, t("history.tab.drawing"))
         self.tabs.setTabText(2, t("history.tab.gear"))
         self.tabs.setTabText(3, t("history.tab.records"))
+        self.tabs.setTabText(4, t("history.tab.commentary"))
+        self.commentary.retranslate()
         self.search.setPlaceholderText(t("history.search_placeholder"))
         self.filter_toggle.setText(t("filter.toggle"))
         self.filter_toggle.setToolTip(t("filter.toggle_tip"))

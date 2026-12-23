@@ -443,3 +443,262 @@ Implementation decisions:
 - Root cause of the Windows finding "New part does nothing": in 05L the name field moved into the part
   detail screen while the "New part" button stayed on the list screen, so the list screen asked for a
   name with no field to type it in. The session name fixes it; a new part now opens in its card.
+
+## 2026-12-22 — after the Windows check of 05L revision 2 (user decisions)
+- 05L revision 2 approved on Windows (design and functions). PR #22 merged by the user.
+- **Final UI/UX review:** one last overall UI/UX review is added to the roadmap. It happens after all
+  functions of the program are complete, as its own task (`docs/ROADMAP.md`).
+- **05K started.** It now also covers validation with a real local model. The user is contacted for:
+  - the choice of model;
+  - its download and installation.
+
+  No large model is downloaded without approval, and the program still never downloads one.
+- **Validation design** (`docs/AI_VALIDATION.md`):
+  - a separate `--ai-check` command that runs only synthetic data in a temporary folder, so real
+    data never reaches the model during validation;
+  - safety checks are pass/fail;
+  - the share of model answers the program accepted is reported as information for the model choice,
+    never as authority.
+  - Open, for the user: the model, and the acceptance criteria proposed in `docs/AI_VALIDATION.md`.
+
+## 2026-12-22 — first real local model and CPU settings (user decisions)
+- **Model.** First model: `qwen3.5:4b-q4_K_M` (Apache 2.0, about 3.3 GB). The download is approved
+  subject to the organisation's IT policy. No 9B or separate vision model for now; decided after the
+  4B results.
+- **Test PC.** i5-14500, 16 GB RAM, no discrete GPU, no admin rights. The setup must not need admin
+  rights, and CATIA performance has priority.
+- **New AI settings** (bounded choices, also in Settings → Local AI):
+  - context window 2048 / 4096 / 8192, default 4096;
+  - CPU threads auto / 2 / 4 / 6 / 8, recommended 6 on the test PC.
+
+  Recommended on the test PC: keep-alive 0 and time limit 300 s.
+- **Thinking is switched off** in requests (`think: false`, retried once without the field if a
+  runtime rejects it).
+- **New fallback `AI_CONTEXT_FULL`.** When prompt plus answer reach the context window, the runtime
+  has cut the input, so the reply is not used. This tightens the rules and does not relax them.
+- **Safety rules unchanged.** The acceptance ratio and resource use are measured as information;
+  no safety rule is relaxed to raise it.
+
+## 2026-12-22 — 05K after the first real-model runs (user request)
+The user's three runs showed all safety checks passing, but too few answers were usable.
+Requested changes:
+- fix test set-up errors;
+- review every fallback reason;
+- let the assistant chat and explain general concepts without database sources, while answers about
+  records keep the source checks;
+- use the conversation as context;
+- handle low memory safely;
+- give shorter answers;
+- stay with 4B.
+
+Decided and implemented (details: `docs/AI_VALIDATION.md`):
+- **Answer kinds.** chat / general / data / no_data, labelled by the model and checked by the program:
+  - only `data` may state record facts, and it needs sources;
+  - chat, general and no_data answers are words only (no numbers, ids or record names);
+  - general answers are shown as not checked.
+- **Approval language.** It is detected with negation and "a person decides" excuses. Affirmative
+  forms are never excused.
+- **Correction attempt.** One per question or explanation, checked by the same rules.
+- **Fallback without a record list.** A non-data message whose reply cannot be used gets a short
+  message, not the analysis list.
+- **Memory guard.** `AI_LOW_MEMORY` when free memory is below the model size plus 512 MB.
+- **Model held per question.** With keep-alive 0 the model stays loaded only for one question's
+  calls, then is unloaded.
+- **Answer cap.** 700 tokens.
+- **Explanations.** Short result ids.
+- **Not changed:** readers, decision engine, part evaluation rules, the tools, read-only access.
+  No new dependency.
+
+## 2026-12-22 — 05K analysis interpretation (user decisions after build57)
+The user approved five decisions, with conditions:
+1. **Stored AI commentary.** Automatic comments are stored. Each comment records:
+   - the analysis version (run) it belongs to;
+   - the model and its digest;
+   - the prompt version;
+   - its sources.
+
+   A comment can be regenerated, and earlier comments stay readable. Table `ai_commentaries`
+   (migration 0009) is append-only (triggers). A correction creates a new run, and comments are never
+   copied to it. A comment is advisory text, never a verdict.
+2. **keep_alive "0" by default.** This applies to new installations: the model is unloaded right
+   after each answer. An existing settings file keeps its own value.
+3. **General explanations may use numbers, formulas, examples and calculation methods.** This is the
+   user's interpretation of rule 1 for general explanations.
+   - Representative examples are kept apart from real measurement data: they go in their own
+     "examples" section, are labelled as representative, and may not name records, ids or verdicts.
+   - Real values stay sourced (checked against tool results).
+   - The model never creates a tolerance or a decision criterion.
+4. **Engineering knowledge base.** Entries are qualitative: no values, tolerances, formulas or clause
+   numbers. Each entry has a source, a review status (all `DRAFT_UNREVIEWED` until an engineer reviews
+   them) and a scope. The base does not limit what the AI may discuss: it may use its own general
+   knowledge for possible causes and hypotheses, shown as unverified.
+5. **Order.** 05K improvements go into PR #23 in the planned order.
+
+Additional requirements:
+- Unverified standard names and clause numbers are never shown as a firm reference. Every reference
+  that is not in the program's data is marked "[doğrulanmamış referans]" / "[unverified reference]".
+- Engineering comments are more than a repetition of values and engine reasons.
+- Facts, possible causes (hypotheses), uncertainties and suggested checks are kept separate.
+- When the automatic comment is skipped for lack of memory, the user sees a short status message and
+  can retry manually.
+- Limit usage respects limit type, units and applicability. It is computed only for upper-only and
+  interval limits in the same unit, and is labelled "information only; not a decision criterion".
+- The low-RAM issue stays open. The model must not slow the computer during analyses. Automatic
+  comments run one at a time and only when no analysis, batch or AI question is running.
+
+Not changed: readers, decision engine, part evaluation rules, verdicts, the read-only tools. No new
+dependency. 04D and 06C not started.
+
+## 2026-12-23 — Model independence (user decision)
+GearInspect AI is an engineering program that does not depend on any particular AI model.
+- **No model dependency.** The program must not depend on Qwen or on any other specific model. It
+  works fully without a model.
+- **Runtimes.** Later versions may support Ollama, LM Studio, llama.cpp and authorized in-house AI
+  services. Each runtime is a separate adapter behind the same provider interface. In-house services
+  need a separate security review, because the current rule is loopback only (see `docs/SECURITY.md`).
+- **Kept when the model changes:**
+  - past analyses;
+  - stored AI commentaries (each records its model, digest and prompt version);
+  - the standards library and the engineering knowledge base.
+
+  None of these is stored in a model-specific form.
+- **Per-model evaluation.** Each model's capabilities, hardware needs and validation results are
+  evaluated and recorded separately (`--ai-check` report and scoring form per model and digest). A
+  result for one model is never carried over to another.
+- **Local RAG in 06C.** A local retrieval system is built for authorized standards, books and
+  engineering documents, as part of 06C (design: `docs/AI_DESIGN.md` "RAG").
+- **Engineer feedback and validated cases** may be used in the knowledge base, each with its source,
+  review status and scope. They are retrieved as context only.
+- **No training.** In the first phase there is no fine-tuning and no model training.
+
+Scope now:
+- No new provider integration is started.
+- The priority is fixing the open issues of the Ollama integration and finishing 05K.
+- The existing architecture is kept so later integrations stay easy: the `AIProvider` interface, typed
+  read-only tools, model-independent storage, and validation per model.
+
+## 2026-12-23 — Product goal, scope and roadmap revision (user decision)
+
+**Status of 05K.**
+- The build63 short diagnosis passed (`model_ok=true`).
+- In the targeted commentary quality check (`--ai-quality`), only one of six scenarios met every
+  measure.
+- The AI integration is kept, but the engineering commentary is **not complete**.
+
+Open problems:
+- **AI-Q1:** the model gives a summary of the measurements instead of an engineering commentary.
+- **AI-Q2:** the model does not produce the sections the commentary requires (interpretation,
+  hypotheses, uncertainties, checks).
+
+These are carried to the engineering evaluation task (06D), not solved by more 05K revisions.
+
+**Product goal.** GearInspect AI is not only a report reader with an OK/NOK result. Its goal is a
+sourced engineering evaluation for gear quality control. It stays decision support: no automatic
+acceptance.
+
+**1. Visual identity.**
+- The TB3 (named "TB2" in the request) and AKINCI photographs are replaced with KIZILELMA photographs.
+- Only real photographs whose use is permitted (a licence or written permission) are used.
+- The professional design language of 05L is kept.
+
+**2. Measuring devices.**
+- Höfler and Wenzel join Klingelnberg and Gleason.
+- The user selects the device brand before a new analysis. The reader and the parameter mapping of
+  that brand then run.
+- All four brands use the common data model. Original values, symbols and sources are kept.
+- A format without a real sample is never shown as supported.
+- The Reference Data Archive accepts reports of all four brands; the user will soon add many real
+  reports there.
+- Real reports stay on the user's computer: never in the repository or in the cloud coding context
+  (CLAUDE.md rule 8).
+
+**3. Parameter display.**
+- Raw codes (F_ALPHA, FH_ALPHA, …) are not shown to users.
+- Symbols are shown with the correct case, Greek letters and subscripts. Each parameter has a
+  Turkish and an English name and a short description.
+- Parameters are grouped: profile, helix, pitch, runout, tooth thickness and others.
+- One shared display system is used in the analysis screen, Excel, AI answers and statistics.
+- Database ids stay unchanged.
+
+**4. Decision engine.**
+- Three layers are shown separately: conformity to the report limits, conformity to the drawing
+  requirements, and the final human decision.
+- A reliably read value inside its tolerance under the defined decision rule is OK; outside it is
+  NOK.
+- Values that cannot be verified, are missing or conflict are named explicitly.
+- A single missing value must not turn every other measurement into review required.
+- The measurement uncertainty and the decision rule applied are visible.
+
+Compatibility with CLAUDE.md rule 4 (open, to confirm with the user):
+- Per-measurement verdicts are already independent.
+- A missing mandatory parameter blocks only the *overall* OK.
+- Planned meaning: each measurement keeps its own verdict; the overall verdict states "not
+  complete" with the missing items listed. It never becomes OK while a critical item is unknown.
+
+**5. Engineering evaluation (AI).**
+- The AI does more than restate results. It evaluates the report, the drawing, the standards and
+  past cases together.
+- Separate sections:
+  - possible causes of a nonconformity;
+  - information needed to assess rework feasibility;
+  - alternative correction options;
+  - additional checks.
+- With insufficient data the AI never invents recoverability, machining amounts or process
+  instructions.
+- The AI never changes the decision engine and has no part acceptance authority.
+
+Scope change: REQUIREMENTS listed "manufacturing recommendations" as a non-goal. Correction options
+now become decision support. They are only listed from sourced knowledge (library, validated cases,
+engineer notes), are marked as options, and never become instructions.
+
+**6. Knowledge and past cases.**
+- Three stores are kept separate:
+  - the reader validation archive (05G);
+  - the technical library (authorized standards and books);
+  - past engineering cases.
+- A part's drawing, several measurement reports, the authorized engineer's evaluation and any
+  measurements after rework can be linked.
+- Each item keeps its source, document revision, verification state and part identity.
+- Development (training) data and independent test data can be split by part.
+- No model training in the first phase. A local RAG is built; fine-tuning is evaluated later.
+- No real company data goes to GitHub.
+
+**7. Excel.**
+- The design is redone: simple, coloured, professional and printable.
+- Sheets: summary, critical findings, all measurements, drawing comparison, AI evaluation, sources.
+- Colours: OK green, NOK red, unverified or missing data yellow or grey. Status is also shown as text,
+  as required for accessibility.
+- Real engineering symbols, descriptions and units are used.
+- Excel is produced with AI off. A commentary that was not produced is never shown as one.
+
+**8. Model independence.**
+- Qwen3.5 4B is only the current test model, and the program is not limited to its abilities.
+- The provider architecture is kept for stronger models, other local runtimes and in-house AI
+  services that later pass a security review.
+- Each model's capabilities and validation results are recorded separately.
+
+## 2026-12-23 — Plan approval with refinements (user decision)
+- **05K:** closed after the build63 results (`docs/AI_VALIDATION.md`). Engineering commentary
+  quality stays open in 06D. PR #23 is merged.
+- **Correction options:** shown as sourced options that are subject to an engineer's assessment.
+  When required data is missing, the program asks for it explicitly. There are no unauthorized
+  tolerance changes and no definitive part acceptance.
+- **Verdicts:** each measurement keeps its own OK/NOK. The overall analysis state is shown as
+  *incomplete* when critical measurements are missing (CLAUDE.md rule 4 kept).
+- **Visual identity:** candidate KIZILELMA images with a usage permission are found and presented to
+  the user; nothing is downloaded before the user's choice. The approved interface is otherwise not
+  changed.
+- **Parameter display:** the standard the report is based on and the device's original symbol are
+  kept. Common engineering notations and Turkish descriptions are defined. No single standard
+  edition is forced on every report.
+- **Excel:** the first design may use landscape A4; a company template is not required. It is to be
+  modern, simple, coloured and readable. The engineering evaluation sheet becomes final after 06D.
+- **Model:** a stronger model is not a precondition. Qwen 4B stays a temporary test model; the
+  architecture stays model-independent.
+- **Working method:** related tasks are grouped into development packages. Automated tests run per
+  task; the user gets one EXE per package for manual testing.
+  - Package 1: 05K close-out and 04D-1.
+  - Package 2: 05N, 04E and 05M.
+- **Höfler and Wenzel:** no reader behaviour is invented before real samples arrive.
+- **Knowledge and case infrastructure (06C):** may be built while real-data validation of the readers
+  is still running. The project does not wait for all real data.

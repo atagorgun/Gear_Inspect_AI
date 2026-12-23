@@ -58,7 +58,10 @@ def test_settings_are_bounded(s2_context, ollama):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"enabled": True, "timeout_s": 99999, "keep_alive": "forever", "model": "m"}))
     loaded = service.ai_settings()
-    assert (loaded.enabled, loaded.model, loaded.timeout_s, loaded.keep_alive) == (True, "m", 120.0, "5m")
+    # 05K: the default is "unload right after each answer" (user decision 2026-12-22)
+    assert (loaded.enabled, loaded.model, loaded.timeout_s, loaded.keep_alive) == (True, "m", 120.0, "0")
+    path.write_text(json.dumps({"enabled": True, "keep_alive": "5m", "model": "m"}))
+    assert service.ai_settings().keep_alive == "5m"  # an existing choice is kept, never rewritten
     path.write_text(json.dumps({"enabled": "yes"}))
     assert service.ai_settings() == AISettings()  # malformed: AI stays off
 

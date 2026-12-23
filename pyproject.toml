@@ -41,7 +41,7 @@ where = ["src"]
 version = {attr = "gearinspect.__version__"}
 
 [tool.setuptools.package-data]
-gearinspect = ["localization/*.json", "synthetic/fonts/*", "ui/icons/*.svg", "ui/icons/LICENSE-lucide.txt",
+gearinspect = ["localization/*.json", "ai/knowledge/*.json", "synthetic/fonts/*", "ui/icons/*.svg", "ui/icons/LICENSE-lucide.txt",
                "ui/brand_assets/*.svg", "ui/brand_assets/*.jpg", "ui/brand_assets/ATTRIBUTION.txt"]
 
 [tool.pytest.ini_options]

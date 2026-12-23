@@ -1,0 +1,209 @@
+{
+  "version": "2026-12-22.1",
+  "note": "Qualitative engineering notes for the assistant (05K). No values, tolerances, formulas or clause numbers. Every entry is a DRAFT until an engineer reviews it; the assistant must present its content as possible causes and checks, never as verified fact. The assistant may also use its own general knowledge; this file does not limit what it may discuss.",
+  "statuses": {
+    "DRAFT_UNREVIEWED": {"tr": "taslak, henüz bir mühendis incelemedi", "en": "draft, not yet reviewed by an engineer"},
+    "ENGINEER_REVIEWED": {"tr": "mühendis tarafından incelendi", "en": "reviewed by an engineer"}
+  },
+  "entries": [
+    {
+      "id": "K-F_ALPHA",
+      "parameters": ["F_ALPHA"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Genel dişli ölçüm bilgisi (ders kitabı düzeyi); belirli bir yayına dayanmaz.", "en": "General gear metrology knowledge (textbook level); not based on a specific publication."},
+      "scope": {"tr": "Silindirik dişlilerde profil ölçümü. Konik dişliler ve özel ölçüm yöntemleri için doğrudan geçerli değildir.", "en": "Profile measurement of cylindrical gears. Not directly valid for bevel gears or special measuring methods."},
+      "meaning": {"tr": "Toplam profil sapması; profil eğimi ve profil biçimi sapmalarının birlikte etkisini gösterir.", "en": "Total profile deviation; reflects profile slope and profile form deviations together."},
+      "possible_causes": [
+        {"tr": "Profil eğimi sapması (basınç açısı hatası) baskınsa takım veya taşlama taşı profili ya da tezgâh ayarı.", "en": "If the profile slope dominates: tool or grinding wheel profile, or machine setting."},
+        {"tr": "Profil biçimi sapması baskınsa takım aşınması, bileme/düzeltme (dressing) durumu veya titreşim.", "en": "If the profile form dominates: tool wear, dressing condition or vibration."},
+        {"tr": "Isıl işlem sonrası çarpılma.", "en": "Distortion after heat treatment."},
+        {"tr": "Ölçüm kaynaklı: bağlama/eksen hizası, değerlendirme aralığı ayarı, prob veya yüzey kirliliği.", "en": "Measurement-related: clamping/axis alignment, evaluation range setting, probe or surface contamination."}
+      ],
+      "checks": [
+        {"tr": "Aynı dişin profil eğimi ve profil biçimi sonuçlarını karşılaştırın; hangisinin baskın olduğunu belirleyin.", "en": "Compare the profile slope and profile form results of the same tooth to see which dominates."},
+        {"tr": "Diğer dişlerde ve karşı yanakta aynı eğilimin olup olmadığına bakın.", "en": "Check whether other teeth and the opposite flank show the same tendency."},
+        {"tr": "Raporun ilgili sayfasındaki profil eğrisini inceleyin; gerekirse doğrulanmış bağlamayla tekrar ölçün.", "en": "Look at the profile trace on the report page; re-measure with a verified set-up if needed."}
+      ]
+    },
+    {
+      "id": "K-FH_ALPHA",
+      "parameters": ["FH_ALPHA", "FH_ALPHA_M", "FH_ALPHA_VAR"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Genel dişli ölçüm bilgisi (ders kitabı düzeyi); belirli bir yayına dayanmaz.", "en": "General gear metrology knowledge (textbook level); not based on a specific publication."},
+      "scope": {"tr": "Silindirik dişlilerde profil ölçümü.", "en": "Profile measurement of cylindrical gears."},
+      "meaning": {"tr": "Profil eğimi (açı) sapması; gerçek profilin tasarım profiline göre eğimli olmasıdır. İşaretli bir sapmadır.", "en": "Profile slope (angle) deviation; the actual profile is inclined against the design profile. It is a signed deviation."},
+      "possible_causes": [
+        {"tr": "Takım veya taş basınç açısı hatası, bileme/düzeltme ayarı.", "en": "Pressure angle error of the tool or wheel, dressing setting."},
+        {"tr": "Tezgâhın yuvarlanma (generating) hareketi veya temel daire ayarı.", "en": "Generating motion or base circle setting of the machine."},
+        {"tr": "Bütün dişlerde aynı yönde ise sistematik bir takım/tezgâh ayarı; dişten dişe değişiyorsa salgı veya bağlama etkisi olabilir.", "en": "If all teeth deviate in the same direction, a systematic tool/machine setting is likely; if it varies from tooth to tooth, runout or clamping may contribute."}
+      ],
+      "checks": [
+        {"tr": "Sol ve sağ yanakta işaretin ve büyüklüğün karşılaştırılması.", "en": "Compare sign and size on the left and right flanks."},
+        {"tr": "Ortalama değer ile dişler arası değişkenliğin (varsa) karşılaştırılması.", "en": "Compare the mean value with the variation between teeth, where reported."},
+        {"tr": "Takım/taş profilinin ve tezgâh ayarının kontrolü.", "en": "Check the tool or wheel profile and the machine setting."}
+      ]
+    },
+    {
+      "id": "K-FF_ALPHA",
+      "parameters": ["FF_ALPHA"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Genel dişli ölçüm bilgisi (ders kitabı düzeyi); belirli bir yayına dayanmaz.", "en": "General gear metrology knowledge (textbook level); not based on a specific publication."},
+      "scope": {"tr": "Silindirik dişlilerde profil ölçümü.", "en": "Profile measurement of cylindrical gears."},
+      "meaning": {"tr": "Profil biçimi sapması; eğim dışındaki dalgalanma ve şekil bozukluklarını gösterir.", "en": "Profile form deviation; waviness and shape errors apart from the slope."},
+      "possible_causes": [
+        {"tr": "Takım aşınması veya bileme/düzeltme durumu.", "en": "Tool wear or dressing condition."},
+        {"tr": "İşleme sırasında titreşim.", "en": "Vibration during machining."},
+        {"tr": "Yüzeyde çapak, kir veya hasar; ölçüm probunun durumu.", "en": "Burr, dirt or damage on the surface; condition of the probe."}
+      ],
+      "checks": [
+        {"tr": "Profil eğrisinde dalgalanma veya yerel tepe olup olmadığına bakın.", "en": "Look for waviness or a local peak in the profile trace."},
+        {"tr": "Yüzeyi temizleyip tekrar ölçün.", "en": "Clean the surface and re-measure."}
+      ]
+    },
+    {
+      "id": "K-F_BETA",
+      "parameters": ["F_BETA"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Genel dişli ölçüm bilgisi (ders kitabı düzeyi); belirli bir yayına dayanmaz.", "en": "General gear metrology knowledge (textbook level); not based on a specific publication."},
+      "scope": {"tr": "Silindirik dişlilerde helis (diş yönü) ölçümü.", "en": "Helix (lead) measurement of cylindrical gears."},
+      "meaning": {"tr": "Toplam helis sapması; helis eğimi ve helis biçimi sapmalarının birlikte etkisini gösterir.", "en": "Total helix deviation; reflects helix slope and helix form deviations together."},
+      "possible_causes": [
+        {"tr": "Tezgâh eksen hizası veya helis açısı ayarı.", "en": "Machine axis alignment or helix angle setting."},
+        {"tr": "İş parçasının bağlanması (punta, mandrel) veya eksen eğikliği.", "en": "Workpiece clamping (centres, arbor) or axis tilt."},
+        {"tr": "Isıl işlem sonrası çarpılma.", "en": "Distortion after heat treatment."},
+        {"tr": "Ölçümde referans eksenin (punta, yatak yüzeyi) doğru alınmaması.", "en": "Datum axis (centres, bearing seats) not taken correctly during measurement."}
+      ],
+      "checks": [
+        {"tr": "Helis eğimi ve helis biçimi sonuçlarını ayrı ayrı inceleyin.", "en": "Look at helix slope and helix form results separately."},
+        {"tr": "Ölçüm referansını ve bağlamayı kontrol edin.", "en": "Check the measuring datum and the clamping."},
+        {"tr": "Diğer dişlerde ve karşı yanakta aynı eğilim var mı bakın.", "en": "Check whether other teeth and the opposite flank show the same tendency."}
+      ]
+    },
+    {
+      "id": "K-FH_BETA",
+      "parameters": ["FH_BETA", "FH_BETA_M", "FH_BETA_VAR"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Genel dişli ölçüm bilgisi (ders kitabı düzeyi); belirli bir yayına dayanmaz.", "en": "General gear metrology knowledge (textbook level); not based on a specific publication."},
+      "scope": {"tr": "Silindirik dişlilerde helis ölçümü.", "en": "Helix measurement of cylindrical gears."},
+      "meaning": {"tr": "Helis eğimi sapması; diş yönünün tasarım helisine göre eğimli olmasıdır. İşaretli bir sapmadır.", "en": "Helix slope deviation; the tooth trace is inclined against the design helix. It is a signed deviation."},
+      "possible_causes": [
+        {"tr": "İki yanakta aynı yönde ise helis açısı (adım) ayarı farkı olabilir.", "en": "The same direction on both flanks may indicate a helix angle (lead) setting difference."},
+        {"tr": "İki yanakta zıt yönde ise eksen eğikliği veya diş kalınlığında konikliğe işaret edebilir.", "en": "Opposite directions on the two flanks may indicate axis tilt or a taper of the tooth thickness."},
+        {"tr": "Isıl işlem çarpılması veya bağlama.", "en": "Heat treatment distortion or clamping."}
+      ],
+      "checks": [
+        {"tr": "Sol ve sağ yanakta işaretleri karşılaştırın.", "en": "Compare the signs on the left and right flanks."},
+        {"tr": "Tezgâh helis ayarını ve iş parçası eksen hizasını kontrol edin.", "en": "Check the machine helix setting and the workpiece axis alignment."}
+      ]
+    },
+    {
+      "id": "K-FF_BETA",
+      "parameters": ["FF_BETA"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Genel dişli ölçüm bilgisi (ders kitabı düzeyi); belirli bir yayına dayanmaz.", "en": "General gear metrology knowledge (textbook level); not based on a specific publication."},
+      "scope": {"tr": "Silindirik dişlilerde helis ölçümü.", "en": "Helix measurement of cylindrical gears."},
+      "meaning": {"tr": "Helis biçimi sapması; diş yönündeki dalgalanma ve şekil bozuklukları.", "en": "Helix form deviation; waviness and shape errors along the tooth trace."},
+      "possible_causes": [
+        {"tr": "Titreşim, ilerleme izleri veya takım aşınması.", "en": "Vibration, feed marks or tool wear."},
+        {"tr": "Bombe (crowning) ayarının amaçlanandan farklı olması.", "en": "Crowning setting different from the intended one."}
+      ],
+      "checks": [
+        {"tr": "Helis eğrisinde dalgalanma ve uç bölgelerde sapma olup olmadığına bakın.", "en": "Look for waviness and end deviations in the helix trace."}
+      ]
+    },
+    {
+      "id": "K-PITCH",
+      "parameters": ["FP_TOTAL", "FP_SINGLE", "FP_MAX", "FU_MAX", "B_FP_MAX", "B_FU_MAX"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Genel dişli ölçüm bilgisi (ders kitabı düzeyi); belirli bir yayına dayanmaz.", "en": "General gear metrology knowledge (textbook level); not based on a specific publication."},
+      "scope": {"tr": "Silindirik dişlilerde hatve (adım) ölçümü.", "en": "Pitch measurement of cylindrical gears."},
+      "meaning": {"tr": "Hatve sapmaları; dişlerin çevre boyunca konumlarının tasarım konumlarından farkı (tekil, komşu ve toplam).", "en": "Pitch deviations; position of the teeth around the circumference against their design positions (single, adjacent and cumulative)."},
+      "possible_causes": [
+        {"tr": "Toplam hatve sapması büyükse dişlinin eksene göre eksantrikliği veya bağlama.", "en": "A large cumulative pitch deviation often goes with eccentricity of the gear against its axis, or clamping."},
+        {"tr": "Tekil veya komşu hatve sapmaları büyükse bölüntü hatası, takım aşınması, yerel hasar veya çapak.", "en": "Large single or adjacent pitch deviations may come from indexing errors, tool wear, local damage or burrs."},
+        {"tr": "Ölçüm kaynaklı: referans eksen, prob, kirlilik.", "en": "Measurement-related: datum axis, probe, contamination."}
+      ],
+      "checks": [
+        {"tr": "Salgı sonucuyla birlikte değerlendirin.", "en": "Evaluate together with the runout result."},
+        {"tr": "Referans yüzeylerini ve bağlamayı kontrol edin; tek bir dişte sıçrama varsa o dişi gözle inceleyin.", "en": "Check datum surfaces and clamping; if one tooth stands out, inspect that tooth visually."}
+      ]
+    },
+    {
+      "id": "K-FR",
+      "parameters": ["FR"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Genel dişli ölçüm bilgisi (ders kitabı düzeyi); belirli bir yayına dayanmaz.", "en": "General gear metrology knowledge (textbook level); not based on a specific publication."},
+      "scope": {"tr": "Silindirik dişlilerde salgı ölçümü.", "en": "Runout measurement of cylindrical gears."},
+      "meaning": {"tr": "Salgı; diş boşluklarının referans eksene göre radyal konum farkı.", "en": "Runout; radial position difference of the tooth spaces against the datum axis."},
+      "possible_causes": [
+        {"tr": "Dişlerin referans eksene göre eksantrik olması (bağlama, delik/mil yüzeyi).", "en": "Teeth eccentric to the datum axis (clamping, bore or journal)."},
+        {"tr": "Isıl işlem çarpılması.", "en": "Heat treatment distortion."}
+      ],
+      "checks": [
+        {"tr": "Referans yüzeylerin durumunu ve bağlamayı kontrol edin.", "en": "Check the condition of the datum surfaces and the clamping."},
+        {"tr": "Toplam hatve sapmasıyla birlikte değerlendirin.", "en": "Evaluate together with the cumulative pitch deviation."}
+      ]
+    },
+    {
+      "id": "K-CROWNING",
+      "parameters": ["C_ALPHA", "C_BETA", "G_C_ALPHA"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Genel dişli ölçüm bilgisi (ders kitabı düzeyi); belirli bir yayına dayanmaz.", "en": "General gear metrology knowledge (textbook level); not based on a specific publication."},
+      "scope": {"tr": "Bombe (crowning) tanımlanmış dişliler.", "en": "Gears with specified crowning."},
+      "meaning": {"tr": "Profil veya helis bombesi.", "en": "Profile or helix crowning."},
+      "possible_causes": [
+        {"tr": "Bileme/düzeltme veya tezgâh bombe ayarı.", "en": "Dressing or machine crowning setting."}
+      ],
+      "checks": [
+        {"tr": "Teknik resimdeki bombe gereksinimi ve tezgâh ayarıyla karşılaştırın.", "en": "Compare with the crowning requirement of the drawing and the machine setting."}
+      ]
+    },
+    {
+      "id": "K-DEVICE_DISAGREEMENT",
+      "reasons": ["DEVICE_DISAGREEMENT"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Programın karar kurallarının açıklaması (docs/DECISION_ENGINE.md) ve genel deneyim.", "en": "Explanation of the program's decision rules (docs/DECISION_ENGINE.md) and general experience."},
+      "scope": {"tr": "Cihaz kararı ile programın rapor limitleriyle karşılaştırması farklı olduğunda.", "en": "When the device verdict and the program's comparison with the report limits differ."},
+      "meaning": {"tr": "Cihaz ve program aynı değer için farklı sonuca vardı. Program hangisinin doğru olduğuna karar vermez; kişi incelemelidir.", "en": "The device and the program reached different results for the same value. The program does not decide which is right; a person must review."},
+      "possible_causes": [
+        {"tr": "Okuyucu değeri veya limiti yanlış okumuş olabilir (birim, işaret, ondalık ayırıcı).", "en": "The reader may have misread the value or the limit (unit, sign, decimal separator)."},
+        {"tr": "Cihaz farklı bir tolerans, yuvarlama veya değerlendirme ayarı kullanmış olabilir.", "en": "The device may use a different tolerance, rounding or evaluation setting."},
+        {"tr": "Raporda yazan limit cihazın kullandığı limitten farklı olabilir.", "en": "The limit printed in the report may differ from the one the device used."}
+      ],
+      "checks": [
+        {"tr": "Kaynak sayfada değeri, limiti ve birimi okuyarak doğrulayın.", "en": "Verify the value, limit and unit on the source page."},
+        {"tr": "Cihazın tolerans ve değerlendirme ayarlarını kontrol edin.", "en": "Check the device's tolerance and evaluation settings."}
+      ]
+    },
+    {
+      "id": "K-INCOMPLETE_COVERAGE",
+      "reasons": ["INCOMPLETE_COVERAGE", "EMPTY_RESULT_SET", "MISSING_REQUIREMENT"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Programın karar kurallarının açıklaması (docs/DECISION_ENGINE.md).", "en": "Explanation of the program's decision rules (docs/DECISION_ENGINE.md)."},
+      "scope": {"tr": "Zorunlu parametreler eksik veya kapsam doğrulanamadığında.", "en": "When mandatory parameters are missing or coverage cannot be verified."},
+      "meaning": {"tr": "Program bir sonuca varmak için gereken verilerin hepsini bulamadı; eksik veri sıfır kabul edilmez ve tahmin edilmez.", "en": "The program did not find all the data needed for a result; missing data is never taken as zero or guessed."},
+      "possible_causes": [
+        {"tr": "Rapor o parametreleri içermiyor (ölçülmemiş veya dışa aktarılmamış).", "en": "The report does not contain those parameters (not measured or not exported)."},
+        {"tr": "Okuyucu rapor düzenini tanımadı veya sayfa eksik.", "en": "The reader did not recognise the layout, or a page is missing."}
+      ],
+      "checks": [
+        {"tr": "Raporun tüm sayfalarının dosyada olduğunu kontrol edin.", "en": "Check that all report pages are in the file."},
+        {"tr": "Eksik parametrelerin ölçüm programında tanımlı olup olmadığını kontrol edin; gerekirse raporu tam olarak yeniden dışa aktarın.", "en": "Check whether the missing parameters are defined in the measuring program; export the full report again if needed."}
+      ]
+    },
+    {
+      "id": "K-UNVERIFIED",
+      "reasons": ["UNVERIFIED_VALUE", "VALUE_CONFLICT", "UNREADABLE", "MISSING_EVIDENCE"],
+      "status": "DRAFT_UNREVIEWED",
+      "source": {"tr": "Programın karar kurallarının açıklaması (docs/DECISION_ENGINE.md).", "en": "Explanation of the program's decision rules (docs/DECISION_ENGINE.md)."},
+      "scope": {"tr": "Değerin okunması doğrulanamadığında (OCR, çelişki).", "en": "When reading a value cannot be verified (OCR, conflict)."},
+      "meaning": {"tr": "Değerin kendisi kesin değil; karar vermeden önce kişi değeri kaynakta doğrulamalıdır.", "en": "The value itself is not certain; a person must verify it at its source before a decision."},
+      "possible_causes": [
+        {"tr": "Taranmış sayfa, düşük çözünürlük veya alışılmadık yazı tipi.", "en": "Scanned page, low resolution or unusual font."}
+      ],
+      "checks": [
+        {"tr": "Değeri kaynak sayfa üzerinde onaylayın veya düzeltin (Analiz detayı → düzeltme).", "en": "Confirm or correct the value on the source page (Analysis detail → correction)."}
+      ]
+    }
+  ]
+}

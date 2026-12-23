@@ -47,7 +47,7 @@ build_info_file.write_text(json.dumps(build_info, indent=2), encoding="utf-8")
 datas = [
     (str(build_info_file), "gearinspect"),
     # translations, bundled font + its license
-    *collect_data_files("gearinspect", includes=["localization/*.json", "synthetic/fonts/*",
+    *collect_data_files("gearinspect", includes=["localization/*.json", "ai/knowledge/*.json", "synthetic/fonts/*",
                                                   "ui/icons/*.svg", "ui/icons/LICENSE-lucide.txt",
                                                   "ui/brand_assets/*.svg", "ui/brand_assets/*.jpg",
                                                   "ui/brand_assets/ATTRIBUTION.txt"]),

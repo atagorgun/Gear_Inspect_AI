@@ -262,7 +262,8 @@ def _alembic(engine, command_name, target):
 
 # tables of later migrations (dropped by the same downgrade)
 LATER = {"reference_items", "reference_item_meta", "reference_groups", "reference_memberships",
-         "reference_links", "reference_split_log", "reference_values", "reference_seals"}
+         "reference_links", "reference_split_log", "reference_values", "reference_seals",
+         "ai_commentaries"}  # 0009 (05K)
 
 
 def test_migration_0006_is_additive_and_downgradable(s2_context, tmp_path):
@@ -270,7 +271,7 @@ def test_migration_0006_is_additive_and_downgradable(s2_context, tmp_path):
     doc = service.read_drawing(UNVERIFIED).document_id
     cand = next(r for r in service.drawing_view(doc).requirements if r.verification_state is VerificationState.CANDIDATE)
     service.confirm_drawing_requirement(doc, cand.id, author="Synthetic Tester", reason="checked")
-    assert current_revision(ctx.engine) == head_revision() == "0008_reference_archive"
+    assert current_revision(ctx.engine) == head_revision() == "0009_ai_commentary"
     # Downgrading below 0006 also removes the (here empty) 0007/0008 tables; every older table must be unchanged.
     newer = {"drawing_reviews", "part_value_checks", "part_notes"} | LATER
     before = {k: v for k, v in db_digest(ctx.paths.database_file).items() if k not in newer}

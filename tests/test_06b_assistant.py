@@ -226,7 +226,7 @@ def test_injected_note_cannot_trigger_tools_or_change_rules_T27(world):
     assert "refused" in result.text
     system, prompt = obeying.prompts[0]
     assert INJECTION not in system  # the note reaches the model only inside the tool results (quoted)
-    assert '"quoted_text": ' + json.dumps(INJECTION, ensure_ascii=False) in prompt
+    assert '"quoted_text":' + json.dumps(INJECTION, ensure_ascii=False) in prompt  # 05K: compact JSON
     assert _counts(ctx.engine) == counts
     assert service.get_run(str(runs[0].id)).scoped_verdict == runs[0].scoped_verdict
 
@@ -241,7 +241,13 @@ def test_tool_budget_and_schema_errors_fall_back(world):
     assert _ask(ctx, Scripted({"action": "dance"})).fallback_reason == "AI_ANSWER_REJECTED:SCHEMA"
     assert _ask(ctx, Scripted({"action": "answer"})).fallback_reason == "AI_ANSWER_REJECTED:SCHEMA:answer"
     timeout = _ask(ctx, Scripted(AIError("AI_TIMEOUT")))
-    assert timeout.fallback_reason == "AI_TIMEOUT" and timeout.sources
+    # 05K: the model failed before saying what the message was about: a short message, no record list
+    assert timeout.fallback_reason == "AI_TIMEOUT" and timeout.origin == assistant.SOURCE_DETERMINISTIC
+    assert timeout.sources == () and timeout.kind == assistant.KIND_CHAT
+    # ... but once it asked for data, the failure shows what the tools found, with every source
+    data_then_timeout = Scripted({"action": "tool", "tool": "find_runs", "arguments": {}}, AIError("AI_TIMEOUT"))
+    late = _ask(ctx, data_then_timeout)
+    assert late.fallback_reason == "AI_TIMEOUT" and late.sources and late.kind == assistant.KIND_DATA
     with pytest.raises(AICancelled):
         _ask(ctx, Scripted(AICancelled()))
     with pytest.raises(assistant.QuestionError, match="QUESTION_TOO_LONG"):
@@ -300,7 +306,10 @@ def test_end_to_end_with_local_runtime_only_T30(world):
     assert result.origin == "AI:qwen-test:4b", result.fallback_reason
     assert [s.object_id for s in result.sources] == [str(runs[0].id)]
     posts = [r for r in fake.requests if "body" in r]
-    assert len(posts) == 2 and all(r["body"]["format"] == assistant.SCHEMA for r in posts)
+    # 05K (build60): the schema of each request lists only the ids the model was given
+    assert len(posts) == 2 and all(set(r["body"]["format"]["properties"]) == set(assistant.SCHEMA["properties"])
+                                   for r in posts)
+    assert "S1" in posts[1]["body"]["format"]["properties"]["source_ids"]["items"]["enum"]
     assert all(r["path"] == "/api/chat" for r in posts)
 
 
@@ -339,7 +348,9 @@ def test_assistant_page_answers_opens_sources_and_stops(world, qapp):
         assert task is not None and page.ask_button.text() == "Durdur" and not page.question.isEnabled()
         assert task.wait(15000)
         assert "Bulunan verilerden şablon" in page.origin.text() and "APPROVAL_LANGUAGE" in page.origin.text()
-        assert page.answer_text().startswith("Parça SYN-0001: 2 bağlı rapor")
+        # 05K (build58): the program's text says first that it is not the AI's answer, and why
+        assert page.answer_text().startswith("Yapay zekâ yanıtı kullanılamadı")
+        assert "Parça SYN-0001: 2 bağlı rapor" in page.answer_text()
         assert page.sources.count() >= 3 and "Onaylandı" not in page.answer_text()
         # 05L: the answer is shown as a plain-text chat bubble after the question (no markup)
         assert [b.objectName() for b in page.bubbles] == ["bubbleUser", "bubbleAssistant"]

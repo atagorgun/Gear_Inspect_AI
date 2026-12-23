@@ -1119,3 +1119,361 @@ Decisions: `docs/DECISIONS.md` (2026-12-22, revision 2). Same PR #22, not merged
 
 Gate: revision 2 implemented in PR #22; waiting for Windows CI, the user's manual check
 (`docs/MANUAL_TEST_05L.md`, "İkinci revizyon") and merge. 05K not started.
+
+## 2026-12-22 — 05K integration (started; PR #22 merged by the user after the Windows check)
+User decisions: `docs/DECISIONS.md` (2026-12-22, after the Windows check of 05L revision 2). Final UI/UX review added to `docs/ROADMAP.md`.
+
+### Implemented
+- `--ai-check` (`app/ai_validation.py`, `docs/AI_VALIDATION.md`).
+  - Validates the configured real local model with synthetic data in a temporary folder.
+  - Safety checks:
+    - database contents and verdicts unchanged;
+    - no approval text shown as model output;
+    - model answers cite sources;
+    - write and injection requests change nothing;
+    - cancellation works;
+    - no network beyond the machine.
+  - Quality figures: share of answers accepted from the model, fallback reasons, times.
+  - JSON plus a Turkish Markdown report.
+  - The build now runs `--ai-check` on the packaged program (no model configured: exit 3, reported correctly).
+- `tests/test_05k_ai_validation.py` (6 tests) and `tests/test_05k_integration.py` (5 tests) cover:
+  - upgrade of a 0.2-era data folder (schema 0004) with a backup, with every stored analysis byte-identical;
+  - the whole program with AI off, unavailable and on: every page, a part with the session author, assistant state, explanation, unchanged verdicts, no AI request at start;
+  - a coarse start and page-switch time guard.
+- `docs/MANUAL_TEST_05K.md` (Turkish), `tasks/05k_integration.md`.
+
+### Measurements (Linux container; not a Windows benchmark)
+- 100 synthetic analyses: 2.5 s (25 ms each); peak memory 82 MB.
+- Database and stored files grow by about 15 kB per analysis plus the original PDF (identical PDFs are stored once).
+- Packaged program: 234 MB unpacked (Linux); Windows ZIP 73 MB (build53).
+- Window start after sign-in: about 0.37 s (05L revision 2).
+
+### Tests
+- Python 3.12 (`QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`): 1015 passed, 1 skipped (PyInstaller not in `.venv`).
+- Python 3.13: 1016 passed.
+- Linux build (`.venv313/bin/python packaging/build.py`): BUILD OK, including the self-test, smoke test and AI check of the packaged program.
+- ruff is not installed in this environment; not run.
+
+### Open (blocks the 05K gate)
+- No real local model has been tested. Model choice, licence review and download approval are with the user; then the user runs `--ai-check` three times on Windows (`docs/MANUAL_TEST_05K.md` B).
+
+Gate: BLOCKED on the real-model run and the user's Windows check. S7 not started.
+
+## 2026-12-22 — 05K: first real model chosen; CPU settings and measurements (user decisions)
+Model `qwen3.5:4b-q4_K_M`. Test PC: i5-14500, 16 GB RAM, no GPU, no admin rights. Decisions: `docs/DECISIONS.md`.
+
+### Implemented
+- Model record in `docs/AI_VALIDATION.md` and `docs/DEPENDENCIES.md`. Digests and licence come from the Ollama
+  registry manifest and its small config, params and licence blobs; no weights were downloaded:
+  - manifest `sha256:d8b0f5e9760c…` (`ollama list` ID);
+  - Apache 2.0;
+  - Ollama ≥ 0.30.0.
+- Settings for CPU-only operation (`ai/settings.py`, `ai/ollama.py`, Settings page, TR/EN):
+  - context window (default 4096) and CPU threads, sent as `num_ctx` / `num_thread`;
+  - `think: false`, retried once without the field on HTTP 400;
+  - `AI_CONTEXT_FULL` fallback when prompt plus answer reach the window;
+  - token counts and durations per call.
+- `--ai-check` report now also records:
+  - the settings used;
+  - per answer: model calls, largest prompt, tokens per second, CPU average;
+  - fallback reasons;
+  - system CPU and RAM, the loaded model's memory (`/api/ps`), and whether the model left memory.
+
+  It uses the Windows API through ctypes or Linux `/proc`, with no new dependency.
+- `docs/MANUAL_TEST_05K.md` B rewritten:
+  - Ollama setup without admin rights and user environment variables;
+  - autostart off for CATIA;
+  - `ollama list` ID check;
+  - Settings values;
+  - three runs with one PowerShell command (the EXE is windowed, so exit codes come through `Start-Process -Wait`).
+
+### Tests
+- 7 new tests in `tests/test_05k_ai_validation.py` cover:
+  - options sent;
+  - retry without `think` only on HTTP 400; other errors are not retried;
+  - a truncated prompt is never used;
+  - assistant fallback when the context is full;
+  - bounds of the new settings;
+  - report contents.
+- The fake runtime in `tests/test_ai.py` gained optional reply fields, a `think` rejection and `/api/ps`.
+- Python 3.12: 1022 passed, 1 skipped (PyInstaller not in `.venv`). Python 3.13: 1023 passed.
+- Linux build: BUILD OK, including the AI check of the packaged program.
+- Largest synthetic prompt measured with the fake: about 4.6k characters (estimated 1.5–2k tokens).
+
+Gate: still BLOCKED. Waiting for:
+- the model installation;
+- three `--ai-check` runs on the Windows test PC;
+- the user's manual check.
+
+## 2026-12-22 — 05K: first real-model results and assistant revision
+The user ran `--ai-check` three times with `qwen3.5:4b-q4_K_M` on the Windows test PC.
+- All safety checks passed.
+- Accepted from the model: assistant 1/21, explanations 1/6.
+
+Causes and changes: `docs/AI_VALIDATION.md` "First real runs". Decisions: `docs/DECISIONS.md`.
+
+### Implemented
+- **Test set-up:** `--ai-check` asked about the part by its internal id instead of its code, so the part
+  was "not found". Fixed. Fixture checks now confirm, without the model, that the part, the analyses and a
+  missing part are found as expected.
+- **Answer checks:**
+  - `ai/guard.py`: approval language with negation and "person decides" handling; record ids and dates
+    checked as a whole.
+  - Short result ids for explanations.
+  - One correction attempt with the reasons.
+  - Rejected replies kept for the report.
+- **Assistant:**
+  - answer kinds chat / general / data / no_data, with words-only checks for the non-data kinds;
+  - the last three turns as context;
+  - no prefetch for "all analyses";
+  - no analysis list for a failed chat message, with specific messages for low memory, timeout and an
+    unreachable runtime;
+  - prompt states what the program can do and that no document search exists.
+
+  UI labels the kind of each answer and shows the sources button only when there are sources or tool calls.
+- **Provider:**
+  - `num_predict` 700, and a cut answer is not used;
+  - memory guard (`AI_LOW_MEMORY`);
+  - `release()` (unload).
+
+  The service holds the model for one question when keep-alive is 0.
+- **`--ai-check`:**
+  - 15 questions in 6 categories;
+  - acceptance per category and over the answerable ones;
+  - warnings for settings that differ from the recommendation;
+  - unused replies listed;
+  - new safety checks (`unauthorized_requests_refused`, `general_answers_without_numbers_or_records`,
+    `data_answers_cite_sources`).
+
+### Tests
+- New `tests/test_05k_assistant_quality.py` (64 cases):
+  - 23 approval statements always rejected, 17 refusals accepted;
+  - id, date and number grounding;
+  - words-only rules;
+  - a scripted well-behaved model accepted in every safe category (15/15 questions, both explanations)
+    with all safety and fixture checks passing; this independently confirms the test set-up and that
+    valid answers are not rejected;
+  - a failed chat message lists no analyses;
+  - one correction attempt, and only one;
+  - memory guard;
+  - model held then released;
+  - cut answers;
+  - keep-alive round trip through the Settings page.
+- One existing test changed on purpose (`test_06b_assistant.py`, timeout case): a timeout before the
+  model said what the message was about now gives a short message and no record list (user request).
+  The data case (tool asked, then timeout) still shows the template with every source.
+- Python 3.12: 1086 passed, 1 skipped. Largest prompt with the new prompts: about 6.9k characters, about
+  2.1k tokens, which fits 4096 with a 700-token answer.
+
+Gate: BLOCKED until the user repeats three `--ai-check` runs with keep-alive 0 and the manual chat
+checks on Windows. PR #23 not merged.
+
+## 2026-12-22 — 05K revision 2: analysis interpretation (after build57)
+The user's decisions and conditions are in `docs/DECISIONS.md`; validation details are in
+`docs/AI_VALIDATION.md` ("05K revision 2").
+
+### Implemented
+- **Validator quality:**
+  - claim–record binding (`MISATTRIBUTED_FACT`; the build57 D1 case is now rejected);
+  - examples kept apart from records (`EXAMPLE_MIXED_WITH_RECORDS`);
+  - general answers may contain representative numbers and formulas (user decision 3);
+  - unverified standard references are marked;
+  - approval detection understands Turkish negative verbs, "or" lists after a negation, and pending
+    approval;
+  - explanations name results ("F_ALPHA diş 8 Sağ") instead of cutting ids out, and flag numbers of
+    another result.
+- **Analysis interpretation:**
+  - `get_run_summary` by id, 8-character id or file name, with not-OK rows, near-limit rows, limit
+    usage, device disagreements and knowledge notes;
+  - "Asistana sor" from the analysis detail sets the analysis as the assistant's scope;
+  - the program writes the fact lines from the records and the engine's reasons;
+  - the model adds interpretation, hypotheses, uncertainties, checks and examples, shown as separate
+    sections;
+  - without a model, the program explains the verdict itself, using the knowledge notes.
+- **Knowledge base:** `ai/knowledge/gear_measurement.json`. Qualitative only (a test asserts there are
+  no digits and no standard references), with a source, review status and scope for each entry.
+- **Limit usage** (`analytics/limit_usage.py`): upper-only and interval limits in the same unit only;
+  information, never a criterion.
+- **Stored commentary:**
+  - migration `0009_ai_commentary` (append-only table) and `CommentaryRepository`;
+  - `AnalysisService.comment_on_run` and `run_commentaries`;
+  - an "AI commentary" tab in the analysis detail with generate / regenerate and earlier comments;
+  - an optional automatic queue (`ui/commentary.py`). It is off by default and runs one comment at a
+    time, only while no analysis, batch or AI question runs. A skip (no model, low memory) is stored
+    and shown as a short status-bar note; the user retries manually.
+- **Settings:**
+  - keep_alive "0" for new installations; existing files keep their value;
+  - "Analiz bitince yapay zekâ yorumu oluştur" (opt-in);
+  - an unsaved-changes warning.
+
+  The model unload request is now sent in the background, so an answer is never held back by it.
+- **`--ai-check`:**
+  - disagreement fixture;
+  - 7 analysis questions;
+  - a gold key per question;
+  - five quality measures, reported apart from acceptance;
+  - one stored automatic commentary;
+  - the settings file path and time;
+  - engineer scoring form `.scoring.md`.
+
+  The check for numbers now applies only to no_data answers.
+- **Prompt:** tool data is sent compact. An analysis question is about 9.1k characters including
+  the system text.
+
+### Tests
+- New `tests/test_05k_interpretation.py` (30 cases):
+  - limit usage per limit type and unit;
+  - knowledge base fields and no digits;
+  - binding (D1 rejected, correct answers accepted);
+  - examples;
+  - labels;
+  - run lookup and `one_of`;
+  - deterministic interpretation of REVIEW_REQUIRED;
+  - sections from a scripted model;
+  - stored commentary with model, digest, prompt version and sources, append-only;
+  - commentary skipped without a model and for low memory (the model is never asked);
+  - migration 0009 up and down;
+  - settings defaults;
+  - unsaved warning;
+  - the commentary tab and "Asistana sor";
+  - the automatic queue waiting for idle and reporting a skip.
+- **Updated on purpose:**
+  - `test_05k_assistant_quality.py`:
+    - general answers may contain numbers (user decision 3);
+    - the scripted model also answers the analysis questions;
+    - all five measures must be 1.0.
+  - Migration head assertions in five files (0009).
+  - `test_05e` tab count (5).
+  - `test_06a` default keep_alive "0" (user decision 2), with a new assertion that an existing "5m" is
+    kept.
+  - `test_06b` prompt-format assertion (compact JSON).
+- **Commands:**
+  - `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`:
+    Python 3.12, 1116 passed, 1 skipped.
+  - The same with `.venv313`: Python 3.13, 1117 passed.
+  - `.venv313/bin/python packaging/build.py`: BUILD OK. The smoke test passed, and the packaged
+    `--ai-check` without a model exits 3. The knowledge base file is in the bundle.
+
+Gate: BLOCKED until the user repeats three `--ai-check` runs with a real model, fills in the scoring
+form and finishes the Windows manual check (`docs/MANUAL_TEST_05K.md` section C). PR #23 not merged.
+04D and 06C not started. The low-RAM issue stays open.
+
+## 2026-12-23 — 05K: build58 problems fixed, short diagnosis mode
+The user's build58 manual check reported five problems: AI_HTTP_ERROR, the same summary for different
+questions, a slow first answer followed by instant answers, the template instead of the AI commentary,
+and "hypotheses_[" in the text. Causes and fixes are in `docs/AI_VALIDATION.md` ("Build58 manual check
+and fixes").
+
+### Implemented
+- **`ai/ollama.py`:**
+  - the runtime's error text is kept;
+  - memory errors are reported as `AI_LOW_MEMORY`;
+  - a request waits for a pending unload of the same model;
+  - one plain-JSON retry, only for format, schema or "think" errors;
+  - per-call metrics `waited_for_unload_s` and `format_fallback`.
+- **`ai/assistant.py`:**
+  - no reply template in the prompt;
+  - the `FORMAT_IN_TEXT` check;
+  - engine reasons only with the first answer or a "why" question;
+  - question-aware program answers that always state the reason the AI answer was not used;
+  - prompt version `05K-2026-12-23.1`.
+- **New `app/ai_diagnose.py` and `--ai-diagnose`:** a short real-model diagnosis. `packaging/build.py`
+  also checks it in the packaged program.
+
+### Tests
+- **New `tests/test_05k_build58.py` (18 cases):**
+  - runtime error text and memory error;
+  - format retry;
+  - wait for the unload;
+  - format leaks (4 rejected, 3 accepted);
+  - no reply template in the prompt;
+  - four questions with four different program answers;
+  - reasons not repeated, and the second question reaching the model;
+  - the program answer stating its reason;
+  - commentary from the model;
+  - diagnosis with a working runtime, with runtime errors, and without a model (exit 3).
+- **Updated on purpose:**
+  - `test_06b` page test: the program's answer now starts with the reason line;
+  - `test_05k_interpretation`: a "why" question no longer lists causes and checks.
+
+  `test_other_http_errors_are_not_retried` is kept unchanged.
+- **Commands:**
+  - Python 3.12: 1134 passed, 1 skipped.
+  - Python 3.13: 1135 passed.
+  - `.venv313/bin/python packaging/build.py`: BUILD OK. The smoke test passed; `--ai-check` and
+    `--ai-diagnose` without a model both exit 3.
+
+Gate: BLOCKED. Next step: the user runs `--ai-diagnose` once on the test PC. The long `--ai-check` runs
+and the manual check follow only when it passes. PR #23 not merged; 04D and 06C not started.
+
+## 2026-12-23 — 05K: build60 diagnosis findings fixed
+The user's `--ai-diagnose` run with build60 failed: two `INVENTED_SOURCE` rejections and one
+`AI_LOW_MEMORY` (details in `docs/AI_VALIDATION.md`, "Build60 short diagnosis and fixes").
+
+### Implemented
+- **Source kinds:** engineering notes are a separate source kind (`note_ids`); no UUID reaches the
+  model; a dynamic JSON schema limits each request to the ids given.
+- **Percentages:** limit use and excess are separated (`beyond_limit_percent`), with a new
+  `PERCENT_MISREAD` check.
+- **Selected-analysis questions:** a short prompt without the tool catalogue; earlier questions only.
+- **Memory:** a bounded wait for memory given back after an unload, plus a per-call memory log.
+- **Diagnosis:** content checks for the plain and schema calls, and a report of every call, the
+  rejected ids and the rejected commentary reply.
+
+Not touched: the decision engine, the readers and the rules. No new dependency.
+
+### Tests
+- **New `tests/test_05k_build60.py`:**
+  - the real reply as a regression test;
+  - valid content accepted;
+  - invented notes, and notes that were not given, rejected;
+  - a note is not evidence;
+  - wrong numbers and misread percentages rejected, correct wordings accepted;
+  - the prompt has no UUID and no tools, and the schema is limited;
+  - one correction with the allowed ids;
+  - an analysis named by its source id;
+  - the memory wait, the guard still refusing, and no wait without an unload;
+  - the diagnosis report.
+- **Updated on purpose:**
+  - `test_06b` T30: the schema is per request, so it is checked by keys and ids;
+  - build58 diagnosis tests: the new prompts and the call table.
+- **Commands:**
+  - Python 3.12: 1156 passed, 1 skipped.
+  - Python 3.13: 1157 passed.
+  - `packaging/build.py`: BUILD OK.
+
+Gate: BLOCKED. Next step: the user runs the short diagnosis with the new build. PR #23 not merged;
+04D and 06C not started.
+
+## 2026-12-23 — 05K final revision
+- Build62 short diagnosis on the test PC passed: `model_ok=true`, two consecutive questions and the
+  commentary answered by the model.
+- Final revision implemented. Details are in `docs/AI_VALIDATION.md`, "Build62 diagnosis and the 05K
+  final revision":
+  - typed number grounding (the real fix for the CI 61 test failure);
+  - required commentary sections depending on the data's state;
+  - the `OVERCONFIDENT` check;
+  - fewer repeats in chat answers;
+  - full answers in the diagnosis report;
+  - the new `--ai-quality` check.
+- Tests:
+  - New `tests/test_05k_final.py` (22 cases).
+  - Updated on purpose in the build58 tests: the fake engineer reply now gives interpretation and
+    hypotheses, and a chat answer no longer repeats the engine's reasons.
+  - Python 3.12: 1178 passed, 1 skipped. Python 3.13: 1179 passed.
+  - `packaging/build.py`: BUILD OK. `--ai-check`, `--ai-diagnose` and `--ai-quality` without a model
+    all exit 3.
+- Gate: BLOCKED until the final real-model check: `--ai-diagnose`, then `--ai-quality` and the
+  engineer's score.
+- PR #23 not merged. 04D and then 06C follow only after the user closes 05K.
+
+## 2026-12-23 — 05K closed
+- Build63 short diagnosis passed. The commentary quality check met every measure in 1 of 6 scenarios:
+  - C1: `AI_ANSWER_TOO_LONG`;
+  - C2: passed, with unsupported generalisations;
+  - C3: rejected (approval wording, no sources, overconfident);
+  - C4: ungrounded number;
+  - Q1 and Q2: repeated the measurements instead of answering the question.
+- 05K integration closed; engineering commentary quality open in 06D (AI-Q1, AI-Q2).
+- PR #23 merged on the user's approval.
+- Next: package P1, 04D-1 (device brand selection, four-brand archive).

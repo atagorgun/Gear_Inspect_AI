@@ -17,15 +17,17 @@ from typing import Any
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.pool import NullPool
 
-from gearinspect.ai import explanation
+from gearinspect.ai import explanation, knowledge
 from gearinspect.ai.tools import ALL, DRAWING, PART, RUN, SourceBook, ToolError, validate_call
 from gearinspect.analytics import statistics as stats_mod
+from gearinspect.analytics.limit_usage import limit_usage
 from gearinspect.domain.enums import Verdict
 from gearinspect.domain.parts import normalize_part_code
 from gearinspect.persistence.parts_repository import PartsRepository
 from gearinspect.persistence.repository import Repository
 
 MAX_NOT_OK = 20
+MAX_NEAR_LIMIT = 5  # OK results using most of their limit
 MAX_REPORTS = 20
 MAX_NOTES = 10
 MAX_DRAWINGS = 5
@@ -58,9 +60,10 @@ def _region(evidence: Any) -> str:
 class AssistantData:
     """Runs one validated tool call against the read-only database."""
 
-    def __init__(self, db_file: Path) -> None:
+    def __init__(self, db_file: Path, language: str = "en") -> None:
         from .services import AnalysisService  # lazy: services imports the ai package
 
+        self.language = language if language in ("tr", "en") else "en"
         self.engine = open_read_only(db_file)
         self._repo = Repository(self.engine)
         self._parts = PartsRepository(self.engine)
@@ -130,38 +133,98 @@ class AssistantData:
         return {"matching": len(rows), "shown": min(limit, len(rows)), "archived_left_out": archived,
                 "runs": [self._run_row(book, r) for r in rows[:limit]]}
 
-    def _tool_get_run_summary(self, book: SourceBook, *, run_id: str) -> dict[str, Any]:
-        run = self._repo.get_run(run_id.lower())
-        listed = self._service.analysis_index([run_id.lower()])
-        if run is None or not listed:
+    def _find_run(self, run_id: str, file: str) -> Any:
+        """The analysis named by its id, its first 8 characters or its file name (05K)."""
+        if run_id:
+            wanted = run_id.lower()
+            rows = [r for r in self._service.analysis_index() if r.id == wanted or
+                    (len(wanted) == 8 and r.id.startswith(wanted))]
+            if len(rows) > 1:
+                rows = [r for r in rows if r.is_latest] or rows
+            if len(rows) != 1:
+                raise ToolError("RUN_NOT_FOUND" if not rows else "RUN_AMBIGUOUS")
+            return rows[0], 1
+        if file:
+            needle = file.strip().casefold()
+            rows = [r for r in self._service.analysis_index()
+                    if r.is_latest and not r.archived and (r.file_name or "").casefold() == needle]
+            if not rows:
+                raise ToolError("RUN_NOT_FOUND")
+            rows.sort(key=lambda r: r.created_at, reverse=True)
+            return rows[0], len(rows)
+        raise ToolError("TOOL_ARGUMENT_MISSING", "run_id")
+
+    def _tool_get_run_summary(self, book: SourceBook, *, run_id: str, file: str) -> dict[str, Any]:
+        row, same_file = self._find_run(run_id, file)
+        run = self._repo.get_run(row.id)
+        if run is None:
             raise ToolError("RUN_NOT_FOUND")
-        row = listed[0]
         data = explanation.build_input(run)  # the engine's results, exactly as the explanation sees them
         observations = {o.id: o for o in run.observations}
         label = row.file_name or row.id[:8]
-        not_ok = []
-        results = {str(r.id): r for r in run.results}
-        for item in data["results"]:
-            if item["verdict"] == Verdict.OK.value:
-                continue
-            result = results[item["result_id"]]
+        not_ok, usage_rows, not_computed = [], [], {}
+        verification: dict[str, int] = {}
+        for result in run.results:
             obs = observations.get(result.observation_id)
+            state = obs.verification_state.value if obs is not None else "UNKNOWN"
+            verification[state] = verification.get(state, 0) + 1
+            usage = limit_usage(result.normalized_value, result.evaluated_bound)
+            if usage.percent is None:
+                not_computed[usage.reason] = not_computed.get(usage.reason, 0) + 1
             ev = obs.evidence[0] if obs is not None and obs.evidence else None
             page = ev.page_number if ev is not None else None
-            not_ok.append({
-                "source": book.add(RUN, row.id, label, date=row.created_at, page=page, region=_region(ev)),
-                **{k: item[k] for k in ("parameter", "tooth", "flank", "verdict", "reasons", "value", "lower_limit",
-                                        "upper_limit", "excess", "device_result", "verification")},
-                "page": page, "source_text": item["source_text"]})
+            unit = obs.raw_unit if obs else None
+            bound = result.evaluated_bound
+            item = {
+                "parameter": result.parameter_id, "tooth": obs.tooth if obs else None,
+                "flank": obs.flank.value if obs else None, "verdict": result.verdict.value,
+                "reasons": [c.value for c in result.reason_codes],
+                "value": explanation._q(result.normalized_value, unit),  # noqa: SLF001 - same display rule
+                "lower_limit": explanation._q(bound.lower if bound else None, unit),  # noqa: SLF001
+                "upper_limit": explanation._q(bound.upper if bound else None, unit),  # noqa: SLF001
+                "limit_type": usage.limit_type, "excess": explanation._q(result.excess, unit),  # noqa: SLF001
+                "limit_used_percent": usage.percent, "nearer_limit": usage.side,
+                # 05K (build60): "124 % of the limit used" is "24 % beyond the limit"; both given, never confused
+                "beyond_limit_percent": usage.percent - 100 if usage.percent is not None and usage.percent > 100
+                else None,
+                "device_result": result.device_result.value, "verification": state, "page": page,
+            }
+            if result.verdict is Verdict.OK:
+                if usage.percent is not None:
+                    usage_rows.append((usage.percent, result, item, page, ev))
+                continue
+            source = book.add(RUN, row.id, label, date=row.created_at, page=page, region=_region(ev))
+            item["source"] = source
+            item["ref"] = book.add_result(source, (row.id, str(result.id)), item)
+            item["source_text"] = (obs.raw_value or "") if obs else ""
+            not_ok.append(item)
+        usage_rows.sort(key=lambda x: -x[0])
+        highest = []
+        for _p, result, item, page, ev in usage_rows[:MAX_NEAR_LIMIT]:
+            source = book.add(RUN, row.id, label, date=row.created_at, page=page, region=_region(ev))
+            item["source"] = source
+            item["ref"] = book.add_result(source, (row.id, str(result.id)), item)
+            highest.append(item)
         summary = {**self._run_row(book, row), "is_latest": row.is_latest, "archived": row.archived,
                    "scope": data["scope"], "policy": data["policy"], "coverage_verified": data["coverage_verified"],
                    "nominal_only": data["nominal_only"], "ocr_source": data["ocr_source"],
                    "missing_parameters": data["missing_parameters"], "result_counts": data["result_counts"],
-                   "overall_reasons": data["overall_reasons"]}
+                   "overall_reasons": data["overall_reasons"], "analyses_of_same_file": same_file}
         if "drawing" in data:
             summary["drawing"] = data["drawing"]
+        parameters = list(dict.fromkeys([r["parameter"] for r in not_ok] + [r["parameter"] for r in highest[:2]]
+                                        + list(data["missing_parameters"])))
+        reasons = list(dict.fromkeys(data["overall_reasons"] + [c for r in not_ok for c in r["reasons"]]))
         return {"run": summary, "not_ok_total": len(not_ok), "not_ok_shown": min(MAX_NOT_OK, len(not_ok)),
-                "not_ok_results": not_ok[:MAX_NOT_OK]}
+                "not_ok_results": not_ok[:MAX_NOT_OK],
+                "highest_limit_use_ok_results": highest,
+                "limit_use_note": "limit_used_percent: share of the printed limit the value uses (upper-only: "
+                                  "value/upper; interval: distance from the middle/half width). Information only; "
+                                  "not a decision criterion. Not computed for other limit types.",
+                "limit_use_not_computed": dict(sorted(not_computed.items())),
+                "device_disagreements": sum(1 for r in not_ok if "DEVICE_DISAGREEMENT" in r["reasons"]),
+                "verification_counts": dict(sorted(verification.items())),
+                "engineering_notes": knowledge.notes_for(parameters, reasons, self.language)}
 
     def _tool_get_part_history(self, book: SourceBook, *, part_code: str) -> dict[str, Any]:
         ov = self._part(part_code)

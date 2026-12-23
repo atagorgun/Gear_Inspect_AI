@@ -269,6 +269,7 @@ def _checks(report: Report, data_dir: Path) -> None:
         window = MainWindow(Translator("tr"), state["service"], data_dir=str(data_dir), schema_version="self-test")
         window.show()
         page = window.new_analysis
+        page.brand.set_brand("KLINGELNBERG")  # 04D-1: a brand is chosen before an analysis
         page.start_analysis(_examples(data_dir.parent)[0])
         page.wait_for_job(60000)
         app.processEvents()

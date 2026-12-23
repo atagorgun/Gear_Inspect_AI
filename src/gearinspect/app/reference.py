@@ -35,6 +35,7 @@ from gearinspect.domain.reference import (
     manifest_differences,
     seal_manifest,
 )
+from gearinspect.parsers.devices import parse_brand
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.drawing_repository import DrawingRepository
 from gearinspect.persistence.reference_repository import ReferenceItem, ReferenceRepository, StoredValue
@@ -108,6 +109,7 @@ class ItemFilter:
     split: Split | None = None
     doc_type: str | None = None  # RefDocType value, "" = not set, None = any
     label: str | None = None  # DeclaredLabel value, "" = not set, None = any
+    vendor: str | None = None  # 04D-1: device brand id (or older free text), "" = not set, None = any
 
     def matches(self, item: ReferenceItem) -> bool:
         if self.split is not None and item.split is not self.split:
@@ -115,6 +117,8 @@ class ItemFilter:
         if self.doc_type is not None and (item.meta.get("doc_type") or "") != self.doc_type:
             return False
         if self.label is not None and (item.meta.get("declared_label") or "") != self.label:
+            return False
+        if self.vendor is not None and (item.meta.get("vendor") or "") != self.vendor:
             return False
         words = self.text.casefold().split()
         if words:
@@ -137,12 +141,21 @@ class ReferenceArchive:
         self._drawings = DrawingRepository(repository.engine)
 
     # -- items -----------------------------------------------------------------------------
-    def register(self, document_id: str, *, author: str) -> tuple[str, bool]:
-        """Archive entry for a stored document; (item id, True if it was already in the archive)."""
+    def register(self, document_id: str, *, author: str, brand: str | None = None) -> tuple[str, bool]:
+        """Archive entry for a stored document; (item id, True if it was already in the archive).
+
+        ``brand`` (04D-1): the device brand chosen for the upload, stored as the new entry's brand
+        metadata. An entry that already exists keeps its metadata (nothing is overwritten)."""
         existing = self.records.item_for_document(document_id)
         if existing is not None:
             return existing, True
-        return self.records.add_item(document_id, author=author), False
+        chosen = parse_brand(brand)
+        if brand and chosen is None:
+            raise ReferenceRecordError("BRAND_UNKNOWN", str(brand))
+        item_id = self.records.add_item(document_id, author=author)
+        if chosen is not None:
+            self.records.set_meta(item_id, {"vendor": chosen.value}, author=author)
+        return item_id, False
 
     def items(self, flt: ItemFilter | None = None) -> list[ReferenceItem]:
         found = self.records.items()

@@ -225,8 +225,11 @@ class BatchControl:
 
 
 def process_item(item: QueueItem, mode: BatchMode, service: Any, token: CancelToken,
-                 progress: Callable[[str], None] = lambda _s: None) -> QueueItem:
-    """Process one file. ``service`` is an AnalysisService (store_document, analyze_pdf, read_drawing)."""
+                 progress: Callable[[str], None] = lambda _s: None, brand: str | None = None) -> QueueItem:
+    """Process one file. ``service`` is an AnalysisService (store_document, analyze_pdf, read_drawing).
+
+    ``brand`` (04D-1): the device brand the user selected for the queue; reports are read only by that
+    brand's readers. Drawings and STORE_ONLY ignore it."""
     if mode is BatchMode.STORE_ONLY:
         out = service.store_document(item.path, cancel=token)
         c = out.classification
@@ -250,7 +253,8 @@ def process_item(item: QueueItem, mode: BatchMode, service: Any, token: CancelTo
         return replace(item, status=status, code=d.code, stage=None,
                        document_id=str(d.document_id) if d.document_id else None,
                        reused_document=d.reused_reading)
-    o = service.analyze_pdf(item.path, cancel=token, progress=step)
+    o = (service.analyze_pdf(item.path, cancel=token, progress=step) if brand is None
+         else service.analyze_pdf(item.path, cancel=token, progress=step, brand=brand))
     status = {JobStatus.DONE: ItemStatus.DONE, JobStatus.CANCELED: ItemStatus.CANCELED}.get(
         o.status, ItemStatus.FAILED)
     return replace(item, status=status, code=o.code, stage=None,
@@ -261,7 +265,8 @@ def process_item(item: QueueItem, mode: BatchMode, service: Any, token: CancelTo
 
 def run_queue(items: list[QueueItem], mode: BatchMode, service: Any, control: BatchControl,
               on_update: Callable[[int, QueueItem], None] = lambda _i, _it: None,
-              after: Callable[[QueueItem], QueueItem] | None = None) -> list[QueueItem]:
+              after: Callable[[QueueItem], QueueItem] | None = None,
+              brand: str | None = None) -> list[QueueItem]:
     """Process every QUEUED item in order; returns the final list. Never raises for one file: an
     unexpected error marks that file FAILED (INTERNAL_ERROR) and the queue continues.
 
@@ -284,7 +289,7 @@ def run_queue(items: list[QueueItem], mode: BatchMode, service: Any, control: Ba
             on_update(_i, result[_i])
 
         try:
-            result[index] = process_item(result[index], mode, service, token, progress)
+            result[index] = process_item(result[index], mode, service, token, progress, brand)
             if after is not None and result[index].document_id and result[index].status in (
                     ItemStatus.STORED, ItemStatus.DONE):
                 result[index] = after(result[index])

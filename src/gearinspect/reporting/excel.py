@@ -50,6 +50,14 @@ class DocumentRef:
     source_kind: str | None
 
 
+def _brand_name(value: str) -> str:
+    """04D-1: display name of the device brand the user selected (the id if it is not a known brand)."""
+    from gearinspect.parsers.devices import parse_brand, profile
+
+    b = parse_brand(value)
+    return profile(b).display_name if b is not None else value
+
+
 def report_label(sub: object | None) -> str:
     """Separate report of a multi-report document: label and printed serial (Task 04B)."""
     if sub is None:
@@ -231,6 +239,7 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
                                else (info.drawing_revision_raw if info and info.drawing_revision_raw else na)),
         (t.t("xlsx.document"), document.original_name or na),
         (t.t("xlsx.format"), (info.layout or na) if info else na),
+        *([(t.t("xlsx.selected_brand"), _brand_name(info.selected_brand))] if info and info.selected_brand else []),
         (t.t("xlsx.device_verdict"), f"{t.t('device.' + run.device_verdict.value)} [{run.device_verdict.value}]"),
         (t.t("xlsx.program_verdict"), v(sv.verdict)),
         *(_drawing_summary_pairs(run, t, v) if run.drawing else []),

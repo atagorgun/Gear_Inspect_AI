@@ -26,6 +26,7 @@ def qapp():
 def window(qapp, s2_context):
     ctx, service = s2_context
     w = MainWindow(Translator("tr"), service, data_dir=str(ctx.paths.root), schema_version="0002_corrections")
+    w.new_analysis.brand.set_brand("KLINGELNBERG")  # 04D-1: brand chosen first
     yield w
     w.close()
 

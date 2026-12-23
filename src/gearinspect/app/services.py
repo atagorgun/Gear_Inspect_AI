@@ -162,11 +162,11 @@ class AnalysisService:
 
     def analyze_pdf(self, path: Path, *, cancel: CancelToken | None = None,
                     progress: Callable[[Stage], None] = lambda _s: None,
-                    drawing: Path | None = None) -> JobOutcome:
+                    drawing: Path | None = None, brand: str | None = None) -> JobOutcome:
         if self._store is None:
             raise RuntimeError("document store not configured")
         return analyze_pdf(path, repository=self._repo, store=self._store, cancel=cancel, progress=progress,
-                           ocr=self._ocr, drawing=drawing)
+                           ocr=self._ocr, drawing=drawing, brand=brand)
 
     def store_document(self, path: Path, *, cancel: CancelToken | None = None) -> batch.StoreOutcome:
         """05F "store and classify": keep the original once and detect its kind; nothing is read."""

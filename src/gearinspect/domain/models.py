@@ -358,6 +358,9 @@ class ReportInfo:
     drawing_revision_raw: str | None = field(default=None, metadata=OMIT_NONE)
     # Separate reports found in one document (Task 04B); None = the document is one report.
     sub_reports: tuple[SubReport, ...] | None = field(default=None, metadata=OMIT_NONE)
+    # Measuring-device brand chosen by the user before the analysis (Task 04D-1, a ``DeviceBrand`` id);
+    # None = not chosen (older analyses, automatic tools). ``vendor`` stays what the reader recognised.
+    selected_brand: str | None = field(default=None, metadata=OMIT_NONE)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

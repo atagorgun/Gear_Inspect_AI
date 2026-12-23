@@ -24,6 +24,7 @@ from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 
 from .common import item
+from .brand_select import BrandSelector
 from .jobs import BatchJob
 
 COLUMNS = ("batch.col.file", "batch.col.kind", "batch.col.status", "batch.col.result")
@@ -56,6 +57,9 @@ class BatchPanel(QGroupBox):
             self.mode.addItem("", m.value)
         self.mode.setCurrentIndex(self.mode.findData(BatchMode.STORE_AND_READ.value))
         self.mode.currentIndexChanged.connect(lambda _i: self.retranslate())
+        # 04D-1: reports are read only by the readers of the chosen brand (archive upload: label only)
+        self.brand = BrandSelector(tr)
+        self.brand.changed.connect(self._update_state)
         self.start_button = QPushButton()
         self.start_button.setObjectName("primary")
         self.start_button.clicked.connect(self.start)
@@ -91,6 +95,7 @@ class BatchPanel(QGroupBox):
         layout = QVBoxLayout(self)
         layout.addLayout(row1)
         layout.addWidget(self.mode_note)
+        layout.addWidget(self.brand)
         layout.addLayout(row2)
         layout.addLayout(row3)
         layout.addWidget(self.count_label)
@@ -146,8 +151,12 @@ class BatchPanel(QGroupBox):
             if after is None:
                 return None
         mode = BatchMode(self.mode.currentData())
+        brand = self.brand.brand()
+        if mode is BatchMode.STORE_AND_READ and not self.brand.can_read():
+            return None  # reports are never read without a chosen brand with a reader
         self._note = None
-        self._job = BatchJob(self._service, list(self.queue.items), mode, after)
+        self._job = BatchJob(self._service, list(self.queue.items), mode, after,
+                             brand.value if brand is not None and mode is BatchMode.STORE_AND_READ else None)
         self._job.updated.connect(self._on_update)
         self._job.finished.connect(self._on_finished)
         self._job.start()
@@ -251,7 +260,10 @@ class BatchPanel(QGroupBox):
         self.add_files.setEnabled(idle)
         self.add_folder.setEnabled(idle)
         self.mode.setEnabled(idle)
-        self.start_button.setEnabled(idle and not self.blocked and self.queue.pending() > 0)
+        reads = self.mode.currentData() == BatchMode.STORE_AND_READ.value
+        self.brand.setEnabled(idle)
+        self.start_button.setEnabled(idle and not self.blocked and self.queue.pending() > 0
+                                     and (self.brand.can_read() or not reads))
         self.cancel_button.setEnabled(self.running)
         self.retry_button.setEnabled(idle and any(i.status in (ItemStatus.FAILED, ItemStatus.CANCELED)
                                                   for i in self.queue.items))
@@ -266,6 +278,8 @@ class BatchPanel(QGroupBox):
         for i in range(self.mode.count()):
             self.mode.setItemText(i, t("batch.mode." + self.mode.itemData(i)))
         self.mode_note.setText(t("batch.mode_note." + self.mode.currentData()))
+        reads = self.mode.currentData() == BatchMode.STORE_AND_READ.value
+        self.brand.set_optional(not reads, "brand.caption" if reads else "brand.caption_label")
         self.start_button.setText(t("batch.start"))
         self.cancel_button.setText(t("batch.cancel"))
         self.retry_button.setText(t("batch.retry"))

@@ -31,6 +31,7 @@ def qapp():
 def window(qapp, s2_context):
     ctx, service = s2_context
     w = mw.MainWindow(Translator("tr"), service, data_dir=str(ctx.paths.root), schema_version="x")
+    w.new_analysis.brand.set_brand("KLINGELNBERG")  # 04D-1: brand chosen first
     w.wait_for_tasks()
     w.settings.wait_for_tasks()
     qapp.processEvents()
@@ -207,6 +208,7 @@ def long_path_window(qapp, tmp_path):
     ctx = create_context(DataPaths(tmp_path / ("very_long_folder_name_" * 8) / "GearInspectAI_Data"))
     w = mw.MainWindow(Translator("tr"), AnalysisService(ctx.repository, ctx.paths),
                       data_dir=str(ctx.paths.root), schema_version="x")
+    w.new_analysis.brand.set_brand("KLINGELNBERG")  # 04D-1: brand chosen first
     yield w
     w.close()
     ctx.engine.dispose()

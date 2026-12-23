@@ -1477,3 +1477,16 @@ Gate: BLOCKED. Next step: the user runs the short diagnosis with the new build. 
 - 05K integration closed; engineering commentary quality open in 06D (AI-Q1, AI-Q2).
 - PR #23 merged on the user's approval.
 - Next: package P1, 04D-1 (device brand selection, four-brand archive).
+
+## 2026-12-23 — 04D-1 device brand selection and four-brand archive (package P1)
+- Delivered as described in `tasks/04d1_device_brands.md`. Frozen reader hashes are unchanged; there
+  is no change to the engine, no migration and no new dependency.
+- Tests:
+  - `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`
+    → 1194 passed, 1 skipped (PyInstaller not in the 3.12 venv);
+  - the same with `.venv313` → 1195 passed.
+- Risks and limits:
+  - the brand is the user's statement. A wrong choice can only stop an analysis (mismatch, unknown
+    layout); it never makes another reader read the report;
+  - Höfler and Wenzel are archive-only until real samples exist.
+- Next: package P2 (05N parameter display, 04E verdict layers, 05M KIZILELMA images).

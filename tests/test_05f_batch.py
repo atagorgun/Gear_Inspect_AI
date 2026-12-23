@@ -177,6 +177,7 @@ def test_queue_on_new_analysis_runs_in_background_and_refreshes_analyses(s2_cont
 
     ctx, service = s2_context
     w = mw.MainWindow(Translator("tr"), service, data_dir=str(ctx.paths.root), schema_version="x")
+    w.new_analysis.brand.set_brand("KLINGELNBERG")  # 04D-1: brand chosen first
     try:
         page = w.new_analysis
         assert page.add_to_queue([files]) == 3

@@ -18,10 +18,10 @@ class _Worker(QObject):
     finished = Signal(object)
 
     def __init__(self, service: AnalysisService, path: Path, token: CancelToken, drawing: Path | None,
-                 attach_to: str | None) -> None:
+                 attach_to: str | None, brand: str | None = None) -> None:
         super().__init__()
         self._service, self._path, self._token = service, path, token
-        self._drawing, self._attach_to = drawing, attach_to
+        self._drawing, self._attach_to, self._brand = drawing, attach_to, brand
 
     @Slot()
     def run(self) -> None:
@@ -34,7 +34,7 @@ class _Worker(QObject):
                                                        progress=progress)
             else:
                 outcome = self._service.analyze_pdf(self._path, cancel=self._token, progress=progress,
-                                                    drawing=self._drawing)
+                                                    drawing=self._drawing, brand=self._brand)
         except Exception:  # never let a worker die silently
             _log.exception("analysis job failed")
             outcome = JobOutcome(JobStatus.FAILED, "INTERNAL_ERROR")
@@ -48,11 +48,11 @@ class AnalysisJob(QObject):
     finished = Signal(object)
 
     def __init__(self, service: AnalysisService, path: Path, *, drawing: Path | None = None,
-                 attach_to: str | None = None) -> None:
+                 attach_to: str | None = None, brand: str | None = None) -> None:
         super().__init__()
         self.token = CancelToken()
         self._thread = QThread()
-        self._worker = _Worker(service, path, self.token, drawing, attach_to)
+        self._worker = _Worker(service, path, self.token, drawing, attach_to, brand)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.progressed.connect(self.progressed)
@@ -92,10 +92,10 @@ class _BatchWorker(QObject):
     finished = Signal(object)  # final list of QueueItem
 
     def __init__(self, service: AnalysisService, items: list, mode: object, control: object,
-                 after: object = None) -> None:
+                 after: object = None, brand: str | None = None) -> None:
         super().__init__()
         self._service, self._items, self._mode, self._control = service, items, mode, control
-        self._after = after
+        self._after, self._brand = after, brand
 
     @Slot()
     def run(self) -> None:
@@ -103,7 +103,8 @@ class _BatchWorker(QObject):
 
         try:
             result = run_queue(self._items, self._mode, self._service, self._control,  # type: ignore[arg-type]
-                               lambda i, item: self.updated.emit(i, item), after=self._after)  # type: ignore[arg-type]
+                               lambda i, item: self.updated.emit(i, item), after=self._after,
+                               brand=self._brand)  # type: ignore[arg-type]
         except Exception:  # never let a worker die silently
             _log.exception("batch job failed")
             result = self._items
@@ -116,13 +117,14 @@ class BatchJob(QObject):
     updated = Signal(int, object)
     finished = Signal(object)
 
-    def __init__(self, service: AnalysisService, items: list, mode: object, after: object = None) -> None:
+    def __init__(self, service: AnalysisService, items: list, mode: object, after: object = None,
+                 brand: str | None = None) -> None:
         super().__init__()
         from gearinspect.app.batch import BatchControl
 
         self.control = BatchControl()
         self._thread = QThread()
-        self._worker = _BatchWorker(service, items, mode, self.control, after)
+        self._worker = _BatchWorker(service, items, mode, self.control, after, brand)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.updated.connect(self.updated)

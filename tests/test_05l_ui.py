@@ -110,6 +110,7 @@ def window(qapp, s2_context):
 
     ctx, service = s2_context
     w = mw.MainWindow(Translator("tr"), service, data_dir=str(ctx.paths.root), schema_version="x")
+    w.new_analysis.brand.set_brand("KLINGELNBERG")  # 04D-1: brand chosen first
     yield w
     w.wait_for_tasks()
     w.settings.wait_for_tasks()

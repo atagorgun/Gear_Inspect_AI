@@ -48,20 +48,22 @@ from gearinspect.domain.reference import (
     is_blind,
 )
 from gearinspect.localization import Translator
+from gearinspect.parsers.devices import BRANDS, parse_brand, profile
 from gearinspect.persistence.reference_repository import ReferenceItem
 
 from .batch_panel import BatchPanel
+from .brand_select import brand_label
 from .svg_icons import icon
 from .theme import tokens
 from .widgets import DetailHeader, ListDetail
 from .common import heading, item
 
-LIST_COLUMNS = ("reference.col.file", "reference.col.type", "reference.col.part", "reference.col.split",
+LIST_COLUMNS = ("reference.col.file", "reference.col.type", "reference.col.brand", "reference.col.part", "reference.col.split",
                 "reference.col.label", "reference.col.verified", "reference.col.note")
 VALUE_COLUMNS = ("reference.vcol.layer", "reference.vcol.parameter", "reference.vcol.page", "reference.vcol.case",
                  "reference.vcol.flank", "reference.vcol.tooth", "reference.vcol.value", "reference.vcol.lower",
                  "reference.vcol.upper", "reference.vcol.unit", "reference.vcol.status", "reference.vcol.source")
-META_KEYS = ("vendor", "part_code", "part_revision", "source_note", "licence_note")
+META_KEYS = ("part_code", "part_revision", "source_note", "licence_note")  # 04D-1: brand is a choice
 ANY = "__any__"
 NOT_SET = ""
 
@@ -97,7 +99,8 @@ class ReferencePage(QWidget):
         self.split_filter = QComboBox()
         self.type_filter = QComboBox()
         self.label_filter = QComboBox()
-        for combo in (self.split_filter, self.type_filter, self.label_filter):
+        self.brand_filter = QComboBox()
+        for combo in (self.split_filter, self.type_filter, self.brand_filter, self.label_filter):
             combo.currentIndexChanged.connect(lambda _i: self.refresh())
         self.export_button = QPushButton()
         self.export_button.clicked.connect(self._export_clicked)
@@ -119,6 +122,7 @@ class ReferencePage(QWidget):
         self.doc_info.setWordWrap(True)
         self.doc_info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.doc_type = QComboBox()
+        self.vendor = QComboBox()  # 04D-1: device brand (older free-text values are kept and shown)
         self.declared = QComboBox()
         self.meta_edits = {k: QLineEdit() for k in META_KEYS}
         self.label_note = QLabel()
@@ -129,6 +133,7 @@ class ReferencePage(QWidget):
         self.meta_form = QFormLayout()
         # explicit labels: addRow("", widget) creates no label item, so the translated texts were never shown
         self.meta_form.addRow(QLabel(), self.doc_type)
+        self.meta_form.addRow(QLabel(), self.vendor)
         for k in META_KEYS:
             self.meta_form.addRow(QLabel(), self.meta_edits[k])
         self.meta_form.addRow(QLabel(), self.declared)
@@ -263,7 +268,7 @@ class ReferencePage(QWidget):
         search_row.addWidget(self.search, 1)
         search_row.addWidget(self.export_button)
         filters = QHBoxLayout()
-        for w in (self.split_filter, self.type_filter, self.label_filter):
+        for w in (self.split_filter, self.type_filter, self.brand_filter, self.label_filter):
             w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             w.setMinimumContentsLength(8)
             filters.addWidget(w, 1)
@@ -336,16 +341,31 @@ class ReferencePage(QWidget):
     def _current(self) -> ReferenceItem | None:
         return next((i for i in self._items if i.id == self._selected), None)
 
+    def _fill_vendor(self, current: str | None) -> None:
+        """Brand choices; an older free-text value stays selectable so saving never drops it."""
+        t = self._tr.t
+        self.vendor.blockSignals(True)
+        self.vendor.clear()
+        self.vendor.addItem(t("reference.not_set"), NOT_SET)
+        for b in BRANDS:
+            self.vendor.addItem(profile(b).display_name, b.value)
+        if current and parse_brand(current) is None:
+            self.vendor.addItem(t("reference.vendor_legacy", text=current), current)
+        self.vendor.setCurrentIndex(max(self.vendor.findData(current or NOT_SET), 0))
+        self.vendor.blockSignals(False)
+
     # -- upload (05F queue in "store only" mode, then registered here) ---------------------------
     def _register_step(self) -> Any:
         if self._need_author():
             return None
         author, archive = self._author(), self._archive
+        brand = self.upload.brand.brand()  # 04D-1: optional brand label for the new entries
 
         def register(it: QueueItem) -> QueueItem:
             from dataclasses import replace
 
-            _item_id, existed = archive.register(it.document_id or "", author=author)
+            _item_id, existed = archive.register(it.document_id or "", author=author,
+                                                 brand=brand.value if brand is not None else None)
             return replace(it, note="IN_ARCHIVE_ALREADY" if existed else "ADDED_TO_ARCHIVE")
 
         return register
@@ -361,7 +381,8 @@ class ReferencePage(QWidget):
 
         split = data(self.split_filter)
         return ItemFilter(text=self.search.text(), split=Split(split) if split else None,
-                          doc_type=data(self.type_filter), label=data(self.label_filter))
+                          doc_type=data(self.type_filter), label=data(self.label_filter),
+                          vendor=data(self.brand_filter))
 
     def refresh(self) -> None:
         everything = self._archive.items()
@@ -374,7 +395,7 @@ class ReferencePage(QWidget):
             part = " ".join(x for x in (it.meta.get("part_code"), it.meta.get("part_revision")) if x)
             note = t("reference.possible_duplicate") if it.id in self._dups else ""
             values = (it.file_name, t("reference.type." + it.meta["doc_type"]) if it.meta.get("doc_type") else "—",
-                      part or "—", t("reference.split." + it.split.value),
+                      brand_label(it.meta.get("vendor")) or "—", part or "—", t("reference.split." + it.split.value),
                       it.meta.get("declared_label") or "—", str(it.value_counts.get(ValueLayer.VERIFIED.value, 0)),
                       note)
             for c, v in enumerate(values):
@@ -442,6 +463,7 @@ class ReferencePage(QWidget):
                                 runs=detected["runs"]))
         self.doc_type.setCurrentIndex(max(self.doc_type.findData(cur.meta.get("doc_type") or NOT_SET), 0))
         self.declared.setCurrentIndex(max(self.declared.findData(cur.meta.get("declared_label") or NOT_SET), 0))
+        self._fill_vendor(cur.meta.get("vendor"))
         for k, edit in self.meta_edits.items():
             edit.setText(cur.meta.get(k) or "")
         members = [i for i in self._archive.items() if i.group_id == cur.group_id]
@@ -509,6 +531,7 @@ class ReferencePage(QWidget):
             return
         values: dict[str, str | None] = {k: e.text() for k, e in self.meta_edits.items()}
         values["doc_type"] = self.doc_type.currentData() or None
+        values["vendor"] = self.vendor.currentData() or None
         values["declared_label"] = self.declared.currentData() or None
         self.save_meta(values)
 
@@ -674,14 +697,18 @@ class ReferencePage(QWidget):
         fill(self.type_filter, [(ANY, t("reference.filter.all_types")), (NOT_SET, t("reference.not_set")), *types])
         labels = [(d.value, d.value) for d in DeclaredLabel]
         fill(self.label_filter, [(ANY, t("reference.filter.all_labels")), (NOT_SET, t("reference.not_set")), *labels])
+        brands = [(b.value, profile(b).display_name) for b in BRANDS]
+        fill(self.brand_filter, [(ANY, t("reference.filter.all_brands")), (NOT_SET, t("reference.not_set")), *brands])
         fill(self.doc_type, [(NOT_SET, t("reference.not_set")), *types])
+        self._fill_vendor(self.vendor.currentData())
         fill(self.declared, [(NOT_SET, t("reference.not_set")), *labels])
         fill(self.split_combo, [s for s in splits if s[0] != Split.UNASSIGNED.value])
         fill(self.seal_split, [s for s in splits if s[0] != Split.UNASSIGNED.value])
         fill(self.link_kind, [(k.value, t("reference.link." + k.value)) for k in LinkKind])
         fill(self.v_layer, [(ValueLayer.VERIFIED.value, t("reference.layer.VERIFIED")),
                             (ValueLayer.CORRECTION.value, t("reference.layer.CORRECTION"))])
-        rows = (("reference.meta.doc_type", self.doc_type), *((f"reference.meta.{k}", e) for k, e in
+        rows = (("reference.meta.doc_type", self.doc_type), ("reference.meta.vendor", self.vendor),
+                *((f"reference.meta.{k}", e) for k, e in
                                                               self.meta_edits.items()),
                 ("reference.meta.declared_label", self.declared))
         for n, (key, _w) in enumerate(rows):

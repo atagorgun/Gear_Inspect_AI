@@ -29,3 +29,9 @@ for the choice, download and installation of the model; no large download withou
 - Then `--ai-check` on the Windows test PC (`docs/MANUAL_TEST_05K.md`, section B).
 
 05K is not complete until that run has been reported.
+
+## Closed (2026-12-23, user decision)
+- 05K integration is **closed**. Build62 and build63 short diagnoses passed: two consecutive questions
+  and the commentary were answered by the model, and the memory guard works.
+- The engineering commentary quality is **not complete** and stays open in 06D (AI-Q1, AI-Q2).
+- Build63 `--ai-quality`: 1 of 6 scenarios met every measure (`docs/AI_VALIDATION.md`).

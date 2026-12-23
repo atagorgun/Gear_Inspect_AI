@@ -676,3 +676,29 @@ engineer notes), are marked as options, and never become instructions.
 - The provider architecture is kept for stronger models, other local runtimes and in-house AI
   services that later pass a security review.
 - Each model's capabilities and validation results are recorded separately.
+
+## 2026-12-23 — Plan approval with refinements (user decision)
+- **05K:** closed after the build63 results (`docs/AI_VALIDATION.md`). Engineering commentary
+  quality stays open in 06D. PR #23 is merged.
+- **Correction options:** shown as sourced options that are subject to an engineer's assessment.
+  When required data is missing, the program asks for it explicitly. There are no unauthorized
+  tolerance changes and no definitive part acceptance.
+- **Verdicts:** each measurement keeps its own OK/NOK. The overall analysis state is shown as
+  *incomplete* when critical measurements are missing (CLAUDE.md rule 4 kept).
+- **Visual identity:** candidate KIZILELMA images with a usage permission are found and presented to
+  the user; nothing is downloaded before the user's choice. The approved interface is otherwise not
+  changed.
+- **Parameter display:** the standard the report is based on and the device's original symbol are
+  kept. Common engineering notations and Turkish descriptions are defined. No single standard
+  edition is forced on every report.
+- **Excel:** the first design may use landscape A4; a company template is not required. It is to be
+  modern, simple, coloured and readable. The engineering evaluation sheet becomes final after 06D.
+- **Model:** a stronger model is not a precondition. Qwen 4B stays a temporary test model; the
+  architecture stays model-independent.
+- **Working method:** related tasks are grouped into development packages. Automated tests run per
+  task; the user gets one EXE per package for manual testing.
+  - Package 1: 05K close-out and 04D-1.
+  - Package 2: 05N, 04E and 05M.
+- **Höfler and Wenzel:** no reader behaviour is invented before real samples arrive.
+- **Knowledge and case infrastructure (06C):** may be built while real-data validation of the readers
+  is still running. The project does not wait for all real data.

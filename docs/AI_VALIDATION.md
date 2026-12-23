@@ -386,3 +386,26 @@ Final revision (prompt version `05K-2026-12-23.3`):
    content beyond the findings, no repetition. The report holds the full answers and an engineer
    scoring form. Exit codes: 0, 1 or 3. The packaged program is checked with no model configured
    (exit 3).
+
+## Build63 results and 05K closure (2026-12-23, reported by the user)
+The short diagnosis passed. The commentary quality check (`--ai-quality`) met every measure in 1 of 6
+scenarios:
+
+| Case | Result |
+|---|---|
+| C1 (NOK commentary) | `AI_ANSWER_TOO_LONG`: the reply hit the answer token limit and was not used. |
+| C2 (device/program disagreement) | Passed every measure, but the user found generalisations without evidence in the commentary. |
+| C3 (missing data) | `APPROVAL_LANGUAGE`, `NO_SOURCES`, `OVERCONFIDENT`: rejected, so the program's own text was stored. |
+| C4 (OK at the limit) | `UNGROUNDED_NUMBER`: rejected. |
+| Q1 (causes), Q2 (checks) | Model answers, but they repeated the measurement results instead of explaining causes or checks. |
+
+Conclusions:
+- The checks worked: no unsafe or ungrounded text was shown as an AI answer.
+- The test model rarely gives an engineering evaluation, so open problems AI-Q1 (summary instead of
+  commentary) and AI-Q2 (required sections missing) stay open in 06D.
+- C2 also shows that the automatic measures do not detect unsupported generalisations; the
+  engineer's score stays necessary. In 06D, unsupported claims will be checked against sources from
+  the library and the cases.
+- Q1 and Q2 show that "section present" alone is a weak measure. 06D will measure whether the asked
+  content is answered.
+- 05K integration is closed.

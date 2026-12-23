@@ -93,3 +93,15 @@ its own PR with a Windows EXE and a manual guide. A task starts only on the user
 
 06C reading assistance (AI-assisted document reading) stays tied to 04D and to real reference data,
 as decided before.
+
+### Packages (2026-12-23, user decision)
+Related tasks are delivered together: automated tests per task, one EXE and one manual guide per
+package.
+
+| Package | Tasks | Notes |
+|---|---|---|
+| P1 | 05K close-out, 04D-1 | 05K closed (PR #23 merged); 04D-1 brand selection and four-brand archive |
+| P2 | 05N, 04E, 05M | parameter display, verdict layers, KIZILELMA images (candidates approved by the user first) |
+| P3 | 05O, 06C (infrastructure) | Excel redesign; knowledge stores, cases, RAG with synthetic and authorized data while reader validation runs |
+| P4 | 04D-2, 04D-3/4 | readers with real reports as they arrive (Höfler/Wenzel only with real samples) |
+| P5 | 06D | engineering evaluation; final Excel evaluation sheet |

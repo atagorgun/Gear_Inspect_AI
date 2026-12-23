@@ -80,7 +80,7 @@ def test_a_note_is_no_measurement_evidence(summary):
 
 
 @pytest.mark.parametrize("text,problem", [
-    ("F_ALPHA sınırı %30 aşıyor.", "UNGROUNDED_NUMBER"),
+    ("F_ALPHA sınırı %87 aşıyor.", "UNGROUNDED_NUMBER"),  # never part of a date or time in the data
     ("F_ALPHA değeri 13.4 µm.", "UNGROUNDED_NUMBER"),
     ("F_ALPHA sınırı %124 oranında aşıyor.", "PERCENT_MISREAD"),
     ("F_ALPHA exceeds its upper limit by 124 %.", "PERCENT_MISREAD"),

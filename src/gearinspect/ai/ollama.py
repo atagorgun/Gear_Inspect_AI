@@ -29,6 +29,13 @@ MAX_RESPONSE_BYTES = 4_000_000
 HEALTH_TIMEOUT_S = 3.0
 MAX_ANSWER_TOKENS = 700  # 05K: num_predict; longer replies are cut and fall back (AI_ANSWER_TOO_LONG)
 MEMORY_MARGIN_MB = 512  # 05K: free memory that must remain after the model is loaded
+# 05K (build60): after an unload request the runtime answers at once, but the model's memory is given back
+# to the system a few seconds later. A memory check in that time (the next question) saw too little free
+# memory and refused (AI_LOW_MEMORY in 0.2 s). Within RELEASE_RECENT_S of an unload, a check that fails is
+# repeated for at most MEMORY_SETTLE_S; the guard itself is unchanged.
+MEMORY_SETTLE_S = 12.0
+MEMORY_POLL_S = 0.5
+RELEASE_RECENT_S = 60.0
 
 
 def parse_endpoint(endpoint: str) -> tuple[str, int]:
@@ -61,6 +68,7 @@ def is_remote_model(name: str, entry: dict[str, Any] | None = None) -> bool:
 # the model can fail (seen as AI_HTTP_ERROR after the first answer on the test PC, build58).
 _PENDING_RELEASE: dict[tuple[str, int, str], threading.Thread] = {}
 _PENDING_LOCK = threading.Lock()
+_LAST_RELEASE: dict[tuple[str, int, str], float] = {}  # monotonic time of the last unload request
 RELEASE_WAIT_S = 15.0
 
 # Runtime error texts that mean "not enough memory to load the model" (reported as AI_LOW_MEMORY)
@@ -102,6 +110,8 @@ class OllamaProvider(AIProvider):
         self.available_memory: Callable[[], float | None] = available_memory_mb
         self._installed_size: int | None = None
         self.http_errors: list[str] = []  # 05K: every runtime error of this provider (diagnostics)
+        self.memory_log: list[dict[str, Any]] = []  # 05K: every memory check before a call (diagnostics)
+        self.calls: list[dict[str, Any]] = []  # 05K: the metrics of every chat call (diagnostics)
         self.format_fallbacks = 0  # 05K: answers requested again without the JSON schema
 
     # -- memory ----------------------------------------------------------------------------------
@@ -118,25 +128,49 @@ class OllamaProvider(AIProvider):
         """Refuse to load the model when the computer lacks the memory (other programs would page).
 
         Needed: the model's size as installed plus a margin. A model already in memory is used as
-        long as some memory is left. Unknown values never block."""
-        free = self.available_memory()
-        if free is None:
-            return
-        loaded = self._loaded()
-        if loaded:
-            if free < self.memory_margin_mb / 2:
-                raise AIError("AI_LOW_MEMORY", f"{free:.0f} MB free")
-            return
-        if self._installed_size is None:
-            try:
-                match = next((m for m in self.installed_models() if m.name in (self.model, f"{self.model}:latest")),
-                             None)
-            except AIError:
+        long as some memory is left. Unknown values never block. Shortly after this program asked the
+        runtime to unload the model, a failing check is repeated for a few seconds (memory being given
+        back); each check is recorded in ``memory_log``."""
+        started = time.monotonic()
+        released = _LAST_RELEASE.get(self._key)
+        release_age = round(started - released, 1) if released is not None else None
+        settling = release_age is not None and release_age < RELEASE_RECENT_S
+        checks = 0
+        while True:
+            checks += 1
+            free = self.available_memory()
+            entry: dict[str, Any] = {"free_mb": round(free) if free is not None else None,
+                                     "release_age_s": release_age, "checks": checks}
+            if free is None:
+                self.memory_log.append({**entry, "result": "UNKNOWN"})
                 return
-            self._installed_size = match.size_bytes if match and match.size_bytes else 0
-        needed = self._installed_size / 1e6 + self.memory_margin_mb
-        if self._installed_size and free < needed:
-            raise AIError("AI_LOW_MEMORY", f"{free:.0f} MB free, about {needed:.0f} MB needed")
+            loaded = self._loaded()
+            entry["loaded"] = loaded
+            if loaded:
+                needed = self.memory_margin_mb / 2
+            else:
+                if self._installed_size is None:
+                    try:
+                        match = next((m for m in self.installed_models()
+                                      if m.name in (self.model, f"{self.model}:latest")), None)
+                    except AIError:
+                        self.memory_log.append({**entry, "result": "UNKNOWN_SIZE"})
+                        return
+                    self._installed_size = match.size_bytes if match and match.size_bytes else 0
+                needed = (self._installed_size / 1e6 + self.memory_margin_mb) if self._installed_size else 0.0
+            entry["needed_mb"] = round(needed)
+            waited = round(time.monotonic() - started, 1)
+            entry["settle_wait_s"] = waited
+            if free >= needed:
+                self.memory_log.append({**entry, "result": "OK"})
+                return
+            if not settling or waited >= MEMORY_SETTLE_S:
+                self.memory_log.append({**entry, "result": "LOW_MEMORY"})
+                detail = f"{free:.0f} MB free" + ("" if loaded else f", about {needed:.0f} MB needed")
+                if settling:
+                    detail += f" (after waiting {waited:.0f} s for the unloaded model's memory)"
+                raise AIError("AI_LOW_MEMORY", detail)
+            time.sleep(MEMORY_POLL_S)
 
     def release(self, *, wait: bool = False) -> threading.Thread | None:
         """Ask the runtime to drop the model from memory now (keep-alive 0). Errors are ignored.
@@ -151,6 +185,7 @@ class OllamaProvider(AIProvider):
         thread = threading.Thread(target=send, name="ai-release", daemon=True)
         with _PENDING_LOCK:
             _PENDING_RELEASE[self._key] = thread
+            _LAST_RELEASE[self._key] = time.monotonic()
         thread.start()
         if wait:
             thread.join(HEALTH_TIMEOUT_S + 1)
@@ -263,6 +298,23 @@ class OllamaProvider(AIProvider):
     def generate_json(self, system: str, prompt: str, schema: dict[str, Any], *,
                       images: tuple[bytes, ...] = (), timeout: float | None = None,
                       cancel: Callable[[], bool] | None = None) -> dict[str, Any]:
+        """One chat call; every call (answered or not) is added to ``calls`` for the diagnosis."""
+        started, before, checks = time.monotonic(), self.last_metrics, len(self.memory_log)
+        try:
+            out = self._generate_json(system, prompt, schema, images=images, timeout=timeout, cancel=cancel)
+        except AIError as exc:
+            entry = dict(self.last_metrics) if self.last_metrics is not before else {}
+            entry.update({"result": exc.code, "detail": str(exc)[:200],
+                          "seconds": entry.get("seconds", round(time.monotonic() - started, 2)),
+                          "memory": dict(self.memory_log[-1]) if len(self.memory_log) > checks else None})
+            self.calls.append(entry)
+            raise
+        self.calls.append({**self.last_metrics, "result": "OK"})
+        return out
+
+    def _generate_json(self, system: str, prompt: str, schema: dict[str, Any], *,
+                       images: tuple[bytes, ...] = (), timeout: float | None = None,
+                       cancel: Callable[[], bool] | None = None) -> dict[str, Any]:
         if not self.model:
             raise AIError("AI_MODEL_NOT_SET")
         if is_remote_model(self.model):
@@ -271,7 +323,11 @@ class OllamaProvider(AIProvider):
         if images:
             user["images"] = [base64.b64encode(i).decode("ascii") for i in images]
         waited = self.wait_for_release()
-        self.check_memory()
+        try:
+            self.check_memory()
+        finally:
+            if self.memory_log:
+                self.memory_log[-1]["unload_wait_s"] = waited
         options: dict[str, Any] = {"temperature": 0, "seed": 1, "num_ctx": self.context_tokens,
                                    "num_predict": self.max_answer_tokens}
         if self.threads != "auto":
@@ -310,6 +366,8 @@ class OllamaProvider(AIProvider):
                                     if isinstance(answer_tokens, int) and isinstance(reply.get("eval_duration"), int)
                                     and reply["eval_duration"] > 0 else None),
             "waited_for_unload_s": waited,
+            "memory": dict(self.memory_log[-1]) if self.memory_log else None,
+            "format": "json" if format_fallback else ("schema" if isinstance(schema, dict) else str(schema)),
             "format_fallback": format_fallback,
         }
         if isinstance(prompt_tokens, int) and isinstance(answer_tokens, int) \

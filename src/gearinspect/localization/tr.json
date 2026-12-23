@@ -1464,5 +1464,6 @@
   "assistant.reason.AI_UNREACHABLE": "yerel yapay zekâ çalışmıyor",
   "commentary.reason.AI_HTTP_ERROR": "yerel yapay zekâ hizmeti hata döndürdü",
   "commentary.reason.AI_INVALID_RESPONSE": "modelin yanıtı okunamadı",
-  "commentary.reason.AI_CONTEXT_FULL": "girdi modelin bağlam penceresine sığmadı"
+  "commentary.reason.AI_CONTEXT_FULL": "girdi modelin bağlam penceresine sığmadı",
+  "assistant.fact.beyond_limit": "sınırın %{percent} üzerinde"
 }

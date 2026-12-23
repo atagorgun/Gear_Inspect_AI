@@ -92,6 +92,9 @@ class SourceBook:
     def result(self, ref: str) -> tuple[str, dict[str, Any]] | None:
         return self._results.get(ref)
 
+    def result_ids(self) -> list[str]:
+        return list(self._results)
+
     def add(self, kind: str, object_id: str, label: str, *, date: str = "", page: int | None = None,
             region: str = "") -> str:
         key = (kind, str(object_id), page)

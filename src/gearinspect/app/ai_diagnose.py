@@ -69,11 +69,13 @@ def _timed(report: DiagnosisReport, step_id: str, fn: Any) -> Step:
     return step
 
 
-def _answer_data(answer: Any, provider: Any) -> dict[str, Any]:
-    metrics = dict(getattr(provider, "last_metrics", {}) or {})
+def _answer_data(answer: Any, calls: list[dict[str, Any]]) -> dict[str, Any]:
+    stats = answer.checks_done or {}
     return {"origin": answer.origin, "fallback_reason": answer.fallback_reason, "kind": answer.kind,
             "model_calls": answer.attempts, "sections": [k for k, _l in answer.sections],
-            "rejected_reply": (answer.rejected or "")[:600], "text": answer.text[:900], "last_call": metrics}
+            "rejected_ids": list(stats.get("rejected_ids") or []),
+            "rejected_reply": (answer.rejected or "")[:900], "text": answer.text[:900],
+            "calls": calls, "last_call": calls[-1] if calls else {}}
 
 
 def run_diagnosis(source_root: Path | None, *, model: str | None = None, workdir: Path | None = None,
@@ -113,6 +115,11 @@ def run_diagnosis(source_root: Path | None, *, model: str | None = None, workdir
             return report
         make = service.ai_provider
 
+        def calls_since(mark: int) -> list[dict[str, Any]]:
+            """Every model call made since ``mark`` providers existed (time, tokens, memory check)."""
+            return [dict(c) for p in providers[mark:] for c in getattr(p, "calls", [])] if mark < len(providers) \
+                else []
+
         def recorded(*, vision: bool = False) -> Any:  # every provider the program makes, as in the app
             provider = make(vision=vision)
             if provider is not None:
@@ -145,23 +152,41 @@ def run_diagnosis(source_root: Path | None, *, model: str | None = None, workdir
                 guard = f"{exc.code}: {exc}"
             size = info.size_bytes if info else None
             return guard == "OK", guard, {"free_mb": round(free) if free else None,
+                                         "memory_checks": list(provider.memory_log),
                                          "model_size_mb": round(size / 1e6) if size else None,
                                          "loaded_before": provider._loaded(),  # noqa: SLF001
                                          "cpu_ram_sample": sample}
 
         _timed(report, "memory", memory)
 
-        def call(schema: Any) -> tuple[bool, str, dict[str, Any]]:
+        def call(schema: Any, prompt: str, expected: Any) -> tuple[bool, str, dict[str, Any]]:
             provider.keep_alive = "2m"  # loaded for the steps below; unloaded at the end
-            data = provider.generate_json("Reply only with JSON.", 'Return {"ok": true}.', schema)
-            return data.get("ok") is True or data != {}, json.dumps(data)[:200], dict(provider.last_metrics)
+            mark = len(provider.calls)
+            data = provider.generate_json("Reply only with JSON.", prompt, schema)
+            ok, why = expected(data)
+            return ok, (why + ": " if why else "") + json.dumps(data, ensure_ascii=False)[:200], {
+                **dict(provider.last_metrics), "calls": provider.calls[mark:]}
+
+        def plain_ok(data: Any) -> tuple[bool, str]:
+            return (data == {"ok": True}, "" if data == {"ok": True} else 'expected {"ok": true}')
+
+        def schema_ok(data: Any) -> tuple[bool, str]:
+            # the content the answer schema asks for, not just any JSON object
+            problems = [p for p, bad in (
+                ("action is not answer", data.get("action") != "answer"),
+                ("kind is not chat", data.get("kind") != "chat"),
+                ("answer is empty", not (isinstance(data.get("answer"), str) and data["answer"].strip())),
+                ("unexpected tool", "tool" in data and data.get("tool"))) if bad]
+            return not problems, "; ".join(problems)
 
         progress("3/8 plain call (load time, speed)")
-        _timed(report, "plain_call", lambda: call("json"))
+        _timed(report, "plain_call", lambda: call("json", 'Return exactly {"ok": true}.', plain_ok))
         progress("4/8 call with the answer schema")
         from gearinspect.ai.assistant import SCHEMA
 
-        _timed(report, "schema_call", lambda: call(SCHEMA))
+        _timed(report, "schema_call", lambda: call(
+            SCHEMA, 'The user wrote "Merhaba". Reply with action "answer", kind "chat" and a one-sentence '
+                    'Turkish greeting in answer.', schema_ok))
         provider.keep_alive = settings.keep_alive
         provider.release()
 
@@ -173,9 +198,10 @@ def run_diagnosis(source_root: Path | None, *, model: str | None = None, workdir
 
         def ask(i: int) -> tuple[bool, str, dict[str, Any]]:
             history = ((questions[0], first_text[0]),) if i == 1 and first_text else ()
+            mark = len(providers)
             answer = service.ask_assistant(questions[i], "tr", scope_run=run_id, history=history)
             first_text.append(answer.text)
-            out = _answer_data(answer, providers[-1])
+            out = _answer_data(answer, calls_since(mark))
             return answer.origin.startswith("AI:"), str(answer.fallback_reason or "model answer used"), out
 
         progress("6/8 two questions in a row")
@@ -185,10 +211,11 @@ def run_diagnosis(source_root: Path | None, *, model: str | None = None, workdir
         progress("7/8 one commentary")
 
         def comment() -> tuple[bool, str, dict[str, Any]]:
+            mark = len(providers)
             c = service.comment_on_run(run_id, "tr", trigger="MANUAL", author="AI diagnosis (synthetic)")
+            out = _answer_data(service.last_commentary_answer, calls_since(mark))
             return c.status == "DONE", f"{c.status} {c.reason or ''}".strip(), {
-                "origin": c.origin, "prompt_version": c.prompt_version, "sections": [k for k, _l in c.sections],
-                "text": c.text[:900], "last_call": dict(providers[-1].last_metrics)}
+                **out, "prompt_version": c.prompt_version, "stored_status": c.status}
 
         _timed(report, "commentary", comment)
 
@@ -219,7 +246,8 @@ HINTS = {
     "AI_LOW_MEMORY": "Boş bellek modeli yüklemeye yetmiyor: açık programları azaltın veya daha küçük bir model seçin.",
     "AI_HTTP_ERROR": "Ollama hata döndürdü: 'Ollama hata metinleri' bölümündeki metni bana iletin.",
     "AI_TIMEOUT": "Zaman sınırı aşıldı: 'Süre sınırı' ayarını artırın veya iş parçacığı sayısını kontrol edin.",
-    "AI_ANSWER_REJECTED": "Model yanıt verdi ama denetimleri geçemedi: 'Kullanılmayan yanıt' metnini bana iletin.",
+    "AI_ANSWER_REJECTED": "Model yanıt verdi ama denetimleri geçemedi: 'Kullanılmayan yanıt' ve 'Reddedilen kaynak "
+                          "kimlikleri' bölümlerini bana iletin.",
     "AI_CONTEXT_FULL": "Girdi bağlam penceresine sığmadı: bağlam penceresi 4.096 olmalı.",
     "AI_INVALID_RESPONSE": "Yanıt JSON değildi: 'Kullanılmayan yanıt' metnini bana iletin.",
 }
@@ -242,13 +270,20 @@ def write_report(report: DiagnosisReport, path: Path) -> Path:
              "| Adım | Sonuç | Süre (s) | Ayrıntı |", "|---|---|---|---|"]
     for s in report.steps:
         lines.append(f"| {s.id} | {'tamam' if s.ok else 'SORUN'} | {s.seconds} | {s.detail.replace('|', '/')[:160]} |")
+    lines += ["", "## Model çağrıları", "",
+              "| Adım | Sonuç | Süre (s) | Yükleme (s) | Girdi / yanıt token | token/s | Model yüklü mü | Boş / gereken MB "
+              "| Boşaltma beklemesi (s) | Bellek bekleme (s) |", "|---|---|---|---|---|---|---|---|---|---|"]
     for s in report.steps:
-        call = s.data.get("last_call") or (s.data if "load_s" in s.data else {})
-        if call:
-            lines.append(f"- {s.id}: yükleme {call.get('load_s', '—')} s, girdi {call.get('prompt_tokens', '—')} token, "
-                         f"hız {call.get('answer_tokens_per_s', '—')} token/s, bellek boşaltma beklemesi "
-                         f"{call.get('waited_for_unload_s', '—')} s, şemasız yeniden deneme "
-                         f"{'evet' if call.get('format_fallback') else 'hayır'}")
+        for c in s.data.get("calls") or ():
+            m = c.get("memory") or {}
+            lines.append(f"| {s.id} | {c.get('result', '—')} | {c.get('seconds', '—')} | {c.get('load_s', '—')} | "
+                         f"{c.get('prompt_tokens', '—')} / {c.get('answer_tokens', '—')} | "
+                         f"{c.get('answer_tokens_per_s', '—')} | {m.get('loaded', '—')} | "
+                         f"{m.get('free_mb', '—')} / {m.get('needed_mb', '—')} | {m.get('unload_wait_s', '—')} | "
+                         f"{m.get('settle_wait_s', '—')} |")
+    rejected_ids = [(s.id, ", ".join(s.data["rejected_ids"])) for s in report.steps if s.data.get("rejected_ids")]
+    if rejected_ids:
+        lines += ["", "## Reddedilen kaynak kimlikleri", "", *(f"- {i}: {ids}" for i, ids in rejected_ids)]
     if report.runtime_errors:
         lines += ["", "## Ollama hata metinleri", "", *(f"- `{e}`" for e in report.runtime_errors)]
     rejected = [(s.id, s.data.get("rejected_reply")) for s in report.steps if s.data.get("rejected_reply")]

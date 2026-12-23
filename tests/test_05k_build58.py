@@ -179,8 +179,11 @@ def test_commentary_from_the_model_when_the_runtime_works(run, fake):
 # -- short diagnosis ---------------------------------------------------------------------------------
 def _diag_model(body):
     prompt = body["messages"][1]["content"]
-    if "Return {" in prompt:
+    if 'Return exactly {"ok": true}' in prompt:
         return json.dumps({"ok": True})
+    if 'The user wrote "Merhaba"' in prompt:
+        return json.dumps({"action": "answer", "kind": "chat", "answer": "Merhaba, size nasıl yardımcı olabilirim?"},
+                          ensure_ascii=False)
     return _model(body)
 
 
@@ -199,7 +202,7 @@ def test_short_diagnosis_runs_every_step_with_a_working_runtime(tmp_path, fake):
     assert q2.data["origin"].startswith("AI:") and q2.data["model_calls"] >= 1  # the second question reached it
     path = ai_diagnose.write_report(report, tmp_path / "d.json")
     md = path.with_suffix(".md").read_text(encoding="utf-8")
-    assert "kısa yapay zekâ teşhisi" in md and "question_2" in md and "yükleme 3.0 s" in md
+    assert "kısa yapay zekâ teşhisi" in md and "| question_2 | OK |" in md and "| 3.0 |" in md  # load time
 
 
 def test_short_diagnosis_shows_the_runtime_error_text(tmp_path, fake):

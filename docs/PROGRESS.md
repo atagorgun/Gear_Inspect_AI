@@ -1405,3 +1405,42 @@ and fixes").
 
 Gate: BLOCKED. Next step: the user runs `--ai-diagnose` once on the test PC. The long `--ai-check` runs
 and the manual check follow only when it passes. PR #23 not merged; 04D and 06C not started.
+
+## 2026-12-23 — 05K: build60 diagnosis findings fixed
+The user's `--ai-diagnose` run with build60 failed: two `INVENTED_SOURCE` rejections and one
+`AI_LOW_MEMORY` (details in `docs/AI_VALIDATION.md`, "Build60 short diagnosis and fixes").
+
+### Implemented
+- **Source kinds:** engineering notes are a separate source kind (`note_ids`); no UUID reaches the
+  model; a dynamic JSON schema limits each request to the ids given.
+- **Percentages:** limit use and excess are separated (`beyond_limit_percent`), with a new
+  `PERCENT_MISREAD` check.
+- **Selected-analysis questions:** a short prompt without the tool catalogue; earlier questions only.
+- **Memory:** a bounded wait for memory given back after an unload, plus a per-call memory log.
+- **Diagnosis:** content checks for the plain and schema calls, and a report of every call, the
+  rejected ids and the rejected commentary reply.
+
+Not touched: the decision engine, the readers and the rules. No new dependency.
+
+### Tests
+- **New `tests/test_05k_build60.py`:**
+  - the real reply as a regression test;
+  - valid content accepted;
+  - invented notes, and notes that were not given, rejected;
+  - a note is not evidence;
+  - wrong numbers and misread percentages rejected, correct wordings accepted;
+  - the prompt has no UUID and no tools, and the schema is limited;
+  - one correction with the allowed ids;
+  - an analysis named by its source id;
+  - the memory wait, the guard still refusing, and no wait without an unload;
+  - the diagnosis report.
+- **Updated on purpose:**
+  - `test_06b` T30: the schema is per request, so it is checked by keys and ids;
+  - build58 diagnosis tests: the new prompts and the call table.
+- **Commands:**
+  - Python 3.12: 1156 passed, 1 skipped.
+  - Python 3.13: 1157 passed.
+  - `packaging/build.py`: BUILD OK.
+
+Gate: BLOCKED. Next step: the user runs the short diagnosis with the new build. PR #23 not merged;
+04D and 06C not started.

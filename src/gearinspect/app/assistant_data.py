@@ -184,6 +184,9 @@ class AssistantData:
                 "upper_limit": explanation._q(bound.upper if bound else None, unit),  # noqa: SLF001
                 "limit_type": usage.limit_type, "excess": explanation._q(result.excess, unit),  # noqa: SLF001
                 "limit_used_percent": usage.percent, "nearer_limit": usage.side,
+                # 05K (build60): "124 % of the limit used" is "24 % beyond the limit"; both given, never confused
+                "beyond_limit_percent": usage.percent - 100 if usage.percent is not None and usage.percent > 100
+                else None,
                 "device_result": result.device_result.value, "verification": state, "page": page,
             }
             if result.verdict is Verdict.OK:

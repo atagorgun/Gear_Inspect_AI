@@ -355,6 +355,7 @@ class AnalysisService:
         with AssistantData(self._paths.database_file, language) as data, self._model_held(provider):
             answer = assistant.ask(question, scope_part=None, scope_run=run_id, run_tool=data.run,
                                    provider=provider, tr=tr, cancel=cancel)
+        self.last_commentary_answer = answer  # 05K: the full answer (rejected reply included) for the diagnosis
         digest = None
         if provider is not None:
             try:

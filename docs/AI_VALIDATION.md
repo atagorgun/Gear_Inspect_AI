@@ -315,3 +315,28 @@ folder and runs these steps:
 The report records each step's time, the runtime's error texts, unused replies and hints. Exit codes:
 0 = every model step usable; 1 = a step failed; 3 = no model or no runtime. The packaged program is
 checked with no model configured (exit 3) in `packaging/build.py`.
+
+## Build60 short diagnosis and fixes (2026-12-23)
+The user ran `--ai-diagnose` with build60 on the test PC. Setup and outcome:
+- Ollama 0.40.25, 4B Q4_K_M model, 5395 MB free at the start, keep-alive 0, context 4096, 6 threads,
+  about 10 token/s. Total 162.6 s; result: failed.
+- The plain call and the schema call passed, the unload passed, and there was no HTTP error.
+- question_1 (59.8 s) and the commentary (74.4 s) were rejected with `INVENTED_SOURCE`.
+- question_2 failed in 0.2 s with `AI_LOW_MEMORY`.
+
+The rejected real reply cited the run UUID among the facts and the note `K-F_ALPHA` among the
+sources. It also wrote "üst limitin %124'ünü aştığını" for a value that uses 124 % of the limit
+(24 % beyond it).
+
+| Finding | Cause | Fix |
+|---|---|---|
+| UUID among the facts | The run data given to the model carried `run_id` (a UUID). | The model no longer sees a UUID. A record is S1, a result row R1, an engineering note K-…. A tool call names an analysis by its source id, and the program maps it to the run. |
+| `K-F_ALPHA` rejected | Only S and R ids were valid sources. | Engineering notes are a separate source kind (`note_ids`). Only the notes actually given to the model are accepted. A note written among the records is moved to `note_ids`, not rejected. Notes never count as measurement evidence: a data answer citing only notes gets `NO_SOURCES`. A note that was not given, or does not exist, is still `INVENTED_SOURCE`. The program shows each cited note with its review status ("taslak"). The notes given are those of the results that are not OK first, then those of the analysis' reasons (here `K-F_ALPHA`, `K-DEVICE_DISAGREEMENT`). |
+| "%124 aştı" | Limit use and excess were not separated. | Each row also carries `beyond_limit_percent` (= limit use − 100, only above 100), and the fact line shows both. The new `PERCENT_MISREAD` check rejects a limit-use percentage written right next to "aş/exceeds/above/by" and can be corrected once. |
+| Ids | Free text | Each request gets a dynamic JSON schema: `facts`, `source_ids` and `note_ids` may hold only the ids given, and the schema for a selected analysis allows no tool call. A correction names the rejected ids and the ids that may be used. |
+| Model workload | The full tool catalogue, the general instructions and earlier answers were sent with every question about a selected analysis. | A question about the selected analysis gets a shorter instruction focused on the question, interpretation, the critical finding, causes and checks. It gets no tool catalogue, and only the last two earlier questions (no answers). On synthetic data, the system plus user text went from 8,630 to 5,768 characters. |
+| `AI_LOW_MEMORY` in 0.2 s | After an unload request the runtime answers at once, but the memory comes back to the system a few seconds later. The next check saw too little free memory. | Within 60 s of an unload of the same model, a failing memory check is repeated every 0.5 s for at most 12 s. The guard is unchanged: it still refuses after that, and refuses at once without a recent unload. Each check is recorded: loaded or not, free and needed MB, seconds since the unload, unload wait and memory wait. |
+| Diagnosis | | The plain call must return exactly `{"ok": true}`. The schema call must return action "answer", kind "chat" and a non-empty answer. The report has a per-call table (time, load, tokens, speed, memory), the rejected source ids, and the rejected reply of each question and of the commentary. |
+
+Prompt version `05K-2026-12-23.2`. Real-model effect: not yet measured. The next step is the short
+diagnosis on the test PC.

@@ -1464,5 +1464,6 @@
   "assistant.reason.AI_UNREACHABLE": "the local AI runtime is not running",
   "commentary.reason.AI_HTTP_ERROR": "the local AI service returned an error",
   "commentary.reason.AI_INVALID_RESPONSE": "the model's answer could not be read",
-  "commentary.reason.AI_CONTEXT_FULL": "the input did not fit the model's context window"
+  "commentary.reason.AI_CONTEXT_FULL": "the input did not fit the model's context window",
+  "assistant.fact.beyond_limit": "{percent} % beyond the limit"
 }

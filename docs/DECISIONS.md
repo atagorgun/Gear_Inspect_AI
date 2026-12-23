@@ -548,3 +548,31 @@ Additional requirements:
 
 Not changed: readers, decision engine, part evaluation rules, verdicts, the read-only tools. No new
 dependency. 04D and 06C not started.
+
+## 2026-12-23 — Model independence (user decision)
+GearInspect AI is an engineering program that does not depend on any particular AI model.
+- **No model dependency.** The program must not depend on Qwen or on any other specific model. It
+  works fully without a model.
+- **Runtimes.** Later versions may support Ollama, LM Studio, llama.cpp and authorized in-house AI
+  services. Each runtime is a separate adapter behind the same provider interface. In-house services
+  need a separate security review, because the current rule is loopback only (see `docs/SECURITY.md`).
+- **Kept when the model changes:**
+  - past analyses;
+  - stored AI commentaries (each records its model, digest and prompt version);
+  - the standards library and the engineering knowledge base.
+
+  None of these is stored in a model-specific form.
+- **Per-model evaluation.** Each model's capabilities, hardware needs and validation results are
+  evaluated and recorded separately (`--ai-check` report and scoring form per model and digest). A
+  result for one model is never carried over to another.
+- **Local RAG in 06C.** A local retrieval system is built for authorized standards, books and
+  engineering documents, as part of 06C (design: `docs/AI_DESIGN.md` "RAG").
+- **Engineer feedback and validated cases** may be used in the knowledge base, each with its source,
+  review status and scope. They are retrieved as context only.
+- **No training.** In the first phase there is no fine-tuning and no model training.
+
+Scope now:
+- No new provider integration is started.
+- The priority is fixing the open issues of the Ollama integration and finishing 05K.
+- The existing architecture is kept so later integrations stay easy: the `AIProvider` interface, typed
+  read-only tools, model-independent storage, and validation per model.

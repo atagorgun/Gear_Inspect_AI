@@ -28,6 +28,7 @@ Priority codes: M = mandatory at named milestone; L = later. First runnable slic
 | R22 | Drawing-only checklist, drawing consistency audit, custom company rule editor | Later |
 | R23 | Private-network inference server if required, authenticated transport design | Later |
 | R24 | Standalone tolerance calculator | Not requested now; optional later |
+| R25 | Model independence: no dependency on a specific model or runtime; later adapters (LM Studio, llama.cpp, authorized in-house services); stored data kept when the model changes; validation per model; no fine-tuning in the first phase (decision 2026-12-23) | Architecture now; adapters later |
 
 ## Personas and non-goals
 Primary user: gear engineer; secondary: machine operator. Both can analyze; no login or role system requested. Human review records a self-reported name and date, not verified identity. No autonomous release, manufacturing recommendations, functional/life assessment, automatic repair or control of measuring equipment. First version is report analysis, not replacement for measurement software.

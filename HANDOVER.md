@@ -190,6 +190,12 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 
 ## 8. Design decisions and user preferences
 - **Full log:** `docs/DECISIONS.md`. Summary below.
+- **Model independence** (2026-12-23):
+  - The program depends on no particular model or runtime. Ollama is the only adapter, behind
+    `AIProvider`.
+  - Other runtimes come later, as adapters; do not start them now.
+  - Stored data is model-independent, and each model is validated separately.
+  - Local RAG and engineer feedback with sources come in 06C. No fine-tuning in the first phase.
 - **UI:**
   - QPainter charts; no pandas or PyQtGraph.
   - Lucide SVG icons (ISC), only from the approved local copy of lucide-static 1.94.0; no new downloads.

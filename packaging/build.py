@@ -171,6 +171,13 @@ def test_built_program(report_dir: Path) -> None:
         if code != 3 or result.get("unavailable_reason") != "NO_MODEL_CONFIGURED":
             raise BuildError(f"AI diagnosis of the built program failed (exit {code})")
         print("AI diagnosis: no model configured, reported correctly")
+        quality_file = report_dir / "ai-quality-no-model.json"
+        code = _run_program(["--ai-quality", "--data-dir", str(Path(tmp) / "data3"), "--report", str(quality_file)],
+                            {**env, "QT_QPA_PLATFORM": "offscreen"}, 300)
+        result = json.loads(quality_file.read_text(encoding="utf-8")) if quality_file.is_file() else {}
+        if code != 3 or result.get("unavailable_reason") != "NO_MODEL_CONFIGURED":
+            raise BuildError(f"AI quality check of the built program failed (exit {code})")
+        print("AI quality check: no model configured, reported correctly")
 
 
 def make_zip() -> Path:

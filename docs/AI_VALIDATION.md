@@ -340,3 +340,49 @@ sources. It also wrote "üst limitin %124'ünü aştığını" for a value that 
 
 Prompt version `05K-2026-12-23.2`. Real-model effect: not yet measured. The next step is the short
 diagnosis on the test PC.
+
+## Build62 diagnosis and the 05K final revision (2026-12-23)
+The user's build62 short diagnosis passed (`model_ok=true`, 129.2 s):
+- question 1: 35.99 s, accepted;
+- question 2: 38.01 s, accepted;
+- commentary: 37.47 s, DONE;
+- one model call each;
+- a 0.7 s memory wait before question 2;
+- no source rejection and no HTTP error.
+
+Final revision (prompt version `05K-2026-12-23.3`):
+
+1. **Numbers by kind (CI 61):** a number in the model's text is grounded only by data of the same
+   kind.
+   - Dates, times and identifiers give no numbers. A time of day is accepted only as a whole, matching
+     a stored time.
+   - A percentage must match `limit_used_percent` or `beyond_limit_percent`, or a percentage in the
+     data.
+   - A length (µm, mm, °) must match a value, limit or excess.
+   - Numbers the user wrote in the question count for every kind.
+   - Binding to the record or parameter (`MISATTRIBUTED_FACT`) is unchanged.
+
+   Before, an analysis at 08:30 grounded "%30" (the cause of the CI 61 failure).
+2. **Engineering commentary:** `commentary_plan` decides from the analysis what the commentary must
+   contain.
+   - **Data sufficient with findings** (a result that is not OK, or limit use of 90 % or more):
+     interpretation, hypotheses and checks.
+   - **Data sufficient without findings:** interpretation and checks.
+   - **Data not sufficient** (INSUFFICIENT_DATA, missing parameters, unverified coverage or values,
+     OCR): interpretation, uncertainties and checks.
+
+   The sections are required in the request schema (`minItems` 1). A reply without them gets
+   `COMMENTARY_INCOMPLETE` and is corrected once; otherwise the program's own text is stored with the
+   reason. A cause written as established ("kesinlikle", "certainly", "proves") is `OVERCONFIDENT`:
+   never allowed in hypotheses, and allowed nowhere when the data is not sufficient.
+3. **Chat answers:** an answer shows the rows the model cited, its own sections and the notes it
+   cited. The engine's reasons and the uncited notes appear only in the commentary and for "why"
+   questions.
+4. **Diagnosis report:** every answer (both questions and the commentary) is shown in full, section by
+   section.
+5. **`--ai-quality`:** a targeted commentary quality check. It runs four commentaries (NOK,
+   disagreement, missing data, OK at a limit) and two follow-up questions. Each answer gets five
+   automatic measures: from the model, sections present, expected findings and no forbidden claim,
+   content beyond the findings, no repetition. The report holds the full answers and an engineer
+   scoring form. Exit codes: 0, 1 or 3. The packaged program is checked with no model configured
+   (exit 3).

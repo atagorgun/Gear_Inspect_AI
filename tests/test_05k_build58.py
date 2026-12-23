@@ -134,6 +134,9 @@ def _model(body):
     refs = re.findall(r'"ref":"(R\d+)"', prompt)[:2]
     return json.dumps({"action": "answer", "kind": "data", "answer": "En kritik sonuç ilk bulgudur.",
                        "facts": refs, "source_ids": ["S1"],
+                       "interpretation": ["Aşım tek bir yanakta; cihaz ile program aynı sonucu vermiyor."],
+                       "hypotheses": ["Takım aşınması veya bağlama hatası olası bir nedendir."],
+                       "uncertainties": ["Cihazın değerlendirme ayarı raporda yok."],
                        "checks": ["Aynı dişi doğrulanmış bağlamayla tekrar ölçün."]}, ensure_ascii=False)
 
 
@@ -143,7 +146,8 @@ def test_engine_reasons_are_not_repeated_under_every_answer(run, fake):
     fake.reply = _model
     first = service.ask_assistant("Hangi ölçüm kritik?", "tr", scope_run=run_id)
     assert first.origin.startswith("AI:"), first.fallback_reason
-    assert "reasoning" in {k for k, _l in first.sections}  # first answer of the conversation
+    # 05K final revision: a chat answer shows the cited rows, not the engine's reasons again
+    assert "reasoning" not in {k for k, _l in first.sections} and "facts" in {k for k, _l in first.sections}
     second = service.ask_assistant("Hangi ölçüm kritik?", "tr", scope_run=run_id,
                                    history=(("Hangi ölçüm kritik?", first.text),))
     assert second.origin.startswith("AI:") and "reasoning" not in {k for k, _l in second.sections}

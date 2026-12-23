@@ -84,6 +84,30 @@ $p = Start-Process .\GearInspect.exe -ArgumentList '--ai-diagnose','--report',"$
   - Okunan ayar dosyası ve değiştirilme zamanı.
 - Teşhis "0" ile bitmeden uzun `--ai-check` çalıştırmanız gerekmez.
 
+### B2b. Hedefli mühendislik yorumu kalite testi (birkaç dakika)
+Kısa teşhis "0" ile bittikten sonra, son doğrulama için çalıştırın:
+```
+$p = Start-Process .\GearInspect.exe -ArgumentList '--ai-quality','--report',"$env:USERPROFILE\Desktop\ai_quality.json" -Wait -PassThru; "Çıkış kodu: $($p.ExitCode)"
+```
+- Dört sentetik analiz için otomatik mühendislik yorumu istenir:
+  - NOK;
+  - cihaz ile program farklı;
+  - eksik veri;
+  - sınırında bir değer bulunan OK analiz.
+- Bunlara ek olarak iki soru sorulur: olası nedenler ve kontroller. Toplam altı model çağrısı yapılır.
+- Her yanıt şunlara göre otomatik ölçülür:
+  - yanıt yapay zekâdan mı geldi;
+  - gerekli bölümler var mı;
+  - beklenen bulgular var mı, yasak iddialar yok mu;
+  - bulguların ötesinde yorum var mı;
+  - gereksiz tekrar var mı.
+- Çıkış kodları:
+  - **0:** bütün ölçütler karşılandı;
+  - **1:** en az biri karşılanmadı;
+  - **3:** model veya Ollama erişilemedi.
+- `ai_quality.md` dosyasında her yanıt bölüm bölüm tam olarak yer alır; sonunda mühendis puan formu (1–5) vardır.
+- Formu doldurup iki dosyayı bana iletin.
+
 ### B3. Gerçek model doğrulaması: üç kez çalıştırın (05K düzeltmesinden sonra yeniden)
 **Önce:** Ayarlar → Yerel yapay zekâ → "Boşta kalınca modeli bellekten çıkar" = **her yanıttan hemen sonra**. Kaydedin.
 Önceki üç çalıştırmada bu ayar "5 dakika sonra" kalmıştı.

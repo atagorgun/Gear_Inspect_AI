@@ -73,8 +73,9 @@ def _answer_data(answer: Any, calls: list[dict[str, Any]]) -> dict[str, Any]:
     stats = answer.checks_done or {}
     return {"origin": answer.origin, "fallback_reason": answer.fallback_reason, "kind": answer.kind,
             "model_calls": answer.attempts, "sections": [k for k, _l in answer.sections],
+            "content": {k: list(lines) for k, lines in answer.sections},  # every section as shown, in full
             "rejected_ids": list(stats.get("rejected_ids") or []),
-            "rejected_reply": (answer.rejected or "")[:900], "text": answer.text[:900],
+            "rejected_reply": (answer.rejected or "")[:900], "text": answer.text,
             "calls": calls, "last_call": calls[-1] if calls else {}}
 
 
@@ -201,7 +202,7 @@ def run_diagnosis(source_root: Path | None, *, model: str | None = None, workdir
             mark = len(providers)
             answer = service.ask_assistant(questions[i], "tr", scope_run=run_id, history=history)
             first_text.append(answer.text)
-            out = _answer_data(answer, calls_since(mark))
+            out = {**_answer_data(answer, calls_since(mark)), "question": questions[i]}
             return answer.origin.startswith("AI:"), str(answer.fallback_reason or "model answer used"), out
 
         progress("6/8 two questions in a row")
@@ -253,6 +254,35 @@ HINTS = {
 }
 
 
+SECTION_TITLES = {"status": "Durum", "answer": "Yanıt", "reasoning": "Programın gerekçesi",
+                  "facts": "Bulgular (program yazdı)", "interpretation": "Mühendislik yorumu",
+                  "hypotheses": "Olası nedenler (hipotez)", "uncertainties": "Belirsizlikler",
+                  "checks": "Önerilen kontroller", "examples": "Genel örnekler",
+                  "notes": "Kullanılan bilgi notları", "kb_causes": "Bilgi notlarındaki olası nedenler",
+                  "kb_checks": "Bilgi notlarındaki kontroller"}
+STEP_TITLES = {"question_1": "Soru 1", "question_2": "Soru 2", "commentary": "Otomatik mühendislik yorumu"}
+
+
+def answers_markdown(steps: list[Step]) -> list[str]:
+    """Every answer of a step in full, section by section (model answers and the program's own)."""
+    out: list[str] = []
+    for s in steps:
+        content = s.data.get("content")
+        if not content:
+            continue
+        origin = s.data.get("origin", "")
+        source = "yapay zekâ yanıtı (kabul edildi)" if str(origin).startswith("AI:") else \
+            f"programın kendi metni ({s.data.get('fallback_reason') or '—'})"
+        out += ["", f"## {STEP_TITLES.get(s.id, s.id)} — {source}", ""]
+        if s.data.get("question"):
+            out += [f"**Soru:** {s.data['question']}", ""]
+        for key, items in content.items():
+            out.append(f"**{SECTION_TITLES.get(key, key)}**")
+            out += [f"- {x}" for x in items] if key != "answer" else [x for x in items]
+            out.append("")
+    return out
+
+
 def write_report(report: DiagnosisReport, path: Path) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -286,6 +316,7 @@ def write_report(report: DiagnosisReport, path: Path) -> Path:
         lines += ["", "## Reddedilen kaynak kimlikleri", "", *(f"- {i}: {ids}" for i, ids in rejected_ids)]
     if report.runtime_errors:
         lines += ["", "## Ollama hata metinleri", "", *(f"- `{e}`" for e in report.runtime_errors)]
+    lines += answers_markdown(report.steps)
     rejected = [(s.id, s.data.get("rejected_reply")) for s in report.steps if s.data.get("rejected_reply")]
     if rejected:
         lines += ["", "## Kullanılmayan yanıt (sentetik veri)", "", *(f"- {i}: `{t}`" for i, t in rejected)]

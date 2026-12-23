@@ -1444,3 +1444,25 @@ Not touched: the decision engine, the readers and the rules. No new dependency.
 
 Gate: BLOCKED. Next step: the user runs the short diagnosis with the new build. PR #23 not merged;
 04D and 06C not started.
+
+## 2026-12-23 — 05K final revision
+- Build62 short diagnosis on the test PC passed: `model_ok=true`, two consecutive questions and the
+  commentary answered by the model.
+- Final revision implemented. Details are in `docs/AI_VALIDATION.md`, "Build62 diagnosis and the 05K
+  final revision":
+  - typed number grounding (the real fix for the CI 61 test failure);
+  - required commentary sections depending on the data's state;
+  - the `OVERCONFIDENT` check;
+  - fewer repeats in chat answers;
+  - full answers in the diagnosis report;
+  - the new `--ai-quality` check.
+- Tests:
+  - New `tests/test_05k_final.py` (22 cases).
+  - Updated on purpose in the build58 tests: the fake engineer reply now gives interpretation and
+    hypotheses, and a chat answer no longer repeats the engine's reasons.
+  - Python 3.12: 1178 passed, 1 skipped. Python 3.13: 1179 passed.
+  - `packaging/build.py`: BUILD OK. `--ai-check`, `--ai-diagnose` and `--ai-quality` without a model
+    all exit 3.
+- Gate: BLOCKED until the final real-model check: `--ai-diagnose`, then `--ai-quality` and the
+  engineer's score.
+- PR #23 not merged. 04D and then 06C follow only after the user closes 05K.

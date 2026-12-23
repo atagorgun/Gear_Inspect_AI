@@ -37,7 +37,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="validate the configured local AI model with synthetic data (see docs/AI_VALIDATION.md)")
     p.add_argument("--ai-diagnose", action="store_true",
                    help="short diagnosis of the local model (a few minutes; synthetic data, temporary folder)")
-    p.add_argument("--model", help="with --ai-check/--ai-diagnose: model name instead of the one in Settings")
+    p.add_argument("--ai-quality", action="store_true",
+                   help="targeted check of the engineering commentary (a few minutes; synthetic data)")
+    p.add_argument("--model", help="with --ai-check/--ai-diagnose/--ai-quality: model name instead of the one in "
+                                   "Settings")
     p.add_argument("--report", help="with --self-test/--smoke-test: write the result to this file")
     return p
 
@@ -140,6 +143,27 @@ def _ai_diagnose(args: argparse.Namespace) -> int:
     return 0 if report.model_ok else 1
 
 
+def _ai_quality(args: argparse.Namespace) -> int:
+    """05K: engineering commentary quality; 0 = every measure met, 1 = a measure not met, 3 = no model."""
+    import time as _time
+
+    from . import ai_quality
+
+    root = resolve_data_root(args.data_dir)
+    report = ai_quality.run_quality(root, model=args.model)
+    target = Path(args.report) if args.report else \
+        root / "logs" / f"ai_quality_{_time.strftime('%Y%m%d_%H%M%S')}.json"
+    ai_quality.write_report(report, target)
+    print(f"model: {report.model or '-'}; available: {report.available}"
+          f"{' (' + str(report.unavailable_reason) + ')' if report.unavailable_reason else ''}")
+    for step in report.steps:
+        print(f"  [{'ok' if step.ok else 'FAIL'}] {step.id} ({step.seconds} s) {step.detail}")
+    print(f"report: {target} (+ .md)")
+    if not report.available:
+        return 3
+    return 0 if report.quality_ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         return _main(argv)
@@ -161,6 +185,9 @@ def _main(argv: list[str] | None) -> int:
     if args.ai_diagnose:
         setup_logging(None)
         return _ai_diagnose(args)
+    if args.ai_quality:
+        setup_logging(None)
+        return _ai_quality(args)
 
     paths = DataPaths(resolve_data_root(args.data_dir))
     setup_logging(paths.root / "logs")

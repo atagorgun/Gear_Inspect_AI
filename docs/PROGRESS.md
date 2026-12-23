@@ -1535,4 +1535,8 @@ Gate: BLOCKED. Next step: the user runs the short diagnosis with the new build. 
   - engineer review of names, descriptions and groups;
   - the company decision rule and uncertainty source;
   - the Excel presentation of the layers (05O).
+- Windows CI run 72 (`c6cb4e2`):
+  - Python 3.12 and 3.13 Windows: 1199 passed, 11 skipped each;
+  - BUILD OK; artifact `GearInspect-0.3.0-build72-windows-x64`.
+- PR #25 waits for the user's EXE test and approval.
 - Next: P3, which starts with the Excel redesign (05O), after the user's approval.

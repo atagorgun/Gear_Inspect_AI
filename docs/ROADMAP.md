@@ -105,3 +105,16 @@ package.
 | P3 | 05O, 06C (infrastructure) | Excel redesign; knowledge stores, cases, RAG with synthetic and authorized data while reader validation runs |
 | P4 | 04D-2, 04D-3/4 | readers with real reports as they arrive (Höfler/Wenzel only with real samples) |
 | P5 | 06D | engineering evaluation; final Excel evaluation sheet |
+
+### Knowledge and case infrastructure in parallel with reader validation (assessment 2026-12-23)
+06C infrastructure does not have to wait for all real reports:
+- its inputs are already in place: 04D-1 (brand on analyses and archive entries), 05G (archive with
+  part-level splits) and 05K (stored commentaries);
+- the stores, the part-level case links (drawing, reports, engineer evaluation, post-rework
+  measurements), provenance and the RAG index can be built and tested with synthetic and authorized
+  public documents;
+- what waits for real data is only the content: real cases, the technical library documents the
+  user is licensed to keep locally, and the reader results of 04D-2/3/4.
+
+Order: P2, then P3 (05O and the 06C infrastructure) while the user fills the archive. 06D starts once
+06C can retrieve sourced context.

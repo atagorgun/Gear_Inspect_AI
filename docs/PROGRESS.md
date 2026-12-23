@@ -1490,3 +1490,12 @@ Gate: BLOCKED. Next step: the user runs the short diagnosis with the new build. 
     layout); it never makes another reader read the report;
   - Höfler and Wenzel are archive-only until real samples exist.
 - Next: package P2 (05N parameter display, 04E verdict layers, 05M KIZILELMA images).
+- Windows CI:
+  - run 67 failed: `test_every_page_fits_common_screens` measured New analysis at 1517 px with Windows
+    fonts;
+  - fixed in `3622778` (caption above a shorter combo; archive filters narrower). Local minimum widths
+    are now equal to main;
+  - run 68: 3.12 and 3.13 Windows 1184 passed, 11 skipped each; BUILD OK; artifact
+    `GearInspect-0.3.0-build68-windows-x64`.
+- 05M image candidates recorded in `tasks/05m_visual_identity.md` (waiting for the user's choice).
+- 06C parallel assessment in `docs/ROADMAP.md`.

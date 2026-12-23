@@ -1449,5 +1449,20 @@
   "commentary.reason.AI_UNAVAILABLE": "local AI is off or no model is chosen",
   "commentary.reason.AI_UNREACHABLE": "the local AI runtime is not running",
   "commentary.reason.AI_TIMEOUT": "time limit reached",
-  "commentary.reason.AI_ANSWER_REJECTED": "the model's answer did not pass the checks"
+  "commentary.reason.AI_ANSWER_REJECTED": "the model's answer did not pass the checks",
+  "assistant.fallback.generic": "The AI answer could not be used: {reason}. The text below was prepared by the program from the records; it is not an AI commentary.",
+  "assistant.deterministic.no_near": "No OK measurement close to its limit (where limit usage can be computed).",
+  "assistant.section.status": "Status",
+  "assistant.reason.AI_HTTP_ERROR": "the local AI service returned an error",
+  "assistant.reason.AI_ANSWER_REJECTED": "the model's answer did not pass the checks",
+  "assistant.reason.AI_INVALID_RESPONSE": "the model's answer could not be read",
+  "assistant.reason.AI_ANSWER_TOO_LONG": "the model's answer was too long",
+  "assistant.reason.AI_CONTEXT_FULL": "the input did not fit the model's context window",
+  "assistant.reason.AI_MODEL_NOT_INSTALLED": "the model was not found in the local runtime",
+  "assistant.reason.AI_LOW_MEMORY": "not enough memory",
+  "assistant.reason.AI_TIMEOUT": "time limit reached",
+  "assistant.reason.AI_UNREACHABLE": "the local AI runtime is not running",
+  "commentary.reason.AI_HTTP_ERROR": "the local AI service returned an error",
+  "commentary.reason.AI_INVALID_RESPONSE": "the model's answer could not be read",
+  "commentary.reason.AI_CONTEXT_FULL": "the input did not fit the model's context window"
 }

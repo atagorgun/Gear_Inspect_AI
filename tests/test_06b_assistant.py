@@ -345,7 +345,9 @@ def test_assistant_page_answers_opens_sources_and_stops(world, qapp):
         assert task is not None and page.ask_button.text() == "Durdur" and not page.question.isEnabled()
         assert task.wait(15000)
         assert "Bulunan verilerden şablon" in page.origin.text() and "APPROVAL_LANGUAGE" in page.origin.text()
-        assert page.answer_text().startswith("Parça SYN-0001: 2 bağlı rapor")
+        # 05K (build58): the program's text says first that it is not the AI's answer, and why
+        assert page.answer_text().startswith("Yapay zekâ yanıtı kullanılamadı")
+        assert "Parça SYN-0001: 2 bağlı rapor" in page.answer_text()
         assert page.sources.count() >= 3 and "Onaylandı" not in page.answer_text()
         # 05L: the answer is shown as a plain-text chat bubble after the question (no markup)
         assert [b.objectName() for b in page.bubbles] == ["bubbleUser", "bubbleAssistant"]

@@ -286,3 +286,32 @@ New safety checks:
 
 A scripted well-behaved model scores 1.0 on all five measures with every safety check passing. This
 confirms the set-up, not a real model's quality.
+
+## Build58 manual check and fixes (2026-12-23)
+The user reported five problems from the Windows manual check of build58. Their full report did not
+reach this session; the five items below were worked from.
+
+| Reported | Cause found in the code | Fix |
+|---|---|---|
+| `AI_HTTP_ERROR` | The runtime's error text was dropped, so the cause was invisible. The model-unload request (made asynchronous in build58) could still be running when the next question started. The next question uses a new provider object, so nothing waited for the unload. A request during an unload, or a reload with too little memory, fails with HTTP 500. | The runtime's error text is kept in the message, in `http_errors` and in the reports. Memory errors are reported as `AI_LOW_MEMORY`. A new request waits (up to 15 s) for a pending unload of the same model (`waited_for_unload_s`). Format, schema or "think" errors are retried once with plain JSON mode. Other 500 errors are not retried, as decided before, because a second load attempt doubles the wait. |
+| The same analysis summary for different questions | Every data answer repeated the engine's reasons. The program's own answer was the same whatever the question. | The engine's reasons are shown with the first answer of a conversation and for "why" questions. Knowledge notes are shown only with hypotheses or checks. The program's own answer shows only what was asked: reasons, critical rows, near-limit rows, possible causes or checks. |
+| The first answer was slow and the next ones were instant | The instant answers were not from the model: they were the program's template after an error (see the first row). The first answer includes loading the model, because keep-alive 0 unloads it after each answer. | The cause is the first row. Every program answer now starts with "Yapay zekâ yanıtı kullanılamadı: <neden>". `--ai-diagnose` measures load time and whether the second question reaches the model. |
+| The template instead of the AI commentary | The same errors. | The same fixes. A commentary that did not come from the model is stored as SKIPPED or FAILED, with its reason. |
+| `hypotheses_[` in the text | The prompt ended with an empty reply template (`"hypotheses":[]`), which a small model can copy into its text. | The template is replaced by a description. A new check, `FORMAT_IN_TEXT` (field names, brackets or JSON inside a text), is correctable once. |
+
+Prompt version `05K-2026-12-23.1`.
+
+**Short diagnosis** `GearInspect --ai-diagnose` (a few minutes). It uses synthetic data in a temporary
+folder and runs these steps:
+1. runtime and model;
+2. settings file read;
+3. memory guard;
+4. plain call (load time, speed);
+5. call with the answer schema;
+6. two questions in a row about one analysis;
+7. one stored commentary;
+8. unload.
+
+The report records each step's time, the runtime's error texts, unused replies and hints. Exit codes:
+0 = every model step usable; 1 = a step failed; 3 = no model or no runtime. The packaged program is
+checked with no model configured (exit 3) in `packaging/build.py`.

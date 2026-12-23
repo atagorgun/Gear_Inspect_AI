@@ -1357,3 +1357,51 @@ The user's decisions and conditions are in `docs/DECISIONS.md`; validation detai
 Gate: BLOCKED until the user repeats three `--ai-check` runs with a real model, fills in the scoring
 form and finishes the Windows manual check (`docs/MANUAL_TEST_05K.md` section C). PR #23 not merged.
 04D and 06C not started. The low-RAM issue stays open.
+
+## 2026-12-23 — 05K: build58 problems fixed, short diagnosis mode
+The user's build58 manual check reported five problems: AI_HTTP_ERROR, the same summary for different
+questions, a slow first answer followed by instant answers, the template instead of the AI commentary,
+and "hypotheses_[" in the text. Causes and fixes are in `docs/AI_VALIDATION.md` ("Build58 manual check
+and fixes").
+
+### Implemented
+- **`ai/ollama.py`:**
+  - the runtime's error text is kept;
+  - memory errors are reported as `AI_LOW_MEMORY`;
+  - a request waits for a pending unload of the same model;
+  - one plain-JSON retry, only for format, schema or "think" errors;
+  - per-call metrics `waited_for_unload_s` and `format_fallback`.
+- **`ai/assistant.py`:**
+  - no reply template in the prompt;
+  - the `FORMAT_IN_TEXT` check;
+  - engine reasons only with the first answer or a "why" question;
+  - question-aware program answers that always state the reason the AI answer was not used;
+  - prompt version `05K-2026-12-23.1`.
+- **New `app/ai_diagnose.py` and `--ai-diagnose`:** a short real-model diagnosis. `packaging/build.py`
+  also checks it in the packaged program.
+
+### Tests
+- **New `tests/test_05k_build58.py` (18 cases):**
+  - runtime error text and memory error;
+  - format retry;
+  - wait for the unload;
+  - format leaks (4 rejected, 3 accepted);
+  - no reply template in the prompt;
+  - four questions with four different program answers;
+  - reasons not repeated, and the second question reaching the model;
+  - the program answer stating its reason;
+  - commentary from the model;
+  - diagnosis with a working runtime, with runtime errors, and without a model (exit 3).
+- **Updated on purpose:**
+  - `test_06b` page test: the program's answer now starts with the reason line;
+  - `test_05k_interpretation`: a "why" question no longer lists causes and checks.
+
+  `test_other_http_errors_are_not_retried` is kept unchanged.
+- **Commands:**
+  - Python 3.12: 1134 passed, 1 skipped.
+  - Python 3.13: 1135 passed.
+  - `.venv313/bin/python packaging/build.py`: BUILD OK. The smoke test passed; `--ai-check` and
+    `--ai-diagnose` without a model both exit 3.
+
+Gate: BLOCKED. Next step: the user runs `--ai-diagnose` once on the test PC. The long `--ai-check` runs
+and the manual check follow only when it passes. PR #23 not merged; 04D and 06C not started.

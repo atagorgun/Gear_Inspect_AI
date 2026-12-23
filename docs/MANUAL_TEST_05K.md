@@ -66,6 +66,24 @@ Model bilgileri ve kayıt defterinden doğrulanan digest değerleri `docs/AI_VAL
 
 "Kaydet", ardından "Bağlantıyı sına".
 
+### B2a. Önce kısa teşhis (yaklaşık 2–5 dakika; build59 ve sonrası)
+Uzun `--ai-check` öncesinde şunu bir kez çalıştırın. PowerShell'i GearInspect klasöründe açın ve yazın:
+```
+$p = Start-Process .\GearInspect.exe -ArgumentList '--ai-diagnose','--report',"$env:USERPROFILE\Desktop\ai_diagnose.json" -Wait -PassThru; "Çıkış kodu: $($p.ExitCode)"
+```
+- Çıkış kodları:
+  - **0:** modelin bütün yanıtları kullanılabiliyor;
+  - **1:** en az bir adımda sorun var;
+  - **3:** model veya Ollama erişilemedi.
+- Masaüstünde `ai_diagnose.md` ve `ai_diagnose.json` oluşur. İkisini bana iletin. Dosyalarda yalnızca sentetik veri bulunur.
+- Raporda neye bakılır:
+  - Adım tablosu: çalışma ortamı, bellek, sade çağrı, şemalı çağrı, art arda iki soru, yorum, bellekten çıkarma.
+  - Her model adımı için yükleme süresi, girdi token sayısı ve hız.
+  - **"Ollama hata metinleri"** bölümü: AI_HTTP_ERROR'un gerçek nedeni burada yazar.
+  - "Kullanılmayan yanıt" bölümü.
+  - Okunan ayar dosyası ve değiştirilme zamanı.
+- Teşhis "0" ile bitmeden uzun `--ai-check` çalıştırmanız gerekmez.
+
 ### B3. Gerçek model doğrulaması: üç kez çalıştırın (05K düzeltmesinden sonra yeniden)
 **Önce:** Ayarlar → Yerel yapay zekâ → "Boşta kalınca modeli bellekten çıkar" = **her yanıttan hemen sonra**. Kaydedin.
 Önceki üç çalıştırmada bu ayar "5 dakika sonra" kalmıştı.

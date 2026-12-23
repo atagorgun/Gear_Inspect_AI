@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -55,6 +56,34 @@ def is_remote_model(name: str, entry: dict[str, Any] | None = None) -> bool:
     return bool(entry and (entry.get("remote_host") or entry.get("remote_model")))
 
 
+# 05K: an unload request still running, per runtime and model. A new provider object is made for every
+# question, so the next question must wait for it: a request that arrives while the runtime is unloading
+# the model can fail (seen as AI_HTTP_ERROR after the first answer on the test PC, build58).
+_PENDING_RELEASE: dict[tuple[str, int, str], threading.Thread] = {}
+_PENDING_LOCK = threading.Lock()
+RELEASE_WAIT_S = 15.0
+
+# Runtime error texts that mean "not enough memory to load the model" (reported as AI_LOW_MEMORY)
+_MEMORY_ERROR = re.compile(r"more system memory|out of memory|insufficient memory|not enough memory|"
+                           r"unable to allocate|failed to allocate|cudaMalloc|memory.*(?:available|required)",
+                           re.IGNORECASE)
+
+
+# Runtime error texts about the request format: retried once with plain JSON mode and no "think"
+_FORMAT_ERROR = re.compile(r"think|format|schema|grammar|json", re.IGNORECASE)
+
+
+def _error_text(data: bytes) -> str:
+    """The runtime's own error message ({"error": "..."}), shortened to one plain line (diagnostics)."""
+    try:
+        parsed = json.loads(data.decode("utf-8", "replace"))
+        text = parsed.get("error") if isinstance(parsed, dict) else None
+    except ValueError:
+        text = None
+    text = text if isinstance(text, str) else data.decode("utf-8", "replace")
+    return re.sub(r"\s+", " ", text).strip()[:200]
+
+
 class OllamaProvider(AIProvider):
     name = "ollama"
 
@@ -72,6 +101,8 @@ class OllamaProvider(AIProvider):
         self.memory_margin_mb = MEMORY_MARGIN_MB
         self.available_memory: Callable[[], float | None] = available_memory_mb
         self._installed_size: int | None = None
+        self.http_errors: list[str] = []  # 05K: every runtime error of this provider (diagnostics)
+        self.format_fallbacks = 0  # 05K: answers requested again without the JSON schema
 
     # -- memory ----------------------------------------------------------------------------------
     def _loaded(self) -> bool | None:
@@ -118,10 +149,29 @@ class OllamaProvider(AIProvider):
                 pass
 
         thread = threading.Thread(target=send, name="ai-release", daemon=True)
+        with _PENDING_LOCK:
+            _PENDING_RELEASE[self._key] = thread
         thread.start()
         if wait:
             thread.join(HEALTH_TIMEOUT_S + 1)
         return thread
+
+    @property
+    def _key(self) -> tuple[str, int, str]:
+        return (self.host, self.port, self.model)
+
+    def wait_for_release(self) -> float:
+        """Wait (bounded) until an earlier unload request for this model has finished; seconds waited."""
+        with _PENDING_LOCK:
+            thread = _PENDING_RELEASE.get(self._key)
+        if thread is None or not thread.is_alive():
+            return 0.0
+        started = time.monotonic()
+        thread.join(RELEASE_WAIT_S)
+        with _PENDING_LOCK:
+            if _PENDING_RELEASE.get(self._key) is thread and not thread.is_alive():
+                del _PENDING_RELEASE[self._key]
+        return round(time.monotonic() - started, 2)
 
     # -- HTTP --------------------------------------------------------------------------------
     def _request(self, method: str, path: str, body: dict[str, Any] | None, *, timeout: float,
@@ -158,7 +208,13 @@ class OllamaProvider(AIProvider):
             code = "AI_TIMEOUT" if isinstance(exc, TimeoutError) else "AI_UNREACHABLE"
             raise AIError(code, type(exc).__name__)
         if outcome["status"] != 200:
-            raise AIError("AI_HTTP_ERROR", str(outcome["status"]))
+            message = _error_text(outcome["data"])
+            self.http_errors.append(f"{method} {path}: {outcome['status']} {message}"[:260])
+            if _MEMORY_ERROR.search(message):
+                raise AIError("AI_LOW_MEMORY", f"runtime: {message}")
+            if outcome["status"] == 404 and "not found" in message.lower():
+                raise AIError("AI_MODEL_NOT_INSTALLED", message)
+            raise AIError("AI_HTTP_ERROR", f"{outcome['status']} {message}".strip())
         if len(outcome["data"]) > MAX_RESPONSE_BYTES:
             raise AIError("AI_RESPONSE_TOO_LARGE")
         try:
@@ -214,6 +270,7 @@ class OllamaProvider(AIProvider):
         user: dict[str, Any] = {"role": "user", "content": prompt}
         if images:
             user["images"] = [base64.b64encode(i).decode("ascii") for i in images]
+        waited = self.wait_for_release()
         self.check_memory()
         options: dict[str, Any] = {"temperature": 0, "seed": 1, "num_ctx": self.context_tokens,
                                    "num_predict": self.max_answer_tokens}
@@ -225,12 +282,20 @@ class OllamaProvider(AIProvider):
             "messages": [{"role": "system", "content": system}, user],
         }
         started = time.monotonic()
+        format_fallback = False
         try:
             reply = self._request("POST", "/api/chat", body, timeout=timeout or self.timeout_s, cancel=cancel)
         except AIError as exc:
-            if exc.code != "AI_HTTP_ERROR" or str(exc) != "AI_HTTP_ERROR: 400":
-                raise
-            body.pop("think")  # a runtime or model without the thinking switch: same request without it
+            detail = str(exc).lower()
+            if exc.code != "AI_HTTP_ERROR" or not (" 400" in detail or _FORMAT_ERROR.search(detail)):
+                raise  # other errors are not retried (a second load attempt doubles the wait on a CPU)
+            # Once more, plainer: without the thinking switch (unknown to some runtimes or models) and with
+            # plain JSON mode instead of the schema (a schema the runtime cannot turn into a grammar). The
+            # program checks the reply against the same rules either way.
+            body.pop("think", None)
+            body["format"] = "json"
+            format_fallback = True
+            self.format_fallbacks += 1
             reply = self._request("POST", "/api/chat", body,
                                   timeout=max(1.0, (timeout or self.timeout_s) - (time.monotonic() - started)),
                                   cancel=cancel)
@@ -244,6 +309,8 @@ class OllamaProvider(AIProvider):
             "answer_tokens_per_s": (round(answer_tokens / (reply["eval_duration"] / 1e9), 1)
                                     if isinstance(answer_tokens, int) and isinstance(reply.get("eval_duration"), int)
                                     and reply["eval_duration"] > 0 else None),
+            "waited_for_unload_s": waited,
+            "format_fallback": format_fallback,
         }
         if isinstance(prompt_tokens, int) and isinstance(answer_tokens, int) \
                 and prompt_tokens + answer_tokens >= self.context_tokens:

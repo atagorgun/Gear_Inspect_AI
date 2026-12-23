@@ -155,6 +155,8 @@ FEEDBACK = {
                           "the records and result rows into facts (R1, S1); the program prints their values and "
                           "verdicts. Do not restate them.",
     "EXAMPLE_MIXED_WITH_RECORDS": "examples hold general knowledge only: no stored records, ids or verdict codes there.",
+    "FORMAT_IN_TEXT": "A text contained field names, brackets or JSON. Put each list in its own JSON key; every "
+                      "text is plain sentences only.",
 }
 CORRECTABLE = frozenset(FEEDBACK) | {"SCHEMA"}
 

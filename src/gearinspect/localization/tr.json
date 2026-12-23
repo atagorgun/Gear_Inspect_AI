@@ -1449,5 +1449,20 @@
   "commentary.reason.AI_UNAVAILABLE": "yerel yapay zekâ kapalı veya model seçilmedi",
   "commentary.reason.AI_UNREACHABLE": "yerel yapay zekâ çalışmıyor",
   "commentary.reason.AI_TIMEOUT": "zaman sınırı aşıldı",
-  "commentary.reason.AI_ANSWER_REJECTED": "modelin yanıtı kontrolleri geçemedi"
+  "commentary.reason.AI_ANSWER_REJECTED": "modelin yanıtı kontrolleri geçemedi",
+  "assistant.fallback.generic": "Yapay zekâ yanıtı kullanılamadı: {reason}. Aşağıdaki metni program kayıtlardan hazırladı; yapay zekâ yorumu değildir.",
+  "assistant.deterministic.no_near": "Sınırına yakın (sınır kullanımı hesaplanabilen) uygun ölçüm bulunmadı.",
+  "assistant.section.status": "Durum",
+  "assistant.reason.AI_HTTP_ERROR": "yerel yapay zekâ hizmeti hata döndürdü",
+  "assistant.reason.AI_ANSWER_REJECTED": "modelin yanıtı denetimleri geçemedi",
+  "assistant.reason.AI_INVALID_RESPONSE": "modelin yanıtı okunamadı",
+  "assistant.reason.AI_ANSWER_TOO_LONG": "modelin yanıtı çok uzundu",
+  "assistant.reason.AI_CONTEXT_FULL": "girdi modelin bağlam penceresine sığmadı",
+  "assistant.reason.AI_MODEL_NOT_INSTALLED": "model yerel çalışma ortamında bulunamadı",
+  "assistant.reason.AI_LOW_MEMORY": "bellek yetersiz",
+  "assistant.reason.AI_TIMEOUT": "zaman sınırı aşıldı",
+  "assistant.reason.AI_UNREACHABLE": "yerel yapay zekâ çalışmıyor",
+  "commentary.reason.AI_HTTP_ERROR": "yerel yapay zekâ hizmeti hata döndürdü",
+  "commentary.reason.AI_INVALID_RESPONSE": "modelin yanıtı okunamadı",
+  "commentary.reason.AI_CONTEXT_FULL": "girdi modelin bağlam penceresine sığmadı"
 }

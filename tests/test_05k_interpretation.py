@@ -161,7 +161,7 @@ def test_without_a_model_the_program_explains_why_review_is_needed(runs):
     answer = service.ask_assistant("Neden inceleme gerekli?", "tr", scope_run=ids["disagreement"])
     assert answer.origin == "DETERMINISTIC"
     keys = [k for k, _lines in answer.sections]
-    assert {"reasoning", "facts", "kb_causes", "kb_checks"} <= set(keys)
+    assert {"reasoning", "facts"} <= set(keys) and not {"kb_causes", "kb_checks"} & set(keys)  # what was asked
     text = answer.text
     assert "DEVICE_DISAGREEMENT" in text or "cihaz" in text.lower()
     assert "F_ALPHA" in text and "%124" in text.replace(" ", "")

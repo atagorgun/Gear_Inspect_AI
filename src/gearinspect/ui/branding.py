@@ -16,13 +16,13 @@ from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 PHOTOS = {
-    "hero": "hero_tb3.jpg",  # Bayraktar TB3, Ata Barış, CC BY-SA 4.0
-    "akinci": "akinci.jpg",  # Bayraktar Akıncı, CeeGee, CC BY-SA 4.0
+    "hero": "kizilelma_hero.jpg",  # Bayraktar Kızılelma on TCG Anadolu, Ata Barış, CC BY-SA 4.0 (05M)
+    "login": "kizilelma_login.jpg",  # Bayraktar Kızılelma at Teknofest 2023, Erişim, CC BY 4.0 (05M)
 }
-# Short credit lines shown under a photograph (CC BY-SA 4.0 requires author and licence).
+# Short credit lines shown under a photograph (both licences require the author and the licence).
 CREDITS = {
-    "hero": "Bayraktar TB3 · Ata Barış · CC BY-SA 4.0",
-    "akinci": "Bayraktar Akıncı · CeeGee · CC BY-SA 4.0",
+    "hero": "Bayraktar Kızılelma · Ata Barış · CC BY-SA 4.0",
+    "login": "Bayraktar Kızılelma · Erişim · CC BY 4.0",
 }
 LOGO = "baykar_logo.svg"
 

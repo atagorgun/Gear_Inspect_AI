@@ -1,4 +1,4 @@
-# 05M — Visual identity: KIZILELMA photographs (package P2, not started)
+# 05M — Visual identity: KIZILELMA photographs (package P2, done 2026-12-23)
 
 User decisions 2026-12-23:
 - the TB3 and AKINCI photographs are replaced with KIZILELMA photographs;
@@ -29,3 +29,17 @@ Not proposed:
    `docs/DEPENDENCIES.md` and Settings > System. Show a short credit under the photograph.
 4. Replace `hero_tb3.jpg` and `akinci.jpg`, and remove their attribution entries.
 5. Change no other part of the 05L design.
+
+## Done (2026-12-23; the user asked Claude to choose)
+- **Home hero:** candidate 1, `kizilelma_hero.jpg`, CC BY-SA 4.0, Ata Barış. Side view on the deck;
+  the same series as the former TB3 photograph. The visitors on the left fall under the navy fade of
+  the hero.
+- **Sign-in:** candidate 3, `kizilelma_login.jpg`, CC BY 4.0, Erişim. Clean apron with no crowd. The
+  crop anchor changed from 0.65 to 0.45 so the aircraft is centred; the tow tractor stays in the dark
+  fade at the bottom.
+- Fetched once from Wikimedia Commons as the 1920 px renditions, resized to 1600 px and re-encoded.
+  - SHA-256 `kizilelma_hero.jpg`: `995450a0a15ce16c…`
+  - SHA-256 `kizilelma_login.jpg`: `5ff5c092b72e486d…`
+- `hero_tb3.jpg` and `akinci.jpg` were removed; ATTRIBUTION, DEPENDENCIES and the licence collection
+  were updated.
+- No other UI change: same layout, same fade and the same credit position.

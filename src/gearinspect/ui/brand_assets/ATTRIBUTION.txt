@@ -10,20 +10,23 @@ baykar_logo.svg
   Source: official Baykar website (https://baykartech.com, site logo file).
   Trademark of Baykar. Shipped unmodified (recoloured only at render time).
 
-hero_tb3.jpg
-  "Bayraktar TB3 on the runway of TCG Anadolu - 1" by Ata Barış, 17 April 2023 (own work).
-  https://commons.wikimedia.org/wiki/File:Bayraktar_TB3_on_the_runway_of_TCG_Anadolu_-_1.jpg
+kizilelma_hero.jpg (Home page)
+  "Bayraktar Kızılelma on the deck of TCG Anadolu (L-400) - 1" by Ata Barış, 17 April 2023 (own work).
+  https://commons.wikimedia.org/wiki/File:Bayraktar_K%C4%B1z%C4%B1lelma_on_the_deck_of_TCG_Anadolu_(L-400)_-_1.jpg
   Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
   https://creativecommons.org/licenses/by-sa/4.0/
   Changes: resized to 1600 px wide and re-encoded as JPEG. The adapted file is
   shared under the same licence (CC BY-SA 4.0).
 
-akinci.jpg
-  "Bayraktar Akıncı TurkishArmy Teknofest2021 (1)" by CeeGee, 24 September 2021 (own work).
-  https://commons.wikimedia.org/wiki/File:Bayraktar_Ak%C4%B1nc%C4%B1_TurkishArmy_Teknofest2021_(1).jpg
-  Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
-  https://creativecommons.org/licenses/by-sa/4.0/
-  Changes: resized to 1600 px wide and re-encoded as JPEG. The adapted file is
-  shared under the same licence (CC BY-SA 4.0).
+kizilelma_login.jpg (sign-in screen)
+  "Bayraktar Kizilelma UCAV at Teknofest 2023 in Istanbul" by Erişim, 29 April 2023
+  (a crop of "Teknofest İstanbul 2023.jpg" by the same author, uploaded by AeroNautiKinetic).
+  https://commons.wikimedia.org/wiki/File:Bayraktar_Kizilelma_UCAV_at_Teknofest_2023_in_Istanbul.jpg
+  Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
+  https://creativecommons.org/licenses/by/4.0/
+  Changes: resized to 1600 px wide and re-encoded as JPEG.
+
+Earlier photographs (Bayraktar TB3 by Ata Barış, Bayraktar Akıncı by CeeGee) were removed in
+05M (user decision 2026-12-23).
 
 No file here is downloaded at runtime.

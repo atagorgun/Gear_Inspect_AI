@@ -184,7 +184,7 @@ Baykar product).
 `tests/test_05a_shell.py::test_every_page_fits_common_screens` on Linux and Windows CI.
 
 ### 05L revision 2 (2026-12-22)
-- **Sign-in** (`ui/login.py`, `app/session.py`): photo panel (Bayraktar Akıncı, credit) with blueprint
+- **Sign-in** (`ui/login.py`, `app/session.py`): photo panel (Bayraktar Kızılelma, credit; 05M) with blueprint
   texture and the wordmark; form with first name, last name, password (hidden, show/hide button), TR/EN,
   Enter signs in, errors in a red banner. Prototype only (shared password); not authentication.
 - **User menu** in the header (top right): the signed-in name, "Change user", "Sign out". Home greets the user.

@@ -576,3 +576,103 @@ Scope now:
 - The priority is fixing the open issues of the Ollama integration and finishing 05K.
 - The existing architecture is kept so later integrations stay easy: the `AIProvider` interface, typed
   read-only tools, model-independent storage, and validation per model.
+
+## 2026-12-23 — Product goal, scope and roadmap revision (user decision)
+
+**Status of 05K.**
+- The build63 short diagnosis passed (`model_ok=true`).
+- In the targeted commentary quality check (`--ai-quality`), only one of six scenarios met every
+  measure.
+- The AI integration is kept, but the engineering commentary is **not complete**.
+
+Open problems:
+- **AI-Q1:** the model gives a summary of the measurements instead of an engineering commentary.
+- **AI-Q2:** the model does not produce the sections the commentary requires (interpretation,
+  hypotheses, uncertainties, checks).
+
+These are carried to the engineering evaluation task (06D), not solved by more 05K revisions.
+
+**Product goal.** GearInspect AI is not only a report reader with an OK/NOK result. Its goal is a
+sourced engineering evaluation for gear quality control. It stays decision support: no automatic
+acceptance.
+
+**1. Visual identity.**
+- The TB3 (named "TB2" in the request) and AKINCI photographs are replaced with KIZILELMA photographs.
+- Only real photographs whose use is permitted (a licence or written permission) are used.
+- The professional design language of 05L is kept.
+
+**2. Measuring devices.**
+- Höfler and Wenzel join Klingelnberg and Gleason.
+- The user selects the device brand before a new analysis. The reader and the parameter mapping of
+  that brand then run.
+- All four brands use the common data model. Original values, symbols and sources are kept.
+- A format without a real sample is never shown as supported.
+- The Reference Data Archive accepts reports of all four brands; the user will soon add many real
+  reports there.
+- Real reports stay on the user's computer: never in the repository or in the cloud coding context
+  (CLAUDE.md rule 8).
+
+**3. Parameter display.**
+- Raw codes (F_ALPHA, FH_ALPHA, …) are not shown to users.
+- Symbols are shown with the correct case, Greek letters and subscripts. Each parameter has a
+  Turkish and an English name and a short description.
+- Parameters are grouped: profile, helix, pitch, runout, tooth thickness and others.
+- One shared display system is used in the analysis screen, Excel, AI answers and statistics.
+- Database ids stay unchanged.
+
+**4. Decision engine.**
+- Three layers are shown separately: conformity to the report limits, conformity to the drawing
+  requirements, and the final human decision.
+- A reliably read value inside its tolerance under the defined decision rule is OK; outside it is
+  NOK.
+- Values that cannot be verified, are missing or conflict are named explicitly.
+- A single missing value must not turn every other measurement into review required.
+- The measurement uncertainty and the decision rule applied are visible.
+
+Compatibility with CLAUDE.md rule 4 (open, to confirm with the user):
+- Per-measurement verdicts are already independent.
+- A missing mandatory parameter blocks only the *overall* OK.
+- Planned meaning: each measurement keeps its own verdict; the overall verdict states "not
+  complete" with the missing items listed. It never becomes OK while a critical item is unknown.
+
+**5. Engineering evaluation (AI).**
+- The AI does more than restate results. It evaluates the report, the drawing, the standards and
+  past cases together.
+- Separate sections:
+  - possible causes of a nonconformity;
+  - information needed to assess rework feasibility;
+  - alternative correction options;
+  - additional checks.
+- With insufficient data the AI never invents recoverability, machining amounts or process
+  instructions.
+- The AI never changes the decision engine and has no part acceptance authority.
+
+Scope change: REQUIREMENTS listed "manufacturing recommendations" as a non-goal. Correction options
+now become decision support. They are only listed from sourced knowledge (library, validated cases,
+engineer notes), are marked as options, and never become instructions.
+
+**6. Knowledge and past cases.**
+- Three stores are kept separate:
+  - the reader validation archive (05G);
+  - the technical library (authorized standards and books);
+  - past engineering cases.
+- A part's drawing, several measurement reports, the authorized engineer's evaluation and any
+  measurements after rework can be linked.
+- Each item keeps its source, document revision, verification state and part identity.
+- Development (training) data and independent test data can be split by part.
+- No model training in the first phase. A local RAG is built; fine-tuning is evaluated later.
+- No real company data goes to GitHub.
+
+**7. Excel.**
+- The design is redone: simple, coloured, professional and printable.
+- Sheets: summary, critical findings, all measurements, drawing comparison, AI evaluation, sources.
+- Colours: OK green, NOK red, unverified or missing data yellow or grey. Status is also shown as text,
+  as required for accessibility.
+- Real engineering symbols, descriptions and units are used.
+- Excel is produced with AI off. A commentary that was not produced is never shown as one.
+
+**8. Model independence.**
+- Qwen3.5 4B is only the current test model, and the program is not limited to its abilities.
+- The provider architecture is kept for stronger models, other local runtimes and in-house AI
+  services that later pass a security review.
+- Each model's capabilities and validation results are recorded separately.

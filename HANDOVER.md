@@ -97,6 +97,23 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
 - The assistant is read-only (no write tool, read-only connection) and never writes the conversation
   anywhere; since 05L the chat is kept in memory for the session only.
 
+### Revised order (user decision 2026-12-23)
+The product goal and scope changed (`docs/DECISIONS.md` "Product goal, scope and roadmap revision",
+REQUIREMENTS R26–R33). The new order is in `docs/ROADMAP.md` "Revised order":
+1. 05K close-out (docs only, PR #23);
+2. 04D-1 device brand selection and archive (four brands);
+3. 05N parameter display system;
+4. 04E verdict layers and decision rule;
+5. 05O Excel redesign;
+6. 05M KIZILELMA visual identity (whenever the images are available);
+7. 04D-2 Klingelnberg/Gleason with real reports;
+8. 04D-3/4 Höfler and Wenzel readers (after real samples);
+9. 06C knowledge and case infrastructure with local RAG;
+10. 06D engineering evaluation;
+11. final UI/UX review, then S7.
+
+The older order above is history.
+
 ## 4. Not completed
 - 05K is in progress in its own PR. Automated parts are done: `--ai-check`, upgrade and AI-state
   integration tests, performance and disk figures, `docs/MANUAL_TEST_05K.md`.
@@ -118,6 +135,10 @@ AI rules for the 06 tasks (`tasks/06_local_ai.md`):
   - the filled scoring form;
   - the Windows manual check (`docs/MANUAL_TEST_05K.md`, section C is new).
 - **Open:** the low-RAM issue on the test PC (the model must not slow the computer during analyses).
+- **Build62/63 (2026-12-23):** the short diagnosis passed (two questions and the commentary from the
+  model). The commentary quality check met every measure in one scenario of six. Open problems AI-Q1
+  (measurement summary instead of a commentary) and AI-Q2 (required sections missing) are carried to
+  06D. The engineering commentary is **not** marked complete.
 - S7, 06C and the final UI/UX review are not started. 04D is suspended.
 
 ## 5. Next task and how to start it

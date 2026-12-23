@@ -72,3 +72,24 @@ Rules for all AI work:
   installs models and reviews their licences.
 
 - The old S5 task file `tasks/05_archive_batch_review.md` is kept for history and superseded.
+
+## Revised order (2026-12-23, user decision; `docs/DECISIONS.md` "Product goal, scope and roadmap revision")
+Product goal: a sourced engineering evaluation for gear quality control (R26). Every task below is
+its own PR with a Windows EXE and a manual guide. A task starts only on the user's go-ahead.
+
+| # | Task | Content | Depends on | Blocked by (user input) |
+|---|---|---|---|---|
+| 1 | **05K close-out** (PR #23) | Docs only: build62/63 results, open problems AI-Q1 and AI-Q2, the decisions of 2026-12-23. The engineering commentary is not marked complete. Merge on approval. | — | build63 `ai_quality.md`/`.json` (to record the failed measures) |
+| 2 | **04D-1** Device brand selection and archive | Brand chosen before an analysis (Klingelnberg, Gleason, Höfler, Wenzel); routing to that brand's reader (the frozen registry is opened under 04D); Höfler and Wenzel shown as "no reader yet, archive only"; the Reference Data Archive accepts all four brands. | 05K | — |
+| 3 | **05N** Parameter display system | One catalogue of symbol (case, Greek letters, subscripts), TR/EN name, short description and group, used by the screen, Excel, AI and statistics. Database ids unchanged. | 05K | engineer review of names, descriptions, groups and notation |
+| 4 | **04E** Verdict layers and decision rule | Report-limit, drawing and human layers shown separately; per-measurement verdicts never pulled into review by an unrelated missing value; missing, unverified and conflicting items named; decision rule and uncertainty visible. CLAUDE.md rule 4 kept. | 05N | company decision rule and uncertainty source |
+| 5 | **05O** Excel redesign | Sheets: summary, critical findings, all measurements, drawing comparison, AI evaluation, sources; colours with status text; works with AI off. | 05N, 04E | layout preferences |
+| 6 | **05M** Visual identity | KIZILELMA photographs (licence or written permission). Independent: done as soon as the images are available. | — | images and permission |
+| 7 | **04D-2** Klingelnberg and Gleason with real reports | Open items K1–K7 and G1–G7 on the reports the user adds to the archive; independent validation by part. | 04D-1 | real reports in the local archive |
+| 8 | **04D-3 / 04D-4** Höfler and Wenzel readers | One reader per brand, only after real samples; until then not shown as supported. | 04D-1, 05N | real samples, layout export |
+| 9 | **06C** Knowledge and case infrastructure | Three separate stores; part-level case links; provenance; split by part; local RAG over the technical library; no training. | 04D-1, 05G, 05K | authorized library documents; first cases |
+| 10 | **06D** Engineering evaluation | Sections: causes, information for rework feasibility, correction options (sourced), checks; quality gate `--ai-quality` extended; capability record per model; solves AI-Q1/AI-Q2. | 06C, 05N, 04E | model/hardware choice for a stronger model |
+| 11 | Final UI/UX review, then S7 pilot | As planned. | all | — |
+
+06C reading assistance (AI-assisted document reading) stays tied to 04D and to real reference data,
+as decided before.

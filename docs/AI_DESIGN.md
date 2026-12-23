@@ -30,6 +30,35 @@ The program depends on no particular model or runtime. Decision: `docs/DECISIONS
 - **No fine-tuning or training** in the first phase. Knowledge enters only through retrieval with
   sources: the knowledge base, engineer feedback, validated past cases and, in 06C, local RAG.
 
+## Engineering evaluation target (user decision 2026-12-23)
+- **Goal:** the assistant gives a sourced engineering evaluation, not a restatement of results. It
+  uses the measurement report, the drawing, the technical library and past cases together (06C, 06D).
+- **Sections, kept separate:**
+  - interpretation;
+  - possible causes (hypotheses);
+  - information needed to assess rework feasibility;
+  - alternative correction options;
+  - additional checks;
+  - uncertainties.
+- **Correction options** come only from sourced knowledge: library documents, validated cases,
+  reviewed engineer notes. Each is shown with its source and status and stays an option. There are
+  no machining amounts, no process instructions and no recoverability claim when data is
+  insufficient. The engine and the verdicts are unchanged; the AI has no acceptance authority.
+- **Open after 05K (build63):**
+  - AI-Q1: the test model gives a measurement summary instead of a commentary;
+  - AI-Q2: it does not produce the required sections.
+
+  The commentary is not marked complete. 06D addresses both. Options to evaluate there: retrieval
+  context (06C), smaller per-section requests, and stronger models chosen by the user.
+- **Model independence:** the current 4B model is a test model only. No design, schema or prompt is
+  limited to its abilities. A capability profile is recorded per model and digest (`--ai-diagnose`,
+  `--ai-quality`, `--ai-check`). In-house AI services remain possible after a security review.
+- **Knowledge stores** (06C): the reader validation archive (05G), the technical library and the
+  engineering cases are separate stores. A case links the part's drawing, its reports, the engineer's
+  evaluation and any post-rework measurements, with source, revision, verification state and part
+  id. Development and independent test data are split by part. Local RAG only, with no training in
+  the first phase.
+
 ## Explanation contract
 Input: verified result IDs, normalized values, provenance, coverage, declared policy, optional graph findings and retrieved excerpts. Output: short summary, per-issue rationale, proposed checks, limitations and citation IDs. Validate citations against supplied records; reject ungrounded numbers/claims and contradictory verdicts. If AI unavailable/invalid, render deterministic explanation templates. AI never writes measurements, rules, approvals, database or external files directly. Candidate extractions enter verification workflow. No arbitrary code/SQL/shell; allowlisted read-only typed tools with bounded results.
 

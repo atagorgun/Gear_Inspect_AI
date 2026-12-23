@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
@@ -22,6 +22,7 @@ from gearinspect.domain.enums import SourceKind
 from gearinspect.domain.gear_data import apply_corrections
 from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, DecisionPolicy, Document
 from gearinspect.ocr.tesseract import OcrCancelled, OcrProvider, OcrSettings
+from gearinspect.parsers import devices
 from gearinspect.parsers.base import SourceContext, UnsupportedCode, UnsupportedDocument
 from gearinspect.parsers.ocr_fallback import (
     OcrOutcome,
@@ -38,6 +39,7 @@ from gearinspect.parsers.drawing_synthetic import (
     is_synthetic_drawing,
 )
 from gearinspect.parsers.pdf_text import PdfError, PdfText, extract_text
+from gearinspect.parsers.devices import DeviceBrand
 from gearinspect.parsers.registry import detect
 from gearinspect.persistence.drawing_repository import DrawingRepository, reader_version
 from gearinspect.persistence.repository import Repository
@@ -297,11 +299,25 @@ def analyze_pdf(
     progress: Callable[[Stage], None] = lambda _stage: None,
     ocr: OcrProvider | None = None,
     drawing: Path | None = None,
+    brand: DeviceBrand | str | None = None,
 ) -> JobOutcome:
-    """Analyse a report; with ``drawing`` also evaluate the drawing requirements in the same run."""
+    """Analyse a report; with ``drawing`` also evaluate the drawing requirements in the same run.
+
+    ``brand`` (Task 04D-1): the measuring-device brand the user selected. Only that brand's readers
+    (and the SYNTHETIC test format) may read the report; a brand without a reader stops before
+    anything is stored, and a report in another brand's layout stops with BRAND_MISMATCH. None keeps
+    the automatic detection of earlier versions (tools, older callers).
+    """
     cancel = cancel or CancelToken()
     doc_id: UUID | None = None
     reused = False
+    selected: DeviceBrand | None = None
+    if brand is not None:
+        selected = devices.parse_brand(brand)
+        if selected is None:
+            return JobOutcome(JobStatus.FAILED, devices.BRAND_UNKNOWN)
+        if not devices.profile(selected).has_reader:
+            return JobOutcome(JobStatus.FAILED, devices.BRAND_NO_READER)
 
     def step(stage: Stage) -> None:
         if cancel.cancelled:
@@ -320,7 +336,12 @@ def analyze_pdf(
                                detect_stage=Stage.DETECTING_FORMAT)
         doc_id, reused, pdf, ocr_outcome = (imported.document_id, imported.reused, imported.pdf,
                                             imported.ocr_outcome)
-        detection = detect(pdf)
+        detection = detect(pdf) if selected is None else detect(pdf, devices.adapters_for(selected))
+        if detection.adapter is None and selected is not None and pdf.has_text:
+            other = detect(pdf)  # only to say that the report belongs to another brand; never used to read
+            if other.probe is not None and devices.brand_of_vendor(other.probe.vendor) not in (None, selected):
+                return JobOutcome(JobStatus.FAILED, devices.BRAND_MISMATCH, document_id=doc_id,
+                                  reused_document=reused, warnings=ocr_outcome.warnings if ocr_outcome else ())
         if detection.adapter is None:
             code = str(detection.unsupported)
             if detection.unsupported is UnsupportedCode.NO_TEXT_LAYER and not imported.ocr_available:
@@ -336,6 +357,9 @@ def analyze_pdf(
         extraction = detection.adapter.extract_with_source(pdf, doc_id, _source(imported, ocr, cancel))
         if ocr_outcome is not None and ocr_outcome.used_ocr:
             extraction = apply_ocr_trust_policy(extraction, ocr_outcome.warnings)
+        if selected is not None and extraction.report_info is not None:
+            extraction = replace(extraction, report_info=replace(extraction.report_info,
+                                                                 selected_brand=selected.value))
 
         drawing_extraction: DrawingExtraction | None = None
         if drawing is not None:

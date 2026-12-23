@@ -86,7 +86,7 @@ def verify_layout() -> None:
         "icons (Lucide)": internal / "gearinspect" / "ui" / "icons" / "house.svg",
         "icon license": internal / "gearinspect" / "ui" / "icons" / "LICENSE-lucide.txt",
         "brand logo": internal / "gearinspect" / "ui" / "brand_assets" / "baykar_logo.svg",
-        "brand photo": internal / "gearinspect" / "ui" / "brand_assets" / "hero_tb3.jpg",
+        "brand photo": internal / "gearinspect" / "ui" / "brand_assets" / "kizilelma_hero.jpg",
         "brand attribution": internal / "gearinspect" / "ui" / "brand_assets" / "ATTRIBUTION.txt",
     }
     missing = [f"{label}: {path.relative_to(ROOT)}" for label, path in required.items() if not path.is_file()]

@@ -44,7 +44,7 @@ class BrandPanel(QWidget):
         self.tagline = QLabel()
         self.tagline.setObjectName("loginTagline")
         self.tagline.setWordWrap(True)
-        self.credit = QLabel(branding.CREDITS["akinci"])
+        self.credit = QLabel(branding.CREDITS["login"])
         self.credit.setObjectName("loginCredit")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 30, 28, 16)
@@ -60,7 +60,7 @@ class BrandPanel(QWidget):
         painter = QPainter(self)
         rect = QRectF(self.rect())
         painter.fillRect(rect, QColor(t.navy))
-        branding.draw_cover(painter, rect, "akinci", 0.65)
+        branding.draw_cover(painter, rect, "login", 0.45)  # 05M: aircraft centred in the panel
         fade = QLinearGradient(0, rect.bottom(), 0, rect.top())
         navy = QColor(t.navy)
         fade.setColorAt(0.0, navy)

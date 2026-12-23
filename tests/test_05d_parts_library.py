@@ -375,6 +375,7 @@ def test_start_analysis_from_card_links_the_new_run(s2_context, qapp):
 
     ctx, service = s2_context
     window = mw.MainWindow(Translator("tr"), service, data_dir=str(ctx.paths.root), schema_version="x")
+    window.new_analysis.brand.set_brand("KLINGELNBERG")  # 04D-1: brand chosen first
     try:
         assert mw.PAGE_KEYS[mw.PARTS] == "nav.parts"
         window.nav.setCurrentRow(mw.PARTS)
@@ -403,6 +404,7 @@ def test_start_analysis_does_not_link_a_report_of_another_part(s2_context, qapp)
 
     ctx, service = s2_context
     window = mw.MainWindow(Translator("en"), service, data_dir=str(ctx.paths.root), schema_version="x")
+    window.new_analysis.brand.set_brand("KLINGELNBERG")  # 04D-1: brand chosen first
     try:
         window.nav.setCurrentRow(mw.PARTS)
         page = window.parts

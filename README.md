@@ -63,7 +63,7 @@ Hazır örnekler `examples/` klasöründedir. Ayrıca kendiniz sentetik test PDF
 .\.venv\Scripts\python.exe -m gearinspect.synthetic sentetik_nok_tr.pdf --scenario nok --language tr
 ```
 Senaryolar: `ok`, `nok`, `disagreement` (cihaz ile program farklı), `missing` (zorunlu parametre eksik); diller: `tr`, `de`, `en`.
-- **Yeni analiz**: "Ölçüm PDF'i seç" veya PDF'i sürükleyip bırakın, "Analizi başlat". İşlem arka planda çalışır; aşama gösterilir, "İptal" ile durdurulabilir (iptalde analiz kaydedilmez).
+- **Yeni analiz**: Önce ölçüm cihazı markasını seçin (Klingelnberg, Gleason, Höfler, Wenzel; varsayılan yok). Rapor yalnızca seçilen markanın okuyucusuyla okunur; başka bir markanın düzenindeki rapor `BRAND_MISMATCH` ile durur. Höfler ve Wenzel için henüz okuyucu yoktur (gerçek örnek görülmedi): analiz başlatılamaz, raporlar Referans Veri Arşivi'ne eklenebilir. Sonra "Ölçüm PDF'i seç" veya PDF'i sürükleyip bırakın, "Analizi başlat". İşlem arka planda çalışır; aşama gösterilir, "İptal" ile durdurulabilir (iptalde analiz kaydedilmez).
 - **Analizler**: Bir analiz ve satır seçin. Sağda kaynak kanıtı (sayfa, bölge, ham metin) ve PDF sayfasında kırmızı çerçeveli bölge görünür. "Değeri onayla…" / "Değeri düzelt…" yeni bir analiz sürümü oluşturur; önceki analiz değişmez. Ad beyana dayalıdır.
 - **Excel'e aktar…**: Rapor dilini (TR/EN) seçip XLSX kaydedin. Dosya kaydedildikten sonra karar kodları analizle karşılaştırılarak doğrulanır.
 - Desteklenmeyen dosyalar açık bir neden ile reddedilir: bilinmeyen biçim, yalnızca üretici adının geçtiği belgeler (makale, katalog), OCR ile de okunamayan veya OCR kurulu değilken taranmış PDF (`OCR kullanılamıyor`), şifreli/bozuk PDF.

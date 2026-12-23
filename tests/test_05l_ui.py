@@ -65,10 +65,14 @@ def test_brand_assets_are_local_and_attributed(qapp):
         pixmap = branding.photo(name)
         assert not pixmap.isNull() and pixmap.width() <= 1600, name
     text = " ".join(branding.attribution_text().split())
-    for needed in ("CC BY-SA 4.0", "Ata Barış", "CeeGee", "not an officially approved Baykar product"):
+    # 05M: KIZILELMA photographs (CC BY-SA 4.0 by Ata Barış, CC BY 4.0 by Erişim)
+    for needed in ("CC BY-SA 4.0", "CC BY 4.0", "Ata Barış", "Erişim", "not an officially approved Baykar product"):
         assert needed in text
-    for credit in branding.CREDITS.values():
-        assert "CC BY-SA 4.0" in credit
+    assert set(branding.CREDITS) == set(branding.PHOTOS)
+    for key, credit in branding.CREDITS.items():
+        assert "Kızılelma" in credit and branding.PHOTOS[key] in text  # every photo has a full attribution
+        licence = credit.rsplit("·", 1)[1].strip()
+        assert licence in ("CC BY-SA 4.0", "CC BY 4.0") and licence in text
     for language in ("tr", "en"):
         disclaimer = Translator(language).t("brand.disclaimer")
         assert "Baykar" in disclaimer and "GearInspect AI" in disclaimer
@@ -110,6 +114,7 @@ def window(qapp, s2_context):
 
     ctx, service = s2_context
     w = mw.MainWindow(Translator("tr"), service, data_dir=str(ctx.paths.root), schema_version="x")
+    w.new_analysis.brand.set_brand("KLINGELNBERG")  # 04D-1: brand chosen first
     yield w
     w.wait_for_tasks()
     w.settings.wait_for_tasks()

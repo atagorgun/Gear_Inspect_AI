@@ -24,6 +24,7 @@ from gearinspect.localization import Translator
 from gearinspect.persistence.parts_repository import PartRecordError
 
 from .batch_panel import BatchPanel
+from .brand_select import BrandSelector
 from .common import heading
 from .shell import card
 from .svg_icons import icon
@@ -69,6 +70,10 @@ class NewAnalysisPage(QWidget):
         # step 1: measurement report
         self.step_report = QLabel()
         report_card, report = card(self.step_report)
+        # 04D-1: the device brand is chosen before the analysis; there is no default brand
+        self.brand = BrandSelector(tr)
+        self.brand.changed.connect(self._brand_changed)
+        report.addWidget(self.brand)
         self.drop_frame = QFrame()
         self.drop_frame.setObjectName("dropZone")
         self.drop_frame.setMinimumHeight(88)
@@ -185,6 +190,11 @@ class NewAnalysisPage(QWidget):
         layout.addWidget(self.tabs, 1)
         self._update_state()
 
+    def _brand_changed(self) -> None:
+        if self.batch.brand.brand() != self.brand.brand() and not self.batch.running:
+            self.batch.brand.set_brand(self.brand.brand())  # one choice for both tabs
+        self._update_state()
+
     # -- file selection --------------------------------------------------------
     def _choose_file(self) -> None:
         start = self._file.parent if self._file else runtime.examples_dir()  # SYNTHETIC examples by default
@@ -284,7 +294,10 @@ class NewAnalysisPage(QWidget):
         self._file = path
         self._outcome = None
         self._stage = None
-        self._job = AnalysisJob(self._service, path, drawing=self._drawing)
+        brand = self.brand.brand()
+        if brand is None or not self.brand.can_read():  # never analysed without a chosen brand with a reader
+            return
+        self._job = AnalysisJob(self._service, path, drawing=self._drawing, brand=brand.value)
         self._job.progressed.connect(self._on_progress)
         self._job.finished.connect(self._on_finished)
         self._job.start()
@@ -335,8 +348,9 @@ class NewAnalysisPage(QWidget):
         self.select_pdf.setEnabled(not self.running)
         self.add_drawing.setEnabled(not self.running)
         self.clear_drawing.setEnabled(self._drawing is not None and not self.running)
-        self.start.setEnabled(self._file is not None and not self.running and not self.batch.running
-                              and not self.external_busy)
+        self.start.setEnabled(self._file is not None and self.brand.can_read() and not self.running
+                              and not self.batch.running and not self.external_busy)
+        self.brand.setEnabled(not self.running)
         self.select_pdf.setEnabled(not self.running and not self.batch.running)
         self.batch.blocked = self.running or self.external_busy
         self.batch._update_state()
@@ -371,6 +385,7 @@ class NewAnalysisPage(QWidget):
         self.open_history.setText(t("new.open_history"))
         self.stage_label.setText(t("new.stage", stage=t("stage." + self._stage)) if self._stage else "")
         self.result_label.setText(self._outcome_text())
+        self.brand.retranslate()
         self.batch.retranslate()
         self._update_state()
 

@@ -44,6 +44,7 @@ from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
 from gearinspect.persistence.parts_repository import PartRecordError
 from gearinspect.persistence.repository import RunSummary
 
+from .brand_select import brand_label
 from .common import drawing_summary_text, heading, item, limits_text, requirement_text, um
 from .gear_view import (
     GEAR_COLUMNS,
@@ -583,6 +584,8 @@ class HistoryPage(QWidget):
         if info:
             text += "\n" + t("history.report_info", layout=info["layout"] or "—",
                              part=info["part_number_raw"] or "—", language=info["language"] or "—")
+            if info.get("selected_brand"):  # 04D-1: the brand the user chose; the format above is what was read
+                text += "\n" + t("history.selected_brand", brand=brand_label(info["selected_brand"]))
         if snap.get("parent_run_id"):
             text += "\n" + t("history.parent", parent=snap["parent_run_id"][:8])
         if snap["is_synthetic"]:

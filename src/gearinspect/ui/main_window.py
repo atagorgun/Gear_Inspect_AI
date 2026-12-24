@@ -72,6 +72,7 @@ from .new_analysis import NewAnalysisPage
 from .shell import HeaderBar, NavEntry, Sidebar
 from gearinspect.ai.provider import AICancelled
 
+from .ai_test_dialog import AITestDialog
 from .assistant_page import AssistantPage
 from .commentary import CommentaryQueue, status_line
 from .tasks import BackgroundTask
@@ -180,6 +181,7 @@ class SettingsPage(QWidget):
     theme_changed = Signal(str)  # "light", "dark" or "system" (05L rev 2)
     animations_changed = Signal(bool)
     ocr_state = Signal(str)  # "checking", "available", "unavailable" (status bar)
+    ai_test_done = Signal()  # the model is free again after the eight-question test
 
     def __init__(self, tr: Translator, data_dir: str, schema_version: str,
                  service: AnalysisService | None = None) -> None:
@@ -285,6 +287,11 @@ class SettingsPage(QWidget):
         self.ai_save.clicked.connect(self.save_ai_settings)
         self.ai_test = QPushButton()
         self.ai_test.clicked.connect(self.check_ai)
+        self.ai_questions_button = QPushButton()  # the eight questions on a stored analysis, with progress
+        self.ai_questions_button.clicked.connect(self.open_ai_test)
+        self.ai_questions_button.setEnabled(service is not None and bool(data_dir))
+        self._data_dir = data_dir
+        self.ai_test_dialog: AITestDialog | None = None
         self.ai_status = QLabel()
         self.ai_status.setWordWrap(True)
         self.ai_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -303,6 +310,7 @@ class SettingsPage(QWidget):
         ai_buttons = QHBoxLayout()
         ai_buttons.addWidget(self.ai_save)
         ai_buttons.addWidget(self.ai_test)
+        ai_buttons.addWidget(self.ai_questions_button)
         ai_buttons.addStretch(1)
         ai_layout = QVBoxLayout(self.ai_group)
         ai_layout.addLayout(ai_form)
@@ -635,6 +643,22 @@ class SettingsPage(QWidget):
         self._render_ai_unsaved()
         return True
 
+    def open_ai_test(self) -> AITestDialog | None:
+        """One window for the whole session: a running test is shown again, never started twice."""
+        if self._service is None or not self._data_dir:
+            return None
+        if self.ai_test_dialog is None:
+            self.ai_test_dialog = AITestDialog(self._tr, self._service, Path(self._data_dir), self)
+            self.ai_test_dialog.finished_test.connect(self.ai_test_done)
+        self.ai_test_dialog.refresh()
+        self.ai_test_dialog.show()
+        self.ai_test_dialog.raise_()
+        return self.ai_test_dialog
+
+    @property
+    def ai_test_running(self) -> bool:
+        return self.ai_test_dialog is not None and self.ai_test_dialog.running
+
     def check_ai(self) -> BackgroundTask | None:
         if self._service is None:
             return None
@@ -842,6 +866,9 @@ class SettingsPage(QWidget):
         self._render_model_note()
         self.ai_save.setText(t("settings.ai.save"))
         self.ai_test.setText(t("settings.ai.test"))
+        self.ai_questions_button.setText(t("aitest.button"))
+        if self.ai_test_dialog is not None:
+            self.ai_test_dialog.retranslate()
         self.ai_note.setText(t("settings.ai.note"))
         self.ai_status.setText(t(self._ai_text[0], **self._ai_text[1]))
         self.data_folder.retranslate()
@@ -901,6 +928,7 @@ class MainWindow(QMainWindow):
         self.history.ask_assistant_requested.connect(self.ask_about_run)
         # 05K: automatic AI commentary after analyses (opt-in), one at a time, never during an analysis
         self.commentary_queue = CommentaryQueue(service, lambda: self._tr.language, self._ai_idle, self)
+        self.settings.ai_test_done.connect(self.commentary_queue.try_start)
         self.commentary_queue.finished.connect(self._commentary_finished)
         self.new_analysis.job_state_changed.connect(lambda *_a: self.commentary_queue.try_start())
         self.new_analysis.batch_finished.connect(self._batch_commentaries)
@@ -1138,7 +1166,8 @@ class MainWindow(QMainWindow):
     def _ai_idle(self) -> bool:
         """No analysis, batch or AI question running: the model may use the memory now."""
         return not (self.new_analysis.running or self.new_analysis.batch.running or self.assistant.running
-                    or self.history.commentary.running or self.history._explain_task is not None)  # noqa: SLF001
+                    or self.history.commentary.running or self.history._explain_task is not None  # noqa: SLF001
+                    or self.settings.ai_test_running)
 
     def _batch_commentaries(self, items: Any) -> None:
         for item in items:
@@ -1178,6 +1207,8 @@ class MainWindow(QMainWindow):
         self.commentary_queue.wait()
         self.reference.upload.cancel()
         self.reference.upload.wait()
+        if self.settings.ai_test_dialog is not None:
+            self.settings.ai_test_dialog.shutdown()
         self.settings.wait_for_tasks()
         self.history.wait_for_tasks()
         self.drawings.wait_for_tasks()
@@ -1191,6 +1222,8 @@ class MainWindow(QMainWindow):
         busy = []
         if self.new_analysis.running:
             busy.append("session.busy.analysis")
+        if self.settings.ai_test_running:
+            busy.append("session.busy.ai_test")
         if self.new_analysis.batch.running:
             busy.append("session.busy.batch")
         if self.reference.upload.running:

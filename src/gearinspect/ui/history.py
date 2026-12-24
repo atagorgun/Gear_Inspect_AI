@@ -32,9 +32,9 @@ from PySide6.QtWidgets import (
 
 from gearinspect.app.session import author as session_author
 from gearinspect.ai.provider import AICancelled
-from gearinspect.app import analysis_list, verdict_layers
+from gearinspect.app import analysis_list, measurement_view, verdict_layers
 from gearinspect.app.analysis_list import RunFilter, RunRow
-from gearinspect.app.corrections import CorrectionError
+from gearinspect.app.corrections import Changes, CorrectionError
 from gearinspect.app.drawings import GearDataReviewError, RequirementReviewError
 from gearinspect.app.pipeline import JobStatus
 from gearinspect.app.services import AnalysisService
@@ -48,9 +48,9 @@ from gearinspect.persistence.parts_repository import PartRecordError
 from gearinspect.persistence.repository import RunSummary
 
 from . import param_display
-from .brand_select import brand_label
-from .common import drawing_summary_text, heading, item, layer_counts_text, layer_verdict_text, layers_text, \
-    limits_text, requirement_text, um
+from .common import FINAL_TONE, NUMERIC_TONE, device_info_text, distance_text, drawing_summary_text, \
+    final_tooltip, heading, item, layer_counts_text, layer_verdict_text, layers_text, limits_text, \
+    feedback_text, numeric_summary_text, requirement_text, tone_item
 from .gear_view import (
     GEAR_COLUMNS,
     NO_VALUE as _NO_VALUE,
@@ -64,7 +64,7 @@ from .gear_view import (
 from .analysis_filters import ArchiveDialog, FilterPanel, LabelsDialog
 from gearinspect.app import reading_summary
 
-from .dialogs import ExplanationDialog, GearValueDialog, ReviewDialog, explanation_text
+from .dialogs import ExplanationDialog, GearValueDialog, MeasurementDialog, ReviewDialog, ToothDialog, explanation_text
 from .pdf_viewer import PdfViewer, ViewerWindow, open_viewer_window
 from .svg_icons import icon
 from .commentary import CommentaryPanel
@@ -120,9 +120,11 @@ class VerdictCard(QFrame):
         set_tone(self, _tone(code))
         self.note.setText(note)
 
+
+# P4: three separate views per measurement: numeric comparison, data state, final decision
 RESULT_COLUMNS = ("results.col.parameter", "results.col.group", "results.col.tooth", "results.col.flank", "results.col.raw",
-                  "results.col.limits", "results.col.device", "results.col.nominal",
-                  "results.col.verdict", "results.col.margin", "results.col.reasons")
+                  "results.col.limits", "results.col.device", "results.col.numeric", "results.col.usage",
+                  "results.col.remaining", "results.col.data", "results.col.final", "results.col.reasons")
 DRAWING_COLUMNS = ("results.col.parameter", "results.col.flank", "drawing.col.requirement",
                    "drawing.col.limits", "drawing.col.state", "results.col.raw", "drawing.col.report_limits",
                    "results.col.verdict", "results.col.reasons")
@@ -202,7 +204,7 @@ class HistoryPage(QWidget):
         self.summary.setWordWrap(True)
         self.results_table = QTableWidget(0, len(RESULT_COLUMNS))
         self.results_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.results_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.results_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)  # P4: bulk confirm
         self.results_table.itemSelectionChanged.connect(self._on_select_row)
         self._symbols = param_display.SymbolDelegate(self)  # 05N: real subscripts in the parameter column
         self.results_table.setItemDelegateForColumn(0, self._symbols)
@@ -282,6 +284,11 @@ class HistoryPage(QWidget):
         self.confirm_button.clicked.connect(lambda: self._review("confirm"))
         self.correct_button = QPushButton()
         self.correct_button.clicked.connect(lambda: self._review("correct"))
+        # P4: a tooth number for one table column, and confirming several selected values at once
+        self.assign_tooth_button = QPushButton()
+        self.assign_tooth_button.clicked.connect(self._assign_tooth_clicked)
+        self.bulk_confirm_button = QPushButton()
+        self.bulk_confirm_button.clicked.connect(self._bulk_confirm_clicked)
         self.export_language = QComboBox()
         self.export_language.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         for code in SUPPORTED_LANGUAGES:
@@ -359,7 +366,8 @@ class HistoryPage(QWidget):
         # only the actions of the open tab are shown (report values, drawing requirements, gear data)
         actions = QVBoxLayout()
         self._action_rows: list[QWidget] = []
-        for group in ((self.confirm_button, self.correct_button, self.cross_check_button),
+        for group in ((self.confirm_button, self.correct_button, self.assign_tooth_button, self.bulk_confirm_button,
+                       self.cross_check_button),
                       (self.confirm_requirement_button,),
                       (self.confirm_gear_button, self.correct_gear_button, self.add_gear_button)):
             holder = QWidget()
@@ -609,11 +617,12 @@ class HistoryPage(QWidget):
         if sv["nominal_only"]:
             text += "\n" + t("history.nominal_only")
         info = snap.get("report_info")
+        text += "\n" + device_info_text(self._tr, measurement_view.device_info(snap))  # P4: each from its source
         if info:
             text += "\n" + t("history.report_info", layout=info["layout"] or "—",
                              part=info["part_number_raw"] or "—", language=info["language"] or "—")
-            if info.get("selected_brand"):  # 04D-1: the brand the user chose; the format above is what was read
-                text += "\n" + t("history.selected_brand", brand=brand_label(info["selected_brand"]))
+        views = {v.observation_id: v for v in self._service.measurement_views(self._selected_id)}
+        text += "\n" + numeric_summary_text(self._tr, measurement_view.summarise(list(views.values())))
         reading = reading_summary.summarise(snap)  # 04F: what was read, kept apart from what is right
         if reading.partial or reading.expected is not None:
             text += "\n" + t("history.reading", read=reading.read, unread=reading.unread, pending=reading.pending,
@@ -640,6 +649,7 @@ class HistoryPage(QWidget):
                 parameter.setText(f"{parameter.text()} [{sub}]")
                 parameter.setData(param_display.HTML_ROLE, f"{parameter.data(param_display.HTML_ROLE)} [{escape(sub)}]")
             self.results_table.setItem(i, 0, parameter)
+            view = views.get(o["id"])
             values = (
                 param_display.group_name(self._tr, r["parameter_id"]),
                 "" if o["tooth"] is None else str(o["tooth"]),
@@ -647,13 +657,19 @@ class HistoryPage(QWidget):
                 f"{o['raw_value'] or '—'} {o['raw_unit'] or ''}".strip(),
                 limits_text(r["evaluated_bound"]),
                 t("device." + r["device_result"]),
-                t("verdict." + r["nominal_verdict"]) if r["nominal_verdict"] else "—",
-                t("verdict." + r["verdict"]),
-                um(r["margin"]["value"]) if r["margin"] else "—",
+                t("numeric." + view.numeric) if view else "—",
+                f"%{view.usage_pct}" if view and view.usage_pct is not None else "—",
+                distance_text(self._tr, view) if view else "—",
+                ", ".join(t("data." + d) for d in view.data) if view else "—",
+                t("final." + view.final) if view else t("verdict." + r["verdict"]),
                 "; ".join(t("reason." + c) for c in r["reason_codes"]),
             )
             for j, v in enumerate(values, start=1):
                 self.results_table.setItem(i, j, item(v))
+            if view is not None:
+                tone_item(self.results_table.item(i, 7), NUMERIC_TONE.get(view.numeric))
+                tone_item(self.results_table.item(i, 11), FINAL_TONE.get(view.final))
+                self.results_table.item(i, 11).setToolTip(final_tooltip(self._tr, view))
             if o["id"] == self._selected_obs:
                 self.results_table.selectRow(i)
         self.results_table.resizeColumnsToContents()
@@ -923,6 +939,8 @@ class HistoryPage(QWidget):
         if gear is not None:  # a gear data field: evidence of the value on the drawing
             self.correct_button.setEnabled(False)
             self.confirm_button.setEnabled(False)
+            self.assign_tooth_button.setEnabled(False)
+            self.bulk_confirm_button.setEnabled(False)
             self.cross_check_button.setEnabled(False)
             self.confirm_requirement_button.setEnabled(False)
             self._render_gear_evidence(gear)
@@ -932,11 +950,15 @@ class HistoryPage(QWidget):
         if req is not None:  # a drawing row: evidence of the requirement on the drawing
             self.correct_button.setEnabled(False)
             self.confirm_button.setEnabled(False)
+            self.assign_tooth_button.setEnabled(False)
+            self.bulk_confirm_button.setEnabled(False)
             self.cross_check_button.setEnabled(False)
             self._render_requirement_evidence(req)
             return
         self.correct_button.setEnabled(o is not None)
         self.confirm_button.setEnabled(o is not None and o["value"] is not None)
+        self.assign_tooth_button.setEnabled(o is not None and o.get("scope") == "TOOTH" and bool(o.get("evidence")))
+        self.bulk_confirm_button.setEnabled(len(self.selected_observations()) > 1)
         if o is None:
             self.evidence_text.setText(t("evidence.select_row"))
             return
@@ -1059,6 +1081,13 @@ class HistoryPage(QWidget):
     def _review(self, mode: str) -> None:
         o = self._observation()
         if o is None or self._selected_id is None:
+            return
+        if mode == "correct":  # P4: value, unit, tooth, flank, scope, parameter and printed limits
+            edit = MeasurementDialog(self._tr, o, param_display.choices(self._tr), self,
+                                     cell_image=self.evidence_crop(o))
+            if edit.exec() == QDialog.DialogCode.Accepted:
+                v = edit.values()
+                self.apply_changes(v["changes"], author=v["author"], reason=v["reason"])
             return
         dialog = ReviewDialog(self._tr, mode, f"{param_display.text(self._tr, o['parameter_id'], o.get('raw_label'))}: {o['raw_value'] or '—'} {o['raw_unit'] or ''}",
                               self, ocr_context=self.ocr_context(o), cell_image=self.evidence_crop(o))
@@ -1300,10 +1329,118 @@ class HistoryPage(QWidget):
         except CorrectionError as exc:
             self._show_message(self._tr.t("review.invalid", detail=str(exc)))
             return None
-        self._show_message(self._tr.t("review.saved", run=str(new_run.id)[:8]))
-        self._selected_id, self._selected_obs = str(new_run.id), None
-        self.run_created.emit(str(new_run.id))
+        self._open_new_version(new_run, o["id"], "feedback.confirmed" if mode == "confirm" else "feedback.corrected")
         return str(new_run.id)
+
+    # -- P4: corrections of any field, a tooth number per column, confirming many -------------------
+    def apply_changes(self, changes: dict[str, Any], *, author: str, reason: str) -> str | None:
+        """Correct the selected measurement (only the given fields). Returns the new run id."""
+        o = self._observation()
+        if o is None or self._selected_id is None:
+            return None
+        try:
+            new_run = self._service.correct_observation(self._selected_id, UUID(o["id"]), Changes(**changes),
+                                                        author=author, reason=reason)
+        except (CorrectionError, ValueError) as exc:
+            self._show_message(self._tr.t("review.invalid", detail=str(exc)))
+            return None
+        only_confirm = set(changes) <= {"confirm", "decimal_separator"}
+        self._open_new_version(new_run, o["id"], "feedback.confirmed" if only_confirm else "feedback.corrected")
+        return str(new_run.id)
+
+    def selected_observations(self) -> list[str]:
+        model = self.results_table.selectionModel()
+        rows = sorted({i.row() for i in model.selectedRows()}) if model is not None else []
+        return [self.results_table.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in rows
+                if self.results_table.item(r, 0) is not None]
+
+    def bulk_preview(self, ids: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """(values that will be confirmed, values left out: not read, conflicting or already confirmed)."""
+        obs = {o["id"]: o for o in (self._snapshot or {}).get("observations", [])}
+        chosen = [obs[i] for i in ids if i in obs]
+        ok = [o for o in chosen if o.get("value") is not None
+              and o.get("verification_state") not in ("CONFLICT", "UNREADABLE", "HUMAN_VERIFIED")]
+        return ok, [o for o in chosen if o not in ok]
+
+    def _row_text(self, o: dict[str, Any]) -> str:
+        t = self._tr.t
+        tooth = t("assistant.fact.tooth", tooth=o["tooth"]) if o.get("tooth") is not None else t("data.TOOTH_MISSING")
+        return (f"{param_display.text(self._tr, o['parameter_id'], o.get('raw_label'))} · {t('flank.' + o['flank'])} · "
+                f"{tooth} · {o.get('raw_value') or '—'} {o.get('raw_unit') or ''}").strip()
+
+    def _bulk_confirm_clicked(self) -> None:
+        ok, left = self.bulk_preview(self.selected_observations())
+        t = self._tr.t
+        lines = [t("bulk.confirm_list", count=len(ok))] + ["• " + self._row_text(o) for o in ok]
+        if left:
+            lines += ["", t("bulk.left_out", count=len(left))] + ["• " + self._row_text(o) for o in left]
+        lines += ["", t("bulk.confirm_note")]
+        if not ok:
+            self._show_message(t("bulk.nothing"))
+            return
+        dialog = ReviewDialog(self._tr, "confirm", "\n".join(lines), self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            v = dialog.values()
+            self.confirm_many([o["id"] for o in ok], author=v["author"], reason=v["reason"])
+
+    def confirm_many(self, ids: list[str], *, author: str, reason: str) -> str | None:
+        if self._selected_id is None or not ids:
+            return None
+        try:
+            new_run = self._service.confirm_values(self._selected_id, [UUID(i) for i in ids], author=author,
+                                                   reason=reason)
+        except CorrectionError as exc:
+            self._show_message(self._tr.t("review.invalid", detail=str(exc)))
+            return None
+        self._open_new_version(new_run, None, "feedback.bulk_confirmed", count=len(ids))
+        return str(new_run.id)
+
+    def _assign_tooth_clicked(self) -> None:
+        o = self._observation()
+        if o is None or self._selected_id is None:
+            return
+        mates = self._service.column_mates(self._selected_id, UUID(o["id"]))
+        obs = {x["id"]: x for x in (self._snapshot or {}).get("observations", [])}
+        if not mates:
+            self._show_message(self._tr.t("bulk.no_column"))
+            return
+        dialog = ToothDialog(self._tr, ["• " + self._row_text(obs[i]) for i in mates if i in obs], self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            v = dialog.values()
+            self.assign_tooth_to_column(v["tooth"], author=v["author"], reason=v["reason"])
+
+    def assign_tooth_to_column(self, tooth: int, *, author: str, reason: str) -> str | None:
+        o = self._observation()
+        if o is None or self._selected_id is None:
+            return None
+        mates = self._service.column_mates(self._selected_id, UUID(o["id"]))
+        try:
+            new_run = self._service.assign_tooth(self._selected_id, [UUID(i) for i in mates], tooth, author=author,
+                                                 reason=reason)
+        except CorrectionError as exc:
+            self._show_message(self._tr.t("review.invalid", detail=str(exc)))
+            return None
+        self._open_new_version(new_run, o["id"], "feedback.tooth_assigned", count=len(mates), tooth=tooth)
+        return str(new_run.id)
+
+    def _open_new_version(self, new_run: Any, old_obs_id: str | None, key: str, **kwargs: Any) -> None:
+        """Open the new analysis version (the earlier one is kept), select the changed measurement and
+        say what changed and what the final decision still needs."""
+        new_id = str(new_run.id)
+        new_obs = None
+        if old_obs_id is not None:  # the corrected observation has a new id in the new run
+            old_ids = {str(o.id) for o in new_run.observations}
+            new_obs = old_obs_id if old_obs_id in old_ids else None
+            if new_obs is None:
+                records = self._service.repository.corrections_for_runs([new_id])
+                new_obs = next((str(c.new_observation.id) for c in records if str(c.old_observation.id) == old_obs_id),
+                               None)
+        self.run_created.emit(new_id)
+        self.select_run(new_id)
+        self._selected_obs = new_obs
+        self._render_details()
+        view = next((v for v in self._service.measurement_views(new_id) if v.observation_id == new_obs), None)
+        self._show_message(feedback_text(self._tr, key, view, run=new_id[:8], **kwargs))
 
     def _export_clicked(self) -> None:
         if self._selected_id is None:
@@ -1365,6 +1502,10 @@ class HistoryPage(QWidget):
         self.refresh.setText(t("history.refresh"))
         self.confirm_button.setText(t("review.confirm_button"))
         self.correct_button.setText(t("review.correct_button"))
+        self.assign_tooth_button.setText(t("bulk.tooth_button"))
+        self.assign_tooth_button.setToolTip(t("bulk.tooth_tip"))
+        self.bulk_confirm_button.setText(t("bulk.confirm_button"))
+        self.bulk_confirm_button.setToolTip(t("bulk.confirm_tip"))
         self.export_button.setText(t("export.button"))
         self.export_list_button.setText(t("lbook.button"))
         self.export_list_button.setToolTip(t("lbook.button_tip"))

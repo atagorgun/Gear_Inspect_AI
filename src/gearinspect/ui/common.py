@@ -197,3 +197,81 @@ def layers_text(tr: Any, lay: Any) -> str:
     lines.append(t("layers.uncertainty", given=lay.uncertainty_given, total=total, sources=sources))
     lines.append(t("layers.company_rule"))
     return "\n".join(lines)
+
+
+# -- P4: numeric comparison, data state and final decision of one measurement -----------------------
+NUMERIC_TONE = {"WITHIN": "ok", "OUTSIDE": "danger", "NOT_READ": "warning"}
+FINAL_TONE = {"SUITABLE": "ok", "NOT_SUITABLE": "danger", "REVIEW": "warning", "INSUFFICIENT": "warning"}
+
+
+def tone_item(cell: QTableWidgetItem | None, tone: str | None) -> None:
+    """Colour a table cell's text by state (ok / danger / warning) from the theme in use."""
+    if cell is None or tone is None:
+        return
+    from PySide6.QtGui import QBrush, QColor
+
+    from .theme import tokens
+
+    tk = tokens()
+    colour = {"ok": tk.ok_text, "danger": tk.danger_text, "warning": tk.warning_text}[tone]
+    cell.setForeground(QBrush(QColor(colour)))
+
+
+def _um(value: Any) -> str:
+    return um(format(value, "f")) if value is not None else "—"
+
+
+def distance_text(tr: Any, view: Any) -> str:
+    """Remaining tolerance (within) or the amount beyond the limit (outside), in µm."""
+    if view.remaining is not None:
+        return tr.t("measure.remaining", value=_um(view.remaining))
+    if view.exceeded is not None:
+        return tr.t("measure.exceeded", value=_um(view.exceeded))
+    return "—"
+
+
+def final_tooltip(tr: Any, view: Any) -> str:
+    """Why the final decision is what it is: the blockers a person can resolve."""
+    from gearinspect.app.measurement_view import blockers
+
+    reasons = [tr.t("blocker." + b) for b in blockers(view)]
+    return tr.t("final.tip", final=tr.t("final." + view.final),
+                reasons="; ".join(reasons) if reasons else tr.t("final.tip_none"))
+
+
+def device_info_text(tr: Any, info: Any) -> str:
+    """Selected brand, detected brand and model, template, device verdict, program verdict: each apart."""
+    from .brand_select import brand_label
+
+    none = tr.t("device.not_stated")
+    template = info.template or none
+    if info.template and info.template_candidate:
+        template = tr.t("device.template_candidate", template=info.template)
+    return "\n".join((
+        tr.t("device.selected", brand=brand_label(info.selected_brand) if info.selected_brand else tr.t("device.not_chosen")),
+        tr.t("device.detected", brand=info.detected_vendor or none, model=info.detected_model or none),
+        tr.t("device.template", template=template),
+        tr.t("device.verdicts", device=tr.t("device." + info.device_verdict) if info.device_verdict else none,
+             program=tr.t("verdict." + info.program_verdict)),
+    ))
+
+
+def numeric_summary_text(tr: Any, summary: Any) -> str:
+    return tr.t("measure.summary", within=summary.within, outside=summary.outside,
+                not_comparable=summary.not_comparable, pending=summary.pending, total=summary.total)
+
+
+def feedback_text(tr: Any, key: str, view: Any, **kwargs: Any) -> str:
+    """P4: what was saved, the numeric result of the measurement and what its final decision still needs.
+
+    e.g. "Ölçüm doğrulandı. Sayısal değer tolerans içinde. Nihai karar için diş numarası eksik." """
+    from gearinspect.app.measurement_view import blockers
+
+    parts = [tr.t(key, **kwargs)]
+    if view is not None:
+        parts.append(tr.t("feedback.numeric." + view.numeric))
+        missing = [tr.t("blocker." + b) for b in blockers(view)]
+        parts.append(tr.t("feedback.needs", items=", ".join(missing)) if missing
+                     else tr.t("feedback.final", final=tr.t("final." + view.final)))
+    parts.append(tr.t("feedback.version", run=kwargs.get("run", "")))
+    return " ".join(parts)

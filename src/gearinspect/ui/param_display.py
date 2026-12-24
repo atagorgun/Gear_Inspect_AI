@@ -128,3 +128,10 @@ class SymbolDelegate(QStyledItemDelegate):
             return super().sizeHint(option, index)
         doc = self._document(option, markup)
         return QSize(int(doc.idealWidth()) + 8, max(int(doc.size().height()), super().sizeHint(option, index).height()))
+
+
+def choices(tr: Any) -> list[tuple[str, str]]:
+    """P4: every catalogue parameter as (id, shown text), in catalogue order, for a correction form."""
+    from gearinspect.domain.parameters import PARAMETERS
+
+    return [(p.id, text(tr, p.id)) for p in sorted(PARAMETERS, key=lambda p: notation.sort_key(p.id))]

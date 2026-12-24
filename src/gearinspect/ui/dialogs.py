@@ -25,12 +25,20 @@ class ReviewDialog(QDialog):
     """mode 'correct': new value + unit + separator; mode 'confirm': reason only."""
 
     def __init__(self, tr: Translator, mode: str, current: str, parent=None, *,  # type: ignore[no-untyped-def]
-                 ocr_context: str | None = None) -> None:
+                 ocr_context: str | None = None, cell_image: Any = None) -> None:
         super().__init__(parent)
         t = tr.t
         self.mode = mode
         self.setWindowTitle(t("review.title_correct" if mode == "correct" else "review.title_confirm"))
         form = QFormLayout()
+        self.cell_image: QLabel | None = None
+        if cell_image is not None:
+            # 04F: the original cell (from the stored page, not the OCR working copy), so a
+            # missing value can be typed from what is printed
+            self.cell_image = QLabel()
+            self.cell_image.setPixmap(cell_image)
+            self.cell_image.setToolTip(t("review.cell_image_tip"))
+            form.addRow(QLabel(t("review.cell_image")), self.cell_image)
         form.addRow(QLabel(t("review.current")), QLabel(current))
         self.value = QLineEdit()
         self.unit = QComboBox()
@@ -123,6 +131,14 @@ class GearValueDialog(QDialog):
         t = tr.t
         self.setWindowTitle(t("gear.dialog.title_add" if choices else "gear.dialog.title_correct"))
         form = QFormLayout()
+        self.cell_image: QLabel | None = None
+        if cell_image is not None:
+            # 04F: the original cell (from the stored page, not the OCR working copy), so a
+            # missing value can be typed from what is printed
+            self.cell_image = QLabel()
+            self.cell_image.setPixmap(cell_image)
+            self.cell_image.setToolTip(t("review.cell_image_tip"))
+            form.addRow(QLabel(t("review.cell_image")), self.cell_image)
         form.addRow(QLabel(t("review.current")), QLabel(current))
         self.combos: dict[str, QComboBox] = {}
         for name, options in (choices or {}).items():

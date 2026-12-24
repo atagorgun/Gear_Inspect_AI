@@ -120,7 +120,7 @@
   "error.CORRUPT_PDF": "The PDF is corrupt or unreadable.",
   "error.TOO_MANY_PAGES": "The PDF has too many pages (maximum 500).",
   "error.EMPTY_PDF": "The PDF has no pages.",
-  "error.UNKNOWN_LAYOUT": "Report format not recognised; no values are read from unsupported formats.",
+  "error.UNKNOWN_LAYOUT": "Unsupported report template: the report format was not recognised; no values are read from unsupported formats.",
   "error.AMBIGUOUS_LAYOUT": "The report matches more than one format; it cannot be read safely.",
   "error.NO_TEXT_LAYER": "No readable text was found in the PDF, not even with OCR.",
   "error.VENDOR_TEMPLATE_NOT_VALIDATED": "The Klingelnberg name was found, but no validated Klingelnberg template exists. Reading is BLOCKED until authorized sample PDFs are provided.",
@@ -1523,5 +1523,13 @@
   "layers.rule.UNKNOWN": "Decision rule: {id} version {version}.",
   "layers.uncertainty": "Measurement uncertainty: given with a source for {given} of {total} values{sources}. Unknown uncertainty is never taken as zero.",
   "layers.uncertainty_sources": " (source: {sources})",
-  "layers.company_rule": "The company's decision rule and uncertainty source are not defined yet (open decision)."
+  "layers.company_rule": "The company's decision rule and uncertainty source are not defined yet (open decision).",
+  "history.reading": "Reading: {read} read · {unread} not read · {pending} awaiting verification · {human} entered or confirmed by a person",
+  "history.reading_coverage": "Reading coverage: {pct} % ({read} of {expected} expected value cells). Coverage is not accuracy: read values still need verification.",
+  "error.IMAGE_QUALITY_INSUFFICIENT": "The page image is too poor to read: the characters are too small or blurred, no table could be found and the OCR result is unusable. Nothing was read. Use the original report or a better scan; low resolution alone is not a reason for this message.",
+  "error.TABLE_NOT_FOUND": "The report layout was recognised, but its measurement table could not be found or read. Nothing was read; see the details.",
+  "new.details": "Details: {details}",
+  "viewer.regions": "Show or hide where values were read (green: read, orange: awaiting verification, dashed red: not read)",
+  "review.cell_image": "Original cell",
+  "review.cell_image_tip": "Cut from the stored original page; the red frame is the cell where the value was read (or expected)."
 }

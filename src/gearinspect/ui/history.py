@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QRect, Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -61,6 +62,8 @@ from .gear_view import (
     gear_value_text,
 )
 from .analysis_filters import ArchiveDialog, FilterPanel, LabelsDialog
+from gearinspect.app import reading_summary
+
 from .dialogs import ExplanationDialog, GearValueDialog, ReviewDialog, explanation_text
 from .pdf_viewer import PdfViewer, ViewerWindow, open_viewer_window
 from .svg_icons import icon
@@ -587,6 +590,8 @@ class HistoryPage(QWidget):
         snap = self._service.run_snapshot(self._selected_id) if self._selected_id else None
         self._snapshot = snap
         self.commentary.set_run(self._selected_id if snap is not None else None)
+        self.viewer.set_regions(snap.get("document_id") if snap else None,
+                                reading_summary.regions(snap) if snap is not None else [])
         if snap is None:
             self.summary.setText(t("history.select_run"))
             self.layers_text.setText("")
@@ -609,6 +614,13 @@ class HistoryPage(QWidget):
                              part=info["part_number_raw"] or "—", language=info["language"] or "—")
             if info.get("selected_brand"):  # 04D-1: the brand the user chose; the format above is what was read
                 text += "\n" + t("history.selected_brand", brand=brand_label(info["selected_brand"]))
+        reading = reading_summary.summarise(snap)  # 04F: what was read, kept apart from what is right
+        if reading.partial or reading.expected is not None:
+            text += "\n" + t("history.reading", read=reading.read, unread=reading.unread, pending=reading.pending,
+                              human=reading.human)
+            if reading.coverage_pct is not None:
+                text += "\n" + t("history.reading_coverage", pct=reading.coverage_pct, read=min(reading.read, reading.expected or 0),
+                                  expected=reading.expected)
         if snap.get("parent_run_id"):
             text += "\n" + t("history.parent", parent=snap["parent_run_id"][:8])
         if snap["is_synthetic"]:
@@ -966,6 +978,39 @@ class HistoryPage(QWidget):
             self._viewer_window.follow(self.viewer)
         return ok
 
+    CROP_SCALE = 4.0  # page render scale for a cell crop (small print stays legible)
+    CROP_MARGIN_PT = 18  # PDF points around the cell: the neighbouring cells give context
+
+    def evidence_crop(self, o: dict[str, Any]) -> QPixmap | None:
+        """The original page region of an observation's evidence (04F), or None."""
+        evidence = o.get("evidence") or []
+        if not evidence or not evidence[0].get("bbox") or evidence[0].get("rotation", 0):
+            return None
+        ev = evidence[0]
+        doc = self._evidence_document(ev)
+        png = self._service.page_image(doc, ev["page_index"], self.CROP_SCALE) if doc else None
+        if not png:
+            return None
+        image = QImage()
+        if not image.loadFromData(png, "PNG"):
+            return None
+        b = {k: float(ev["bbox"][k]) for k in ("x0", "y0", "x1", "y1")}
+        k, m = self.CROP_SCALE, self.CROP_MARGIN_PT
+        rect = QRect(int((b["x0"] - m) * k), int((b["y0"] - m / 2) * k), int((b["x1"] - b["x0"] + 2 * m) * k),
+                     int((b["y1"] - b["y0"] + m) * k)).intersected(image.rect())
+        if rect.isEmpty():
+            return None
+        crop = QPixmap.fromImage(image.copy(rect))
+        painter = QPainter(crop)
+        pen = QPen(QColor(220, 0, 0), 2)
+        painter.setPen(pen)
+        painter.drawRect(QRect(int(b["x0"] * k) - rect.x(), int(b["y0"] * k) - rect.y(),
+                               int((b["x1"] - b["x0"]) * k), int((b["y1"] - b["y0"]) * k)))
+        painter.end()
+        if crop.width() > 560:
+            crop = crop.scaledToWidth(560, Qt.TransformationMode.SmoothTransformation)
+        return crop
+
     def _render_page(self, document_id: str, page: int, scale: float) -> bytes | None:
         return self._service.page_image(document_id, page, scale)  # the viewer caches a few pages
 
@@ -1016,7 +1061,7 @@ class HistoryPage(QWidget):
         if o is None or self._selected_id is None:
             return
         dialog = ReviewDialog(self._tr, mode, f"{param_display.text(self._tr, o['parameter_id'], o.get('raw_label'))}: {o['raw_value'] or '—'} {o['raw_unit'] or ''}",
-                              self, ocr_context=self.ocr_context(o))
+                              self, ocr_context=self.ocr_context(o), cell_image=self.evidence_crop(o))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         self.apply_review(mode, dialog.values())

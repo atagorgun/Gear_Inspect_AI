@@ -385,6 +385,9 @@ class NewAnalysisPage(QWidget):
         self.open_history.setText(t("new.open_history"))
         self.stage_label.setText(t("new.stage", stage=t("stage." + self._stage)) if self._stage else "")
         self.result_label.setText(self._outcome_text())
+        diagnostics = getattr(self._outcome, "diagnostics", ()) if self._outcome is not None else ()
+        # 04F: why a report could not be read, layout by layout (stable codes) - in the tool tip only
+        self.result_label.setToolTip(t("new.details", details="\n".join(diagnostics)) if diagnostics else "")
         self.brand.retranslate()
         self.batch.retranslate()
         self._update_state()

@@ -120,7 +120,7 @@
   "error.CORRUPT_PDF": "PDF bozuk veya okunamıyor.",
   "error.TOO_MANY_PAGES": "PDF çok fazla sayfa içeriyor (en fazla 500).",
   "error.EMPTY_PDF": "PDF'te sayfa yok.",
-  "error.UNKNOWN_LAYOUT": "Rapor biçimi tanınmadı; desteklenmeyen biçimlerden değer okunmaz.",
+  "error.UNKNOWN_LAYOUT": "Desteklenmeyen rapor şablonu: rapor biçimi tanınmadı; desteklenmeyen biçimlerden değer okunmaz.",
   "error.AMBIGUOUS_LAYOUT": "Rapor birden fazla biçime uyuyor; güvenli okuma yapılamaz.",
   "error.NO_TEXT_LAYER": "PDF'te OCR ile de okunabilir metin bulunamadı.",
   "error.VENDOR_TEMPLATE_NOT_VALIDATED": "Klingelnberg adı bulundu, ancak doğrulanmış bir Klingelnberg şablonu yok. Yetkili örnek PDF'ler sağlanana kadar okuma engelli (BLOCKED).",
@@ -1523,5 +1523,13 @@
   "layers.rule.UNKNOWN": "Karar kuralı: {id} sürüm {version}.",
   "layers.uncertainty": "Ölçüm belirsizliği: {total} değerin {given} tanesi için kaynağı belli bir belirsizlik var{sources}. Bilinmeyen belirsizlik sıfır sayılmaz.",
   "layers.uncertainty_sources": " (kaynak: {sources})",
-  "layers.company_rule": "Firmanın karar kuralı ve belirsizlik kaynağı henüz tanımlanmadı (açık karar)."
+  "layers.company_rule": "Firmanın karar kuralı ve belirsizlik kaynağı henüz tanımlanmadı (açık karar).",
+  "history.reading": "Okuma: {read} okunan · {unread} okunamayan · {pending} doğrulama bekleyen · {human} kişi tarafından girilen veya doğrulanan",
+  "history.reading_coverage": "Okuma kapsamı: %{pct} ({expected} beklenen değer hücresinin {read} tanesi). Kapsam doğruluk değildir: okunan değerlerin yine de doğrulanması gerekir.",
+  "error.IMAGE_QUALITY_INSUFFICIENT": "Sayfa görüntüsü okunamayacak kadar kötü: karakterler çok küçük veya bulanık, tablo bulunamadı ve OCR sonucu kullanılamaz. Hiçbir değer okunmadı. Orijinal raporu veya daha iyi bir taramayı kullanın; yalnızca düşük çözünürlük bu mesajın nedeni değildir.",
+  "error.TABLE_NOT_FOUND": "Rapor şablonu tanındı ancak ölçüm tablosu bulunamadı veya okunamadı. Hiçbir değer okunmadı; ayrıntılara bakın.",
+  "new.details": "Ayrıntılar: {details}",
+  "viewer.regions": "Okunan değerlerin konumlarını göster/gizle (yeşil: okundu, turuncu: doğrulama bekliyor, kırmızı kesikli: okunamadı)",
+  "review.cell_image": "Orijinal hücre",
+  "review.cell_image_tip": "Saklanan orijinal sayfadan kesit; kırmızı çerçeve değerin okunduğu (veya beklendiği) hücre."
 }

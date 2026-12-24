@@ -133,7 +133,7 @@
   "evidence.info": "Page {page} · Region (pt): {region} · Source text: \"{text}\" · Method: {method} · Verification: {state}",
   "evidence.no_image": "No page image (no stored file, e.g. synthetic demo).",
   "review.confirm_button": "Confirm value…",
-  "review.correct_button": "Correct value…",
+  "review.correct_button": "Correct measurement…",
   "review.title_correct": "Correct value",
   "review.title_confirm": "Confirm value",
   "review.current": "Current",

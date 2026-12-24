@@ -133,7 +133,7 @@
   "evidence.info": "Sayfa {page} · Bölge (pt): {region} · Kaynak metin: \"{text}\" · Yöntem: {method} · Doğrulama: {state}",
   "evidence.no_image": "Sayfa görüntüsü yok (saklanan dosya yok, örn. sentetik demo).",
   "review.confirm_button": "Değeri onayla…",
-  "review.correct_button": "Değeri düzelt…",
+  "review.correct_button": "Ölçümü düzelt…",
   "review.title_correct": "Değer düzeltme",
   "review.title_confirm": "Değer onayı",
   "review.current": "Mevcut",

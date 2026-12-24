@@ -361,6 +361,9 @@ class ReportInfo:
     # Measuring-device brand chosen by the user before the analysis (Task 04D-1, a ``DeviceBrand`` id);
     # None = not chosen (older analyses, automatic tools). ``vendor`` stays what the reader recognised.
     selected_brand: str | None = field(default=None, metadata=OMIT_NONE)
+    # Value cells the recognised template expects (Task 04F); None = not known. Read coverage is
+    # shown only when this is known; it is never a measure of reading accuracy.
+    expected_values: int | None = field(default=None, metadata=OMIT_NONE)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

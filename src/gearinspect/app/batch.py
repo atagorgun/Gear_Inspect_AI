@@ -29,6 +29,7 @@ from uuid import UUID
 
 from gearinspect.domain.enums import SourceKind
 from gearinspect.domain.models import Document
+from gearinspect.parsers import devices
 from gearinspect.parsers.drawing_gear import drawing_indicators, find_rows, find_tables, text_layer_words
 from gearinspect.parsers.drawing_synthetic import detect_drawing, is_synthetic_drawing
 from gearinspect.parsers.pdf_text import PdfError, PdfText, extract_text
@@ -123,7 +124,7 @@ def collect_pdfs(paths: Iterable[Path]) -> tuple[list[Path], list[Path]]:
 
 def classify(pdf: PdfText, data: bytes) -> Classification:
     """Kind of a document from its text layer only (no OCR, no value reading)."""
-    report = detect(pdf)
+    report = detect(pdf, devices.all_adapters())
     synthetic = report.synthetic_marker or is_synthetic_drawing(pdf)
     if report.adapter is not None and report.probe is not None:
         return Classification(DocumentKind.REPORT, report.probe.vendor, report.probe.layout, synthetic)

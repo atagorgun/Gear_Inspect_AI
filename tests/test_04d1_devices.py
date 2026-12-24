@@ -92,8 +92,10 @@ def test_report_in_another_brands_layout_is_refused(s2_context, write_report, mo
     _ctx, service = s2_context
     real_detect = pipeline.detect
 
-    def fake_detect(pdf, adapters=None):  # the report "looks like" a Gleason layout
-        if adapters is None:
+    every_reader = {a.adapter_id for a in devices.all_adapters()}
+
+    def fake_detect(pdf, adapters=None):  # the report "looks like" a Gleason layout to the readers of all brands
+        if adapters is None or {a.adapter_id for a in adapters} == every_reader:
             return Detection(object(), ProbeResult(True, layout="GLN-X", vendor="Gleason"), None, False)
         return Detection(None, None, UnsupportedCode.UNKNOWN_LAYOUT, False)
 

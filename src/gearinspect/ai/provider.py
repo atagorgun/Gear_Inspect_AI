@@ -48,6 +48,10 @@ class AIProvider(ABC):
     @abstractmethod
     def health(self) -> AIStatus: ...
 
+    def context_window(self) -> int | None:
+        """P4: the context window (tokens) the next call will use; None = not known (a default is used)."""
+        return getattr(self, "context_tokens", None)
+
     @abstractmethod
     def generate_json(self, system: str, prompt: str, schema: dict[str, Any], *,
                       images: tuple[bytes, ...] = (), timeout: float | None = None,

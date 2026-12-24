@@ -109,6 +109,7 @@ class OllamaProvider(AIProvider):
         self.memory_margin_mb = MEMORY_MARGIN_MB
         self.available_memory: Callable[[], float | None] = available_memory_mb
         self._installed_size: int | None = None
+        self._model_window: tuple[str, int | None] | None = None  # P4: (model, its maximum context) once asked
         self.http_errors: list[str] = []  # 05K: every runtime error of this provider (diagnostics)
         self.memory_log: list[dict[str, Any]] = []  # 05K: every memory check before a call (diagnostics)
         self.calls: list[dict[str, Any]] = []  # 05K: the metrics of every chat call (diagnostics)
@@ -276,6 +277,30 @@ class OllamaProvider(AIProvider):
                 remote=is_remote_model(entry["name"], entry)))
         return tuple(models)
 
+    # -- context window (P4) ---------------------------------------------------------------------
+    def model_max_context(self) -> int | None:
+        """The model's own maximum context length as the runtime reports it (``/api/show``:
+        ``model_info.<arch>.context_length``); None when not reported. Asked once per model."""
+        if self._model_window is not None and self._model_window[0] == self.model:
+            return self._model_window[1]
+        found: int | None = None
+        try:
+            data = self._request("POST", "/api/show", {"model": self.model}, timeout=HEALTH_TIMEOUT_S)
+        except AIError:
+            return None  # not remembered: asked again with the next answer
+        info = data.get("model_info") if isinstance(data, dict) else None
+        if isinstance(info, dict):
+            values = [v for k, v in info.items() if str(k).endswith(".context_length")
+                      and isinstance(v, int) and not isinstance(v, bool) and v > 0]
+            found = min(values) if values else None
+        self._model_window = (self.model, found)
+        return found
+
+    def context_window(self) -> int:
+        """The window the runtime will use: the configured size, never above the model's maximum."""
+        found = self.model_max_context()
+        return min(self.context_tokens, found) if found else self.context_tokens
+
     def health(self) -> AIStatus:
         try:
             version = self._request("GET", "/api/version", None, timeout=HEALTH_TIMEOUT_S).get("version")
@@ -328,7 +353,8 @@ class OllamaProvider(AIProvider):
         finally:
             if self.memory_log:
                 self.memory_log[-1]["unload_wait_s"] = waited
-        options: dict[str, Any] = {"temperature": 0, "seed": 1, "num_ctx": self.context_tokens,
+        window = self.context_window()
+        options: dict[str, Any] = {"temperature": 0, "seed": 1, "num_ctx": window,
                                    "num_predict": self.max_answer_tokens}
         if self.threads != "auto":
             options["num_thread"] = int(self.threads)
@@ -371,10 +397,10 @@ class OllamaProvider(AIProvider):
             "format_fallback": format_fallback,
         }
         if isinstance(prompt_tokens, int) and isinstance(answer_tokens, int) \
-                and prompt_tokens + answer_tokens >= self.context_tokens:
+                and prompt_tokens + answer_tokens >= window:
             # the runtime cut the input (or the answer) to fit the window: never use a reply built on
             # a truncated prompt (the system rules may be the part that was cut)
-            raise AIError("AI_CONTEXT_FULL", f"{prompt_tokens}+{answer_tokens} >= {self.context_tokens}")
+            raise AIError("AI_CONTEXT_FULL", f"{prompt_tokens}+{answer_tokens} >= {window}")
         if reply.get("done_reason") == "length":  # cut at num_predict: the JSON would be incomplete
             raise AIError("AI_ANSWER_TOO_LONG", str(answer_tokens))
         message = reply.get("message")

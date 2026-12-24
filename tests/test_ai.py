@@ -41,6 +41,8 @@ class FakeOllama:
         self.loaded: list = []  # 05K: /api/ps
         self.error = "fail"  # 05K: the runtime's error text with a non-200 status
         self.chat_errors: list = []  # 05K: (status, text) for the next /api/chat requests, in order
+        self.model_context: int | None = 32768  # P4: /api/show model_info.<arch>.context_length (None: not given)
+        self.shows: list[dict] = []  # P4: /api/show requests (kept apart from the chat requests)
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -68,6 +70,13 @@ class FakeOllama:
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/show":  # P4: model details, as the real runtime gives them
+                    fake.shows.append(body)
+                    info = {"general.architecture": "qwen3"}
+                    if fake.model_context is not None:
+                        info["qwen3.context_length"] = fake.model_context
+                    self._send({"model_info": info, "parameters": ""})
+                    return
                 fake.requests.append({"path": self.path, "body": body})
                 if fake.delay:
                     time.sleep(fake.delay)

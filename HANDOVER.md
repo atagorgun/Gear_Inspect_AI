@@ -151,6 +151,19 @@ Status 2026-12-23:
   (`docs/REPORT_TEMPLATES.md`, `docs/MANUAL_TEST_04F.md`). Real samples and their transcription
   stay outside the repository.
 
+- 04G (2026-12-24, same branch and PR #25; commits labelled "P4", not the roadmap's package P4):
+  - device information kept apart;
+  - per measurement: numeric comparison, data state and final decision;
+  - extended correction, bulk tooth assignment, bulk confirmation and feedback;
+  - P65 tooth numbers (21 of 36 confirmed, none wrong);
+  - token budgets and the model's context window;
+  - the program's tolerance ranking;
+  - the answer layout with folded details;
+  - the Gleason assessment.
+
+  See `tasks/04g_analysis_verification_ai.md`, `docs/MANUAL_TEST_04G.md` and
+  `docs/GLEASON_SCANNED_REPORTS.md`. With the real model, the user runs `--ai-questions`.
+
 Next, after the user's approval: P3, which starts with the Excel redesign (05O); then the 06C
 infrastructure.
 
@@ -166,7 +179,7 @@ Rules:
    - final report in Turkish.
 
 ## 6. PRs, branches and CI
-- **Open PR:** #25, with P2 (05N, 04E) and 04F, from `claude/optimistic-meitner-a0r9nm`. Not merged.
+- **Open PR:** #25, with P2 (05N, 04E), 04F and 04G, from `claude/optimistic-meitner-a0r9nm`. Not merged.
 - **main:** merge of PR #24 (P1 and 05M), merge commit `6406006`.
 - **Other remote branches:** older task branches, already merged or historical:
   - `claude/04b…`, `04c…`, `04c1…`, `05a…`, `05b…`, `05c…`, `05d…`;

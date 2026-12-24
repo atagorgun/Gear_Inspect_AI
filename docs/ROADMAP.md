@@ -126,3 +126,16 @@ Inserted before P3, which waits:
 
 The work is on the P2 PR branch, in the same PR (#25). New layouts are added as JSON templates
 from real samples, as they arrive (04D-2/3/4).
+
+### 04G analysis, verification and assistant improvements (user decision 2026-12-24)
+Inserted after 04F, before P3, which still waits (`tasks/04g_analysis_verification_ai.md`). It covers:
+- device information kept apart;
+- three views per measurement (numeric comparison, data state, final decision);
+- extended correction, bulk tooth assignment and bulk confirmation with feedback;
+- P65 tooth numbers;
+- token budgets and the model's context window;
+- the program's tolerance ranking and comparisons;
+- the default answer layout;
+- the Gleason assessment.
+
+Same branch and PR (#25). The commits are labelled "P4"; this is not the package P4 in the table above.

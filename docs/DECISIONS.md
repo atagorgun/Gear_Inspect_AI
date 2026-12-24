@@ -732,3 +732,38 @@ engineer notes), are marked as options, and never become instructions.
   the result as production validation.
 - **Tooth numbers (implementation choice, fail closed):** a tooth number is used only when the
   cell reading and the page OCR agree. On the sample, the cell reading alone read "1" as "2".
+
+## 2026-12-24 — 04G analysis, verification and assistant improvements (user decision after build 74)
+- Started by the user as a new package after the build-74 EXE test (task `tasks/04g_analysis_verification_ai.md`).
+  P3 waits and PR #25 is not merged without approval. Commits use the working label "P4", which is
+  **not** the roadmap's package P4 (readers with real reports).
+- **Three views per measurement:**
+  - the nominal numeric comparison is information only;
+  - the data state is shown separately;
+  - the final decision stays the engine's verdict.
+
+  An OCR candidate never gives an automatic OK. A missing tooth number does not hide the numeric
+  comparison. The engine's rules are unchanged.
+- **Corrections:** value, unit, tooth number, flank, scope, parameter and printed limits are
+  correctable, through the existing append-only correction (new version, author, time, reason).
+  - Bulk tooth assignment covers one table column only. It needs a preview and the person's
+    confirmation, and it never overwrites another number.
+  - Bulk confirmation leaves unread and conflicting values out. Missing data is never filled in.
+- **Unknown tooth numbers:** different values with unknown tooth numbers are never one physical
+  measurement. In the reference archive, values without a tooth number are not imported into a
+  shared slot.
+- **AI context (implementation choices):**
+  - the configured window is kept as the limit, so memory use stays low; it is never above the
+    model's own maximum (`/api/show`);
+  - tokens are estimated from the text's structure, with no tokenizer dependency;
+  - after a context error, up to two smaller packages are tried, then the program answers.
+- **AI answers:**
+  - ranking and comparisons are computed by the program;
+  - the measurement table is printed by the program;
+  - a question that only asks for a ranking or a list (nearest to the limit, outside tolerance,
+    values to verify) gets no production-error hypotheses and no draft notes.
+- **Gleason:** no scanned-Gleason reading is added. The next step needs a readable real sample:
+  a template proposal and a blind test, shown to the user before coding
+  (`docs/GLEASON_SCANNED_REPORTS.md`).
+- **Real model:** not available in the development environment. `--ai-questions` runs the eight
+  questions on the user's computer.

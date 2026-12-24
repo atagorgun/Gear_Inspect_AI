@@ -1601,3 +1601,81 @@ merged without approval; P3 (05O) follows after approval.
     monospaced font are skipped on the runner);
   - BUILD OK; artifact `GearInspect-0.3.0-build74-windows-x64`.
 - PR #25 waits for the user's EXE test and approval.
+
+## 2026-12-24 — 04G analysis, verification and assistant (commits labelled "P4")
+Started by the user after the build-74 EXE test (`tasks/04g_analysis_verification_ai.md`; decisions
+in `docs/DECISIONS.md`). Same branch, PR #25. P3 waits.
+
+**Implemented:**
+- **Device information** (`app/measurement_view.device_info`) is shown apart:
+  - the chosen brand;
+  - the brand and model found in the report (never guessed);
+  - the template, marked as a candidate;
+  - the device verdict ("Rapordan belirlenemedi" when not printed);
+  - the program verdict.
+- **Three views per measurement** (`app/measurement_view.py`): numeric comparison (with usage %,
+  remaining tolerance or excess), data state, and final decision (the engine's verdict). New
+  results-table columns and a numeric summary line with separate counts.
+- **Corrections** (`app/corrections.py`, `Repository.save_corrections`):
+  - all fields are correctable (value, unit, tooth number, flank, scope, parameter, printed limits);
+  - one tooth number per table column, after a preview;
+  - bulk confirmation, after a preview: unread and conflicting values left out, nothing filled in;
+  - after saving, the new version opens with the same measurement selected and a feedback message.
+    This was the cause of "nothing happens".
+  - Fix: since 04F the drawing gear-data dialog failed to open (undefined name).
+- **P65 tooth numbers** (`parsers/template_reader.py`, not frozen):
+  - labels are searched above the whole table;
+  - rulings and dots are removed before reading;
+  - each label is confirmed by a second reading of the whole label row.
+
+  In the reference archive, values without a tooth number no longer share a slot.
+- **Assistant:**
+  - `app/tolerance_analysis.py`: the program's full ranking and its comparisons.
+  - `ai/context_budget.py`: token shares per prompt part, with whole-record fitting.
+  - `OllamaProvider.context_window()`: the configured window, never above the model's maximum.
+  - `ai/focus.py`: the data each question needs.
+  - Smaller retries after a context error.
+  - The default answer layout, with folded details in the chat.
+  - `--ai-questions`: the eight questions on a stored analysis (`app/ai_questions.py`, also run in
+    the packaging check without a model).
+- **Gleason:** assessment only (`docs/GLEASON_SCANNED_REPORTS.md`).
+
+**Tests:**
+- new: `tests/test_p4_reading.py` (4), `tests/test_p4_verification.py` (26), `tests/test_p4_ui.py` (8),
+  `tests/test_p4_assistant.py` (21);
+- `tests/test_ai.py`: the fake runtime answers `/api/show` like the real one;
+- `tests/test_05k_build58.py`: the "near the limit" question now expects the program's table (04G
+  layout) instead of the record list.
+
+Results:
+- `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`
+  → 1314 passed, 1 skipped (PyInstaller not installed), Python 3.12. The P4 tests and the affected UI
+  tests were run again after the last change: 118 passed, 1 skipped.
+- The same with `.venv313` → 1316 passed, Python 3.13.
+- flake8 is clean on the new files. Frozen-module hashes are unchanged (e8bdfbd0, 06c2bca2, 91f68475,
+  421ab81e, 2310bc14).
+
+**Real P65 re-test** (Tesseract 5.3.4, in a scratch folder; the data stays outside the repository):
+
+| Check | Result |
+|---|---|
+| Values | 36 correct, 0 wrong, 4 not read (unchanged) |
+| Limits | 36/36 correct |
+| Tooth numbers | 21 correct, 0 wrong, 15 empty (04F: 9 correct) |
+| Numeric comparison | 32 within tolerance, 0 outside, 8 not comparable (4 not read, 4 mean rows without a limit), 38 awaiting verification; all final decisions "review" |
+| Tooth number corrected on one value | new version; numeric result and usage % unchanged; still "review" (unverified) |
+| That value confirmed | final decision "suitable" |
+| Bulk confirmation of 35 values | 20 suitable, 16 review (tooth number missing), 4 insufficient data (not read); unread values were not confirmed |
+| Earlier version | unchanged (snapshot equal) |
+| Ranking | all 32 comparable values; the top five by usage match the hand-checked order |
+| Program answers to the eight questions | given in the new layout; no raw codes in the main text; the device verdict reads "Rapordan belirlenemedi" |
+| Gleason thumbnails | still refused (`IMAGE_QUALITY_INSUFFICIENT`) |
+
+**Limits:**
+- No real model is available here. The eight questions were tested with the program's own answers
+  and with a fake model; the user runs `--ai-questions` with the real model.
+- One P65 sample only. The template is a CANDIDATE, not production-validated.
+- Token estimates are heuristic. They are calibrated from the runtime's real counts after each call.
+
+Next: Windows CI and the EXE for the user's test (`docs/MANUAL_TEST_04G.md`). PR #25 is not merged
+without approval.

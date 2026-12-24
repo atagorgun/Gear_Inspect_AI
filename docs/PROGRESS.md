@@ -1679,3 +1679,9 @@ Results:
 
 Next: Windows CI and the EXE for the user's test (`docs/MANUAL_TEST_04G.md`). PR #25 is not merged
 without approval.
+- Windows CI run 76 (`0e92085`):
+  - Python 3.12 and 3.13 Windows: 1298 passed, 0 failures, 18 skipped each (tests that need Tesseract or a
+    monospaced font are skipped on the runner);
+  - the packaged `--ai-questions` without a model exits 3 as expected;
+  - BUILD OK; artifact `GearInspect-0.3.0-build76-windows-x64`.
+- PR #25 waits for the user's EXE test, the real-model `--ai-questions` run and approval.

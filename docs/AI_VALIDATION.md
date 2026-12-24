@@ -409,3 +409,22 @@ Conclusions:
 - Q1 and Q2 show that "section present" alone is a weak measure. 06D will measure whether the asked
   content is answered.
 - 05K integration is closed.
+
+## 04G: the eight engineering questions on a real analysis (`--ai-questions`)
+`GearInspect.exe --ai-questions [--run <id or first 8 characters>] [--model <name>]` asks the eight questions
+of the 04G request about a stored analysis: the newest one by default. It writes nothing to the
+database. Each answer is measured automatically:
+- whether the model's answer was used, and why not if it was not;
+- the token budget and the smaller retries;
+- for question 2, whether the five table rows are exactly the program's top five by tolerance use;
+- no raw codes, ids or long file name in the main text;
+- no hypotheses or draft notes for a ranking or list question.
+
+Report: `logs\ai_questions_*.json` and `.md`, with every answer in full and a scoring form. Exit codes:
+- 0: every check met;
+- 1: a check not met;
+- 3: no model, or no analysis.
+
+The packaged program is checked with no model configured, and must exit 3.
+**No real model was available in the development environment.**
+

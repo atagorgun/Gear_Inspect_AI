@@ -276,3 +276,45 @@ def test_without_a_model_each_question_gets_its_own_table(question, key, expecte
 def test_raw_codes_in_a_model_text_are_shown_as_words():
     text = focus.plain_codes("3 değer CANDIDATE, cihaz UNKNOWN, bir değer UNREADABLE.", Translator("tr"))
     assert not re.search(r"CANDIDATE|UNKNOWN|UNREADABLE", text)
+
+
+# -- the eight questions on a stored analysis (--ai-questions) --------------------------------------
+def test_eight_questions_scenario_measures_each_answer(s2_context, write_report, tmp_path):
+    from gearinspect.ai.settings import AISettings
+    from gearinspect.app import ai_questions
+
+    ctx, service = s2_context
+    service.analyze_pdf(write_report("nok", "tr"))
+    fake = FakeOllama()
+    try:
+        fake.reply = lambda body: json.dumps({"action": "answer", "kind": "data", "source_ids": ["S1"],
+                                              "answer": "Sonuçlar program tablosunda.",
+                                              "interpretation": ["Profil tarafı sınıra daha yakın."]},
+                                             ensure_ascii=False)
+        AISettings(enabled=True, endpoint=fake.endpoint, model="qwen-test:4b").save(ctx.paths.root)
+        report = ai_questions.run_questions(ctx.paths.root, progress=lambda *_: None)
+    finally:
+        fake.close()
+    assert report.available and [a.id for a in report.answers] == [q for q, _t in ai_questions.QUESTIONS]
+    assert sum(a.origin.startswith("AI:") for a in report.answers) >= 6, [(a.id, a.fallback_reason) for a in report.answers]
+    q2 = report.answers[1]
+    assert q2.checks["top5_complete_and_ordered"] and q2.checks["no_hypotheses_or_notes"]
+    assert all(a.checks["no_raw_codes"] and a.checks["no_ids"] for a in report.answers)
+    assert all(a.context_plan.get("window") for a in report.answers if a.origin.startswith("AI:"))
+    md = ai_questions.write_report(report, tmp_path / "q.json").read_text(encoding="utf-8")
+    assert "8 mühendislik sorusu" in md and "Mühendis puanı" in md and json.loads((tmp_path / "q.json").read_text())
+
+
+def test_eight_questions_scenario_without_a_model_says_so(s2_context):
+    from gearinspect.app import ai_questions
+
+    ctx, _service = s2_context
+    report = ai_questions.run_questions(ctx.paths.root, progress=lambda *_: None)
+    assert not report.available and report.unavailable_reason == "NO_MODEL_CONFIGURED"
+
+
+def test_eight_questions_from_the_command_line_without_a_model_exit_3(tmp_path, capsys):
+    from gearinspect.app import bootstrap
+
+    code = bootstrap.main(["--ai-questions", "--data-dir", str(tmp_path / "d"), "--report", str(tmp_path / "q.json")])
+    assert code == 3 and json.loads((tmp_path / "q.json").read_text())["unavailable_reason"] == "NO_MODEL_CONFIGURED"

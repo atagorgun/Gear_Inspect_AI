@@ -39,8 +39,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="short diagnosis of the local model (a few minutes; synthetic data, temporary folder)")
     p.add_argument("--ai-quality", action="store_true",
                    help="targeted check of the engineering commentary (a few minutes; synthetic data)")
-    p.add_argument("--model", help="with --ai-check/--ai-diagnose/--ai-quality: model name instead of the one in "
-                                   "Settings")
+    p.add_argument("--ai-questions", action="store_true",
+                   help="P4: ask the eight engineering questions about a stored analysis with the local model "
+                        "(nothing is written; report in the data folder's logs)")
+    p.add_argument("--run", help="with --ai-questions: analysis id (or its first 8 characters); default the newest")
+    p.add_argument("--model", help="with --ai-check/--ai-diagnose/--ai-quality/--ai-questions: model name instead "
+                                   "of the one in Settings")
     p.add_argument("--report", help="with --self-test/--smoke-test: write the result to this file")
     return p
 
@@ -164,6 +168,29 @@ def _ai_quality(args: argparse.Namespace) -> int:
     return 0 if report.quality_ok else 1
 
 
+def _ai_questions(args: argparse.Namespace) -> int:
+    """P4: the eight questions on a real analysis; 0 = every check met, 1 = a check not met, 3 = no model."""
+    import time as _time
+
+    from . import ai_questions
+
+    root = resolve_data_root(args.data_dir)
+    report = ai_questions.run_questions(root, model=args.model, run=args.run)
+    target = Path(args.report) if args.report else \
+        root / "logs" / f"ai_questions_{_time.strftime('%Y%m%d_%H%M%S')}.json"
+    md = ai_questions.write_report(report, target)
+    print(f"model: {report.model or '-'}; available: {report.available}"
+          f"{' (' + str(report.unavailable_reason) + ')' if report.unavailable_reason else ''}; analysis {report.run}")
+    for a in report.answers:
+        failed = [k for k, v in a.checks.items() if not v]
+        print(f"  [{'ok' if not failed else 'FAIL'}] {a.id} {a.origin} ({a.seconds} s)"
+              f"{' ' + ', '.join(failed) if failed else ''}")
+    print(f"report: {target} (+ {md.name})")
+    if not report.available:
+        return 3
+    return 0 if report.all_ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         return _main(argv)
@@ -188,6 +215,9 @@ def _main(argv: list[str] | None) -> int:
     if args.ai_quality:
         setup_logging(None)
         return _ai_quality(args)
+    if args.ai_questions:
+        setup_logging(None)
+        return _ai_questions(args)
 
     paths = DataPaths(resolve_data_root(args.data_dir))
     setup_logging(paths.root / "logs")

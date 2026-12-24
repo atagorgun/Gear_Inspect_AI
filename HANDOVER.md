@@ -1,6 +1,75 @@
-# GearInspect AI — Handover for a new session (2026-12-22)
+# GearInspect AI — Handover for a new session (updated 2026-12-24)
 
 Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkish; answer in Turkish.
+Section 0 is the current state. Sections 1–10 are background; where they disagree with section 0,
+section 0 is newer.
+
+## 0. Current state (2026-12-24) — start here
+- **Branch:** `claude/optimistic-meitner-a0r9nm`. Last commit `0b09897`.
+- **Open PR:** [atagorgun/Gear_Inspect_AI#25](https://github.com/atagorgun/Gear_Inspect_AI/pull/25).
+  It holds three packages and is **NOT merged**. Never merge it without the user's explicit approval.
+  1. **P2** (05N parameter display, 04E verdict layers).
+  2. **04F** (report template reader, shared vocabulary, P65 template, image quality, partial reading).
+  3. **04G**, commits labelled "P4". This is not the roadmap's package P4.
+     - Device information kept apart (chosen brand / detected brand and model / template / device
+       verdict / program verdict).
+     - Three views per measurement: numeric comparison, data state, final decision
+       (`app/measurement_view.py`).
+     - Extended correction: tooth number, flank, scope, parameter and printed limits. Bulk tooth
+       assignment per table column, bulk confirmation, and feedback after saving
+       (`app/corrections.py`, `ui/history.py`, `ui/dialogs.py`).
+     - P65 tooth numbers: 21 of 36 correct, 0 wrong (was 9).
+     - Assistant:
+       - token budgets (`ai/context_budget.py`);
+       - the model's max context from `/api/show` (`ai/ollama.py`);
+       - the program's own tolerance ranking (`app/tolerance_analysis.py`);
+       - question focus (`ai/focus.py`);
+       - smaller retries after a context error;
+       - answer layout with folded details.
+     - `--ai-questions` (`app/ai_questions.py`): the user's eight questions with the real model.
+     - Gleason assessment only (`docs/GLEASON_SCANNED_REPORTS.md`).
+- **Last Windows CI:** run 76.
+  - Python 3.12 and 3.13: 1298 passed, 0 failed, 18 skipped each.
+  - EXE artifact `GearInspect-0.3.0-build76-windows-x64`.
+- **Local tests:**
+  - Python 3.12: 1314 passed, 1 skipped.
+  - Python 3.13: 1316 passed.
+  - Frozen-module hashes unchanged.
+- **Waiting for the user:**
+  - the EXE tests in `docs/MANUAL_TEST_P2.md`, `docs/MANUAL_TEST_04F.md` and `docs/MANUAL_TEST_04G.md`;
+  - the real-model run `GearInspect.exe --ai-questions`. Its reports are `logs\ai_questions_*.json`
+    and `.md`; exit codes: 0 = all checks met, 1 = a check not met, 3 = no model or no analysis.
+  - approval to merge PR #25.
+- **The development environment has no real model** (no Ollama). Real-model results come only from
+  the user.
+- **Next, only when the user says so:** P3, which starts with 05O, the Excel redesign; then the 06C
+  infrastructure. Until then:
+  - fix only what the user reports from the build-76 test or the `--ai-questions` run;
+  - commit the fixes on the same branch and PR, as separate logical commits.
+- **Real sample files** (P65 sheet, two Gleason thumbnails) were only in the old session's scratch
+  folder and are **not** available in a new session.
+  - Ask the user for them if a real re-test is needed.
+  - Never commit them or numbers taken from them.
+  - Tests and docs use invented values.
+- **Standing user rules (verbatim intent):**
+  - do not change the frozen readers;
+  - no new dependency without approval;
+  - keep the offline and low-resource requirements;
+  - do not relax the decision or safety rules;
+  - AI never produces or changes values, and unknown is never zero;
+  - no real company data on GitHub;
+  - do not clutter the UI;
+  - do not invent readers for Höfler or Wenzel without real samples;
+  - no 9B or separate vision model for now;
+  - stop and ask on a critical error, a data-loss risk or a new major design decision.
+- **Helpers:**
+  - tests: `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`
+    (about 4 minutes; use `.venv313` for Python 3.13);
+  - lint: `~/.local/bin/flake8 --max-line-length 130 <files>`;
+  - CI status: `gh api "repos/atagorgun/Gear_Inspect_AI/actions/runs?branch=claude/optimistic-meitner-a0r9nm&per_page=3"`.
+  - Only `gh api` REST works (no GraphQL, no `gh pr`).
+- **Localization:** every new UI text needs both a `tr.json` and an `en.json` key; a parity test
+  checks this. Never show raw codes (UNKNOWN, CANDIDATE, UNREADABLE) or ids to the user.
 
 ## 1. Purpose, architecture and core requirements
 - **Purpose:** a Windows-first, fully offline, bilingual (TR/EN) decision-support assistant for gear
@@ -228,7 +297,7 @@ Rules:
 - **Startup:** sign-in screen about 0.07 s, then main window construction and first show about 0.37 s
   offscreen (0.29 s before 05L; the style sheet is removed while the window is built and installed
   afterwards). A theme switch re-styles every widget: about 1.5 s in this container (wait cursor).
-- **Migrations:** head is `0008_reference_archive`; 0001–0008 are all additive. Existing tests assert the head
+- **Migrations:** head is `0009_ai_commentary`; 0001–0009 are all additive. Existing tests assert the head
   revision; update those assertions when a migration is added (never weaken other checks).
 - **Local environment:**
   - `.venv` is Python 3.12 without PyInstaller; `.venv313` is Python 3.13 with PyInstaller.
@@ -305,7 +374,10 @@ Rules:
 - **Data and UI:** `docs/DATABASE.md`, `docs/UI_DESIGN.md`, `docs/DEPENDENCIES.md`.
 - **Tasks:** `tasks/05_ui_and_data_management.md`, `tasks/05d_parts_library.md` … `tasks/05j_statistics.md`, `tasks/05l_ui_ux_review.md`,
   `tasks/06_local_ai.md`, `tasks/06a_ollama.md`, `tasks/06b_assistant.md`, `docs/KLN_OPEN_ITEMS_04D.md`.
-- **Latest manual guides:** `docs/MANUAL_TEST_06A.md`, `docs/MANUAL_TEST_06B.md` (before them 05E … 05J).
+- **Latest manual guides:** `docs/MANUAL_TEST_04G.md`, `docs/MANUAL_TEST_04F.md`, `docs/MANUAL_TEST_P2.md`
+  (older: 05E … 05L, 06A, 06B).
+- **Latest tasks and specs:** `tasks/04g_analysis_verification_ai.md`, `tasks/04f_report_templates.md`,
+  `docs/REPORT_TEMPLATES.md`, `docs/GLEASON_SCANNED_REPORTS.md`, `docs/AI_VALIDATION.md` (end), `docs/KLN_READER_FREEZE.md`.
 - **Code entry points:**
   - UI: `src/gearinspect/app/services.py`, `ui/main_window.py`, `ui/parts.py`, `ui/drawings.py`, `ui/history.py`,
     `ui/reference_page.py`, `ui/batch_panel.py`, `ui/comparison_tab.py`, `ui/statistics_tab.py`, `ui/assistant_page.py`.
@@ -315,4 +387,7 @@ Rules:
   - Data: `persistence/parts_repository.py`, `persistence/repository.py`, `persistence/reference_repository.py`,
     `persistence/migrations/versions/`.
   - Domain and pipeline: `domain/parts.py`, `app/pipeline.py`.
-- **Tests and build:** `tests/test_05[a-j]_*.py`, `tests/test_06[ab]_*.py`, `.github/workflows/`, `packaging/build.py`.
+- **04F/04G code:** `parsers/template_reader.py`, `parsers/table_grid.py`, `parsers/image_quality.py`,
+  `parsers/data/`, `app/reading_summary.py`, `app/measurement_view.py`, `app/corrections.py`,
+  `app/tolerance_analysis.py`, `app/ai_questions.py`, `ai/context_budget.py`, `ai/focus.py`, `ui/common.py`.
+- **Tests and build:** `tests/test_p4_*.py`, `tests/test_04f_*.py`, `tests/test_05[a-j]_*.py`, `tests/test_06[ab]_*.py`, `.github/workflows/`, `packaging/build.py`.

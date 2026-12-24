@@ -1667,7 +1667,7 @@ Results:
 | That value confirmed | final decision "suitable" |
 | Bulk confirmation of 35 values | 20 suitable, 16 review (tooth number missing), 4 insufficient data (not read); unread values were not confirmed |
 | Earlier version | unchanged (snapshot equal) |
-| Ranking | all 32 comparable values; the top five by usage match the hand-checked order |
+| Ranking | all 32 comparable values ranked. Against the transcription, the program's top five are the five highest **read** values (81, 77, 76, 76, 73 %). The real highest (82 %) is in one of the 4 cells not read, so it is missing from the ranking. The answer warns that values that could not be compared may change the ranking. |
 | Program answers to the eight questions | given in the new layout; no raw codes in the main text; the device verdict reads "Rapordan belirlenemedi" |
 | Gleason thumbnails | still refused (`IMAGE_QUALITY_INSUFFICIENT`) |
 

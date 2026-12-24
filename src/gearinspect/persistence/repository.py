@@ -134,22 +134,30 @@ class Repository:
 
     def save_correction(self, correction: Correction, new_run: AnalysisRun) -> None:
         """Persist the new run and its correction record atomically."""
-        if correction.new_run_id != new_run.id:
+        self.save_corrections([correction], new_run)
+
+    def save_corrections(self, records: list[Correction], new_run: AnalysisRun) -> None:
+        """Persist the new run and all of its correction records (one per changed observation) atomically."""
+        if not records or any(c.new_run_id != new_run.id for c in records):
             raise ValueError("correction does not belong to the new run")
         with self._engine.begin() as conn:
             self._insert_run(conn, new_run)
-            conn.execute(corrections.insert().values(
-                id=str(correction.id),
-                created_at=correction.created_at.isoformat(),
-                kind=correction.kind.value,
-                source_run_id=str(correction.source_run_id),
-                new_run_id=str(correction.new_run_id),
-                old_observation_id=str(correction.old_observation.id),
-                new_observation_id=str(correction.new_observation.id),
-                author=correction.author,
-                reason=correction.reason,
-                snapshot_json=to_json(correction),
-            ))
+            for correction in records:
+                self._insert_correction(conn, correction)
+
+    def _insert_correction(self, conn, correction: Correction) -> None:  # type: ignore[no-untyped-def]
+        conn.execute(corrections.insert().values(
+            id=str(correction.id),
+            created_at=correction.created_at.isoformat(),
+            kind=correction.kind.value,
+            source_run_id=str(correction.source_run_id),
+            new_run_id=str(correction.new_run_id),
+            old_observation_id=str(correction.old_observation.id),
+            new_observation_id=str(correction.new_observation.id),
+            author=correction.author,
+            reason=correction.reason,
+            snapshot_json=to_json(correction),
+        ))
 
     def corrections_for_runs(self, run_ids: list[str]) -> list[Correction]:
         with self._engine.connect() as conn:

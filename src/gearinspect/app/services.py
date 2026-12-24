@@ -49,7 +49,7 @@ from gearinspect.persistence.parts_repository import (
     RunLink,
 )
 
-from . import analysis_list, backup, batch, corrections, library, part_card, synthetic_demo
+from . import analysis_list, backup, batch, corrections, library, measurement_view, part_card, synthetic_demo
 from .reference import ReferenceArchive
 from .config import DataPaths
 from .importer import DocumentStore
@@ -405,6 +405,31 @@ class AnalysisService:
 
     def confirm_value(self, run_id: str, observation_id: UUID, **kwargs: str) -> AnalysisRun:
         return corrections.confirm_value(self._repo, run_id, observation_id, **kwargs)[0]
+
+    # -- P4: more fields, a tooth number per column, confirming many, the three views --------------
+    def correct_observation(self, run_id: str, observation_id: UUID, changes: corrections.Changes, *,
+                            author: str, reason: str) -> AnalysisRun:
+        return corrections.correct_observation(self._repo, run_id, observation_id, changes, author=author,
+                                               reason=reason)[0]
+
+    def assign_tooth(self, run_id: str, observation_ids: list[UUID], tooth: int, *, author: str,
+                     reason: str) -> AnalysisRun:
+        return corrections.assign_tooth(self._repo, run_id, observation_ids, tooth, author=author, reason=reason)[0]
+
+    def confirm_values(self, run_id: str, observation_ids: list[UUID], *, author: str, reason: str) -> AnalysisRun:
+        return corrections.confirm_values(self._repo, run_id, observation_ids, author=author, reason=reason)[0]
+
+    def column_mates(self, run_id: str, observation_id: UUID) -> list[str]:
+        run = self._repo.get_run(run_id)
+        return [str(o.id) for o in corrections.column_mates(run, observation_id)] if run is not None else []
+
+    def manual_entries(self, run_id: str) -> frozenset[str]:
+        """Observations of the run whose value a person entered (not only confirmed)."""
+        return corrections.manual_entries(self._repo.corrections_for_runs(self._repo.run_lineage(run_id)))
+
+    def measurement_views(self, run_id: str) -> list[measurement_view.MeasurementView]:
+        snap = self._repo.get_run_snapshot(run_id)
+        return measurement_view.assess(snap, self.manual_entries(run_id)) if snap is not None else []
 
     def export_excel(self, run_id: str, path: Path, language: str, *, overwrite: bool = False) -> Path:
         from gearinspect.reporting.excel import DocumentRef, export_run  # lazy: heavy import

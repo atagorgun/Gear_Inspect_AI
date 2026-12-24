@@ -63,6 +63,8 @@ Every correction makes a new analysis version, so a scratch data folder (`--data
 
 ## Test 5: assistant (points 5–7)
 
+Since the build-76 review, see Test 6 as well. Where they differ, Test 6 is newer.
+
 1. Assistant → choose the P65 analysis → ask the eight questions below.
    - Expected: no "girdi modelin bağlam penceresine sığmadı" error.
    - Expected: if a smaller package was needed, the answer is still given.
@@ -106,3 +108,29 @@ The eight questions:
   the program's own answers and with a fake model; only `--ai-questions` on your computer tests the
   real model.
 - Only one P65 sample exists. The template stays a CANDIDATE, not production-validated.
+
+## Test 6: after the build-76 real-model review
+
+1. Settings → Yapay zekâ → **Yapay zekâyı test et**.
+   - Expected: a window with a list of analyses, **Testi başlat** and **İptal et**.
+2. Choose the P65 analysis → **Testi başlat**.
+   - Expected: eight rows; the current question shows its elapsed seconds; the status line shows
+     "Soru n/8" and the total time.
+   - Expected: the start button stays disabled while the test runs. Closing and reopening the window
+     shows the same running test.
+3. Start another test and press **İptal et**.
+   - Expected: "Test iptal edildi"; the answers already given are in the report.
+4. When a test ends: the report is shown in the window. **Rapor klasörünü aç** opens `logs`;
+   **Raporu dışa aktar…** copies the JSON and the MD file.
+5. In the answers:
+   - Expected: no `verified=false`, `limit_used_percent`, `outside: 0`, `FH_ALPHA_LEFT`, `tooth=14`
+     or `left flank`; no file name in the main answer.
+   - Expected: only tooth numbers that are in the table; "diş numarası bilinmiyor" otherwise.
+   - Expected for "Hangi ölçümler tolerans dışında?": "Karşılaştırılabilen N ölçümde tolerans aşımı
+     bulunmadı. M ölçüm değerlendirilemedi."
+   - Expected: "Mühendislik değerlendirmesi" compares profile with helix and left with right flank,
+     and names the priorities. No manufacturing cause is stated.
+   - Expected: every automatic check met. A failed check is named in words.
+6. For the reading difference (32 comparable values here, 30 on your computer): send the line
+   **Okuma ortamı** from the report. It names the program and Tesseract versions, the language data
+   and the number of values read.

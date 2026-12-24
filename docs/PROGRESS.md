@@ -1685,3 +1685,44 @@ without approval.
   - the packaged `--ai-questions` without a model exits 3 as expected;
   - BUILD OK; artifact `GearInspect-0.3.0-build76-windows-x64`.
 - PR #25 waits for the user's EXE test, the real-model `--ai-questions` run and approval.
+
+## 2026-12-24 — 04G review of the build-76 real-model answers
+The user ran `--ai-questions` with `qwen3.5:4b-q4_K_M` (context 4096) on build 76: 32 of 32 real
+answers, no context error, 7 of 8 automatic checks per run. A manual review found errors the checks
+did not catch: tooth numbers that are not in the data, the program's verdict given to the device, a
+false statement that values without a tooth number cannot be compared, general statements despite 10
+unevaluated values, raw field names, and a file name in the main text. The reports stay outside the
+repository.
+
+**Changed:**
+- Analysis questions and the automatic commentary: the program writes every sentence
+  (`ai/findings.py`); the model only selects findings by id. A context error is retried with fewer
+  findings.
+- `ai/claims.py`: statements about stored data are held against the measurement they name (tooth,
+  flank, parameter, value, limit, usage, remaining, counts, device and program verdict, general
+  statements over missing data, raw codes). Used on free model text and by `--ai-questions`.
+- No manufacturing cause without a reviewed, traceable source (`docs/DECISIONS.md`).
+- "No exceedance" states its scope (comparable values, and how many could not be evaluated).
+- Settings → AI → "Yapay zekâyı test et" (`ui/ai_test_dialog.py`): analysis choice, progress, elapsed
+  time, cancel, one test at a time, results, report folder, export. The command line is unchanged.
+- The test report names how the analysis was read (parser, stored OCR, this computer's Tesseract
+  version and languages, values read).
+- The 05K commentary plan (required model sections) is removed; it no longer had a path.
+
+**Tests changed because the behaviour changed** (05K and P4 tests that expected the model's own text
+for an analysis question): they now check the selection protocol, that model text is not shown, and
+the program's sections. New: `tests/test_04g_claims.py` (synthetic versions of the real errors),
+`tests/test_04g_ai_test_ui.py`.
+
+**Results:** Python 3.12: 1362 passed, 1 skipped (PyInstaller not installed). Frozen readers not
+touched.
+
+**Reading difference (32 comparable here, 30 on the user's computer), not resolved:** the user's
+report shows two more cells unread or in conflict. The EXE bundles no Tesseract, so the user's
+installed version and language data are used; that is the most likely cause but it is not proven,
+because the real sample is not available in this session. The next test report gives the versions.
+
+**Limits:** no real model here; the selection protocol was tested with a fake runtime that enforces
+the schema. The findings are comparisons of the program's numbers, not an engineer-reviewed
+interpretation. The claim check is pattern based; it protects the few free-text paths and the
+automatic checks, and may miss other wordings.

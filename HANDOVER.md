@@ -5,7 +5,7 @@ Section 0 is the current state. Sections 1–10 are background; where they disag
 section 0 is newer.
 
 ## 0. Current state (2026-12-24) — start here
-- **Branch:** `claude/optimistic-meitner-a0r9nm` (pushed; everything committed). EXE build 76 is from `0e92085`; later commits are docs only.
+- **Branch:** `claude/optimistic-meitner-a0r9nm` (pushed; everything committed).
 - **Open PR:** [atagorgun/Gear_Inspect_AI#25](https://github.com/atagorgun/Gear_Inspect_AI/pull/25).
   It holds three packages and is **NOT merged**. Never merge it without the user's explicit approval.
   1. **P2** (05N parameter display, 04E verdict layers).
@@ -28,23 +28,22 @@ section 0 is newer.
        - answer layout with folded details.
      - `--ai-questions` (`app/ai_questions.py`): the user's eight questions with the real model.
      - Gleason assessment only (`docs/GLEASON_SCANNED_REPORTS.md`).
-- **Last Windows CI:** run 76.
-  - Python 3.12 and 3.13: 1298 passed, 0 failed, 18 skipped each.
-  - EXE artifact `GearInspect-0.3.0-build76-windows-x64`.
-- **Local tests:**
-  - Python 3.12: 1314 passed, 1 skipped.
-  - Python 3.13: 1316 passed.
-  - Frozen-module hashes unchanged.
+- **After the build-76 test (2026-12-24):** the user's real-model run (`qwen3.5:4b-q4_K_M`, 4096) had
+  no context errors but wrong statements. Fixed on the same branch (`docs/PROGRESS.md`, last entry):
+  analysis answers are written by the program and the model only selects findings (`ai/findings.py`);
+  claim checks (`ai/claims.py`); stronger `--ai-questions` checks; Settings → AI → "Yapay zekâyı test
+  et". Local: Python 3.12 1362 passed, 1 skipped. See the latest CI run for the new EXE.
 - **Waiting for the user:**
-  - the EXE tests in `docs/MANUAL_TEST_P2.md`, `docs/MANUAL_TEST_04F.md` and `docs/MANUAL_TEST_04G.md`;
-  - the real-model run `GearInspect.exe --ai-questions`. Its reports are `logs\ai_questions_*.json`
-    and `.md`; exit codes: 0 = all checks met, 1 = a check not met, 3 = no model or no analysis.
+  - the EXE tests in `docs/MANUAL_TEST_P2.md`, `docs/MANUAL_TEST_04F.md` and `docs/MANUAL_TEST_04G.md`
+    (Test 6 is the newest);
+  - a new real-model run from the settings button; its "Okuma ortamı" line, for the reading
+    difference (32 comparable values in development, 30 on the user's computer; cause not proven);
   - approval to merge PR #25.
 - **The development environment has no real model** (no Ollama). Real-model results come only from
   the user.
 - **Next, only when the user says so:** P3, which starts with 05O, the Excel redesign; then the 06C
   infrastructure. Until then:
-  - fix only what the user reports from the build-76 test or the `--ai-questions` run;
+  - fix only what the user reports from the EXE test or the AI test;
   - commit the fixes on the same branch and PR, as separate logical commits.
 - **Real sample files** (P65 sheet, two Gleason thumbnails) were only in the old session's scratch
   folder and are **not** available in a new session.

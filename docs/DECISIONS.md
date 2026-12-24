@@ -767,3 +767,16 @@ engineer notes), are marked as options, and never become instructions.
   (`docs/GLEASON_SCANNED_REPORTS.md`).
 - **Real model:** not available in the development environment. `--ai-questions` runs the eight
   questions on the user's computer.
+
+## 2026-12-24 — 04G review of the build-76 real-model answers (user request)
+- **Analysis answers are written by the program.** For a question about one stored analysis, and for
+  the automatic commentary, the model writes no text. The program builds findings from the stored
+  records (`ai/findings.py`); the model only returns the ids of the findings to put first. Reason:
+  the real model invented tooth numbers, gave the program's verdict to the device and stated false
+  limitations, and free text cannot be checked reliably.
+- The model words its own answer only for greetings, questions about a term, and questions across
+  analyses. Such text about stored data is checked against the records (`ai/claims.py`).
+- **No cause is stated** without a reviewed, traceable source. None exists today, so a question about
+  causes is told so. The draft knowledge notes no longer appear as possible causes; their checks stay
+  in the details, marked as draft. This replaces the 05K behaviour of showing draft causes and
+  model hypotheses.

@@ -5,7 +5,7 @@ Section 0 is the current state. Sections 1–10 are background; where they disag
 section 0 is newer.
 
 ## 0. Current state (2026-12-24) — start here
-- **Branch:** `claude/optimistic-meitner-a0r9nm`. Last commit `0b09897`.
+- **Branch:** `claude/optimistic-meitner-a0r9nm` (pushed; everything committed). EXE build 76 is from `0e92085`; later commits are docs only.
 - **Open PR:** [atagorgun/Gear_Inspect_AI#25](https://github.com/atagorgun/Gear_Inspect_AI/pull/25).
   It holds three packages and is **NOT merged**. Never merge it without the user's explicit approval.
   1. **P2** (05N parameter display, 04E verdict layers).

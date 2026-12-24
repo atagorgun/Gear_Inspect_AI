@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "id": "KLN-P65-PROFILE-LEAD-EN",
+  "vendor": "Klingelnberg",
+  "language": "en",
+  "status": "CANDIDATE",
+  "about": "Klingelnberg 'Gear Profile/Lead' sheet in English (seen on a P 65 sheet). Built from ONE public, annotated sample image; not production-validated. Layout and the meaning of every printed item: docs/REPORT_TEMPLATES.md.",
+  "page": {
+    "title": "PROFILE_LEAD",
+    "require": [
+      [
+        "section",
+        "PROFILE"
+      ],
+      [
+        "section",
+        "LEAD"
+      ],
+      [
+        "flank",
+        "LEFT"
+      ],
+      [
+        "flank",
+        "RIGHT"
+      ]
+    ],
+    "min_require": 3
+  },
+  "reading": {
+    "gap_factor": "2.0",
+    "marks": [
+      "x"
+    ],
+    "ocr_languages": "eng",
+    "monospaced": true
+  },
+  "columns": [
+    "LABEL",
+    "L_EXTRA",
+    "L_TOOTH",
+    "L_TOOTH",
+    "L_TOOTH",
+    "LIMITS",
+    "R_TOOTH",
+    "R_TOOTH",
+    "R_TOOTH",
+    "R_EXTRA"
+  ],
+  "header": {
+    "terms": [
+      [
+        "column",
+        "ACTUAL_VALUE",
+        [
+          1,
+          4
+        ]
+      ],
+      [
+        "column",
+        "LIMIT_VALUE",
+        [
+          5,
+          5
+        ]
+      ],
+      [
+        "column",
+        "ACTUAL_VALUE",
+        [
+          6,
+          9
+        ]
+      ]
+    ],
+    "unit": "um"
+  },
+  "mean_row": {
+    "L_MEAN": [
+      1,
+      1
+    ],
+    "L_AUX": [
+      2,
+      4
+    ],
+    "LIMITS": [
+      5,
+      5
+    ],
+    "R_MEAN": [
+      6,
+      6
+    ],
+    "R_AUX": [
+      7,
+      9
+    ]
+  },
+  "limits": {
+    "values": 2,
+    "apply": "ONLY_WHEN_EQUAL"
+  },
+  "tooth_labels": {
+    "caption": "TOOTH"
+  },
+  "tables": [
+    {
+      "section": "PROFILE",
+      "header_row": true,
+      "rows": [
+        {
+          "role": "SLOPE_MEAN",
+          "layout": "MEAN"
+        },
+        {
+          "role": "SLOPE",
+          "layout": "TEETH",
+          "limit": "TWO_SIDED"
+        },
+        {
+          "role": "TOTAL",
+          "layout": "TEETH",
+          "limit": "UPPER"
+        },
+        {
+          "role": "FORM",
+          "layout": "TEETH",
+          "limit": "UPPER"
+        }
+      ]
+    },
+    {
+      "section": "LEAD",
+      "header_row": false,
+      "rows": [
+        {
+          "role": "SLOPE_MEAN",
+          "layout": "MEAN"
+        },
+        {
+          "role": "SLOPE",
+          "layout": "TEETH",
+          "limit": "TWO_SIDED"
+        },
+        {
+          "role": "TOTAL",
+          "layout": "TEETH",
+          "limit": "UPPER"
+        },
+        {
+          "role": "FORM",
+          "layout": "TEETH",
+          "limit": "UPPER"
+        }
+      ]
+    }
+  ],
+  "not_evaluated": {
+    "x": "lower-case 'x' printed after a value: meaning not documented by the maker; kept as a note, never used for a verdict",
+    "AUX": "'V <number>' in the mean row: meaning not documented by the maker; kept as a note, never used",
+    "QUALITY": "'Quality' / 'Qual' columns: printed empty on the sample; not read",
+    "LIMITS_ORDER": "which of the two limit values belongs to which flank is not documented: limits are used only when both are equal"
+  }
+}

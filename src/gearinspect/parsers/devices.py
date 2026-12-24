@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from .base import VendorAdapter
+from .pdf_text import PdfText
 from .blocked_vendor import GleasonAdapter
 from .gleason_gama import PARSER_VERSION as GLEASON_VERSION
 from .gleason_gama import TEMPLATE_STANDARD, TEMPLATE_WAVINESS_ONLY
@@ -29,6 +30,8 @@ from .klingelnberg import KlingelnbergAdapter
 from .klingelnberg import TEMPLATE_BEVEL, TEMPLATE_CYL
 from .klingelnberg import VENDOR_NAME as KLINGELNBERG_VENDOR
 from .synthetic_adapter import SyntheticAdapter
+from .template_reader import PARSER_VERSION as TEMPLATE_VERSION
+from .template_reader import adapter_factory, templates_of
 
 
 class DeviceBrand(StrEnum):
@@ -67,9 +70,12 @@ class BrandProfile:
 
 
 PROFILES: dict[DeviceBrand, BrandProfile] = {
+    # The frozen reader first (its layouts, unchanged), then the JSON templates of the vendor (Task 04F).
     DeviceBrand.KLINGELNBERG: BrandProfile(
         DeviceBrand.KLINGELNBERG, "Klingelnberg", ReaderState.CANDIDATE, (KLINGELNBERG_VENDOR,),
-        (KLINGELNBERG_VERSION,), (TEMPLATE_CYL, TEMPLATE_BEVEL), (KlingelnbergAdapter,)),
+        (KLINGELNBERG_VERSION, TEMPLATE_VERSION),
+        (TEMPLATE_CYL, TEMPLATE_BEVEL, *(t.id for t in templates_of(KLINGELNBERG_VENDOR))),
+        (KlingelnbergAdapter, adapter_factory(KLINGELNBERG_VENDOR))),
     DeviceBrand.GLEASON: BrandProfile(
         DeviceBrand.GLEASON, "Gleason", ReaderState.CANDIDATE, (GLEASON_VENDOR,), (GLEASON_VERSION,),
         (TEMPLATE_STANDARD, TEMPLATE_WAVINESS_ONLY), (GleasonAdapter,)),
@@ -109,3 +115,34 @@ def brand_of_vendor(vendor: str | None) -> DeviceBrand | None:
         if vendor in p.vendor_names:
             return p.brand
     return None
+
+
+def all_adapters() -> tuple[VendorAdapter, ...]:
+    """Every reader of every brand (and the SYNTHETIC format): used only to recognise a report's
+    brand (``BRAND_MISMATCH``) and by callers that choose no brand; never to read another brand."""
+    return (SyntheticAdapter(), *(factory() for p in PROFILES.values() for factory in p.factories))
+
+
+def diagnose(brand: DeviceBrand | str, pdf: PdfText) -> tuple[str, ...]:
+    """For each layout the brand's readers know: how far the report got (stable codes).
+
+    Template readers explain themselves (``diagnose``); for the frozen readers only their
+    public page tests are called (no change to them)."""
+    out: list[str] = []
+    for factory in profile(brand).factories:
+        adapter = factory()
+        explain = getattr(adapter, "diagnose", None)
+        if callable(explain):
+            out += list(explain(pdf))
+            continue
+        matched = adapter.probe(pdf).matched
+        if isinstance(adapter, KlingelnbergAdapter):
+            from .klingelnberg import classify_page
+
+            kinds = {classify_page(p) for p in pdf.pages} - {None}
+            state = "RECOGNISED" if matched else ("PAGES_OF_DIFFERENT_LAYOUTS" if kinds else "TITLE_NOT_FOUND")
+            out.append(f"{TEMPLATE_CYL}|{TEMPLATE_BEVEL}:{state}")
+        else:
+            layouts = "|".join(profile(brand).templates) if brand == DeviceBrand.GLEASON else adapter.adapter_id
+            out.append(f"{layouts}:{'RECOGNISED' if matched else 'LAYOUT_NOT_FOUND'}")
+    return tuple(out)

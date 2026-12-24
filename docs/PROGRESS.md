@@ -1726,3 +1726,7 @@ because the real sample is not available in this session. The next test report g
 the schema. The findings are comparisons of the program's numbers, not an engineer-reviewed
 interpretation. The claim check is pattern based; it protects the few free-text paths and the
 automatic checks, and may miss other wordings.
+- Windows CI run 80 (`79f1914`):
+  - Python 3.12 and 3.13 Windows: 1345 passed, 0 failures, 18 skipped each;
+  - BUILD OK; artifact `GearInspect-0.3.0-build80-windows-x64`.
+- PR #25 waits for the user's EXE test, a new real-model run and approval.

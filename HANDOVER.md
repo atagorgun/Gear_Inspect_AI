@@ -32,7 +32,8 @@ section 0 is newer.
   no context errors but wrong statements. Fixed on the same branch (`docs/PROGRESS.md`, last entry):
   analysis answers are written by the program and the model only selects findings (`ai/findings.py`);
   claim checks (`ai/claims.py`); stronger `--ai-questions` checks; Settings → AI → "Yapay zekâyı test
-  et". Local: Python 3.12 1362 passed, 1 skipped. See the latest CI run for the new EXE.
+  et". Local: Python 3.12 1362 passed, 1 skipped; 3.13 1363 passed. Windows CI run 80 (`79f1914`): 1345 passed,
+  18 skipped each; EXE `GearInspect-0.3.0-build80-windows-x64` (later commits are docs only).
 - **Waiting for the user:**
   - the EXE tests in `docs/MANUAL_TEST_P2.md`, `docs/MANUAL_TEST_04F.md` and `docs/MANUAL_TEST_04G.md`
     (Test 6 is the newest);

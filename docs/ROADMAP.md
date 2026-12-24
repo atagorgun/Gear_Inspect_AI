@@ -118,3 +118,11 @@ package.
 
 Order: P2, then P3 (05O and the 06C infrastructure) while the user fills the archive. 06D starts once
 06C can retrieve sourced context.
+
+### 04F report reading infrastructure (user decision 2026-12-24)
+Inserted before P3, which waits:
+- the shared template reader and vocabulary, and the P65 profile/lead template (CANDIDATE);
+- image-quality outcome and partial reading review.
+
+The work is on the P2 PR branch, in the same PR (#25). New layouts are added as JSON templates
+from real samples, as they arrive (04D-2/3/4).

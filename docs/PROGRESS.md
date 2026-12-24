@@ -1540,3 +1540,59 @@ Gate: BLOCKED. Next step: the user runs the short diagnosis with the new build. 
   - BUILD OK; artifact `GearInspect-0.3.0-build72-windows-x64`.
 - PR #25 waits for the user's EXE test and approval.
 - Next: P3, which starts with the Excel redesign (05O), after the user's approval.
+
+## 2026-12-24 — 04F report reading infrastructure, P65 template, partial reading
+User plan approval with 11 points (`tasks/04f_report_templates.md`; decisions in
+`docs/DECISIONS.md`). The work is on the P2 branch, in PR #25.
+
+**Implemented** (`docs/REPORT_TEMPLATES.md`):
+- Shared vocabulary `parsers/data/report_terms.json`: Klingelnberg en/de, units and row-symbol
+  roles. Template format and reader `parsers/template_reader.py` with `parsers/table_grid.py`.
+  Template `KLN-P65-PROFILE-LEAD-EN` (CANDIDATE). Klingelnberg reads with the frozen reader first,
+  then its templates.
+- Colour annotations are removed only from the structure and working images. Rulings under an
+  annotation are bridged. Coloured ink inside a cell is kept and flagged.
+- Image quality (`parsers/image_quality.py`): character size, table rows and OCR judged together;
+  DPI is not used.
+- Pipeline outcomes:
+  - `IMAGE_QUALITY_INSUFFICIENT` and `TABLE_NOT_FOUND`;
+  - `BRAND_MISMATCH` against every brand's readers;
+  - `JobOutcome.diagnostics`, shown as a tooltip;
+  - TR/EN messages, with `UNKNOWN_LAYOUT` shown as "Desteklenmeyen rapor şablonu".
+- Partial reading (`app/reading_summary.py`):
+  - counts (read, not read, awaiting verification, entered or confirmed by a person);
+  - coverage % only when the template gives the expected count, labelled as not accuracy;
+  - outlines of the read regions in the PDF preview (green, orange, dashed red), with a toggle;
+  - the original cell crop in the correction dialog. Manual entry uses the existing
+    append-only correction (author, reason, new analysis version, earlier version kept).
+- Frozen modules unchanged; hashes match `docs/KLN_READER_FREEZE.md`.
+
+**Tests:** new `tests/test_04f_templates.py` (41) and `tests/test_04f_ui.py` (6), with the
+synthetic P65-like sheets in `tests/p65_synthetic.py`. `tests/test_04d1_devices.py`: the
+brand-mismatch fake now also recognises the explicit "every brand's readers" call (same check).
+- `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`
+  → 1256 passed, 1 skipped (PyInstaller not installed), Python 3.12.
+- The same with `.venv313` → 1257 passed, Python 3.13.
+
+**Re-test of the three sample files** (Tesseract 5.3.4). The files and the visual
+transcription stay outside the repository.
+
+| File | Brand chosen | Result |
+|---|---|---|
+| P65 sheet | Klingelnberg / none | DONE: 40 cells listed, 36 read, 4 not read; coverage 90 %; all results REVIEW_REQUIRED |
+| P65 sheet | Gleason | BRAND_MISMATCH |
+| Gleason thumbnail A | each brand / none | IMAGE_QUALITY_INSUFFICIENT |
+| Gleason thumbnail B | each brand / none | IMAGE_QUALITY_INSUFFICIENT |
+
+P65 against the visual transcription:
+- values: 40 expected, 36 correct, 0 wrong, 4 not read
+  (two cells unreadable, two with conflicting readings; none was given a value);
+- limits on the 36 tooth values: 36 correct, 0 wrong;
+- tooth numbers: 9 correct, 0 wrong, 27 left empty.
+
+**Limits:** only one P65 sample, and it is an annotated web image. The template is a CANDIDATE,
+not production-validated. x, V, Quality and the order of the double limits are not used.
+Reading takes about 10–20 s per page.
+
+Next: Windows CI and the EXE for the user's test (`docs/MANUAL_TEST_04F.md`). PR #25 is not
+merged without approval; P3 (05O) follows after approval.

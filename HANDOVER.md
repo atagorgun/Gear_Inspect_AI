@@ -144,8 +144,12 @@ The older order above is history.
 ## 5. Next task and how to start it
 Status 2026-12-23:
 - P1 (05K close-out, 04D-1) and 05M are merged in PR #24.
-- P2 (05N, 04E) is on the branch `claude/optimistic-meitner-a0r9nm` with its own PR. It waits for the
+- P2 (05N, 04E) is on the branch `claude/optimistic-meitner-a0r9nm` with its own PR (#25). It waits for the
   user's single EXE test (`docs/MANUAL_TEST_P2.md`) and approval.
+- 04F (2026-12-24, same branch and PR #25): shared report template reader, vocabulary, the P65
+  profile/lead template (CANDIDATE), image quality and partial reading review
+  (`docs/REPORT_TEMPLATES.md`, `docs/MANUAL_TEST_04F.md`). Real samples and their transcription
+  stay outside the repository.
 
 Next, after the user's approval: P3, which starts with the Excel redesign (05O); then the 06C
 infrastructure.
@@ -162,7 +166,7 @@ Rules:
    - final report in Turkish.
 
 ## 6. PRs, branches and CI
-- **Open PR:** P2 (05N, 04E) from `claude/optimistic-meitner-a0r9nm`. Not merged.
+- **Open PR:** #25, with P2 (05N, 04E) and 04F, from `claude/optimistic-meitner-a0r9nm`. Not merged.
 - **main:** merge of PR #24 (P1 and 05M), merge commit `6406006`.
 - **Other remote branches:** older task branches, already merged or historical:
   - `claude/04b…`, `04c…`, `04c1…`, `05a…`, `05b…`, `05c…`, `05d…`;

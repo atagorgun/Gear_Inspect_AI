@@ -702,3 +702,33 @@ engineer notes), are marked as options, and never become instructions.
 - **Höfler and Wenzel:** no reader behaviour is invented before real samples arrive.
 - **Knowledge and case infrastructure (06C):** may be built while real-data validation of the readers
   is still running. The project does not wait for all real data.
+
+## 2026-12-24 — Report reading infrastructure, P65 template and partial reading (user decision)
+- Plan approved with 11 points (task `tasks/04f_report_templates.md`). P3 (Excel) waits.
+- **P65:** a separate module. The frozen readers are not changed.
+- **Infrastructure:** one shared template reader. Layouts are JSON templates where possible,
+  with no needless complexity.
+- **Vocabulary:** English and German words are mapped in one vocabulary. Höfler and Wenzel are
+  added later, from real samples.
+- **P65 parameters:** confirmed by the user.
+  - fHαm, fHα, Fα, ffα and the β equivalents;
+  - "±32" is a two-sided limit and "45" is an upper limit, used only when both printed values
+    are equal;
+  - x, V, Quality and the order of the double limits have no maker document, so they are not
+    used in decisions (`docs/REPORT_TEMPLATES.md`).
+- **Image quality:** low DPI alone is never a rejection reason. Character height, table
+  readability and OCR results are judged together.
+- **Partial reading:**
+  - read values are shown and unread cells are marked;
+  - manual entry is made beside the original cell image, through the existing append-only
+    correction;
+  - counts are shown;
+  - coverage % is shown only with a reliable expected count, and never as accuracy.
+- **Preview:** read regions on the original page; pending and unread are told apart.
+- **Colour annotations:** removed only in the alternative OCR images. The original is kept and
+  coloured device values are not erased.
+- **Gleason thumbnails:** no generative enhancement; a correct error message is enough.
+- **Validation:** continue with the existing samples and synthetic tests, without presenting
+  the result as production validation.
+- **Tooth numbers (implementation choice, fail closed):** a tooth number is used only when the
+  cell reading and the page OCR agree. On the sample, the cell reading alone read "1" as "2".

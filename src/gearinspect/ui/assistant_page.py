@@ -326,13 +326,30 @@ class AssistantPage(QWidget):
                 old.setParent(None)
                 old.deleteLater()
         self.bubbles = []
+        self.details_toggles: list[QPushButton] = []
         self.empty_chat.setVisible(not self._turns)
         for turn in self._turns:
             scope = t("assistant.chat.scope", scope=turn.scope) if turn.scope else ""
             self._add_bubble(turn.question, "bubbleUser", scope, right=True)
             if turn.answer is not None:
                 a = turn.answer
-                bubble = self._add_bubble(a.text, "bubbleAssistant", self._origin_text(a))
+                bubble = self._add_bubble(a.shown_text, "bubbleAssistant", self._origin_text(a))
+                column = bubble.parentWidget().layout().itemAt(0).layout()
+                if a.details_text:
+                    # P4: the program's reasons, cited records and notes, folded away by default
+                    details = _bubble(a.details_text, "bubbleAssistant")
+                    details.setVisible(False)
+                    toggle = QPushButton(t("assistant.details"))
+                    toggle.setObjectName("flat")
+                    toggle.setCheckable(True)
+
+                    def flip(on: bool, d: QLabel = details, b: QPushButton = toggle) -> None:
+                        d.setVisible(on)
+                        b.setText(self._tr.t("assistant.details_hide" if on else "assistant.details"))
+                    toggle.toggled.connect(flip)
+                    column.addWidget(toggle, 0, Qt.AlignmentFlag.AlignLeft)
+                    column.addWidget(details)
+                    self.details_toggles.append(toggle)
                 if a.sources or a.calls:
                     more = QPushButton(t("assistant.chat.sources", count=len(a.sources)))
                     more.setObjectName("flat")

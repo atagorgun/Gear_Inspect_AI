@@ -110,7 +110,8 @@ QUESTIONS = {
     "Neden inceleme gerekli?": ({"reasoning", "facts"}, {"kb_causes", "kb_checks"}),
     "Bu sapmanın olası nedenleri neler?": ({"kb_causes"}, {"kb_checks", "reasoning"}),
     "Hangi kontroller yapılmalı?": ({"kb_checks"}, {"kb_causes", "reasoning"}),
-    "Sınıra yakın ölçüm var mı?": ({"facts"}, {"kb_causes", "kb_checks", "reasoning"}),
+    # P4: the measurements nearest their limit are the program's short table (no notes, no reasons)
+    "Sınıra yakın ölçüm var mı?": ({"table"}, {"kb_causes", "kb_checks", "reasoning", "notes"}),
 }
 
 

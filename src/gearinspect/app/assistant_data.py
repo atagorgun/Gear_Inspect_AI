@@ -224,7 +224,18 @@ class AssistantData:
                 "limit_use_not_computed": dict(sorted(not_computed.items())),
                 "device_disagreements": sum(1 for r in not_ok if "DEVICE_DISAGREEMENT" in r["reasons"]),
                 "verification_counts": dict(sorted(verification.items())),
-                "engineering_notes": knowledge.notes_for(parameters, reasons, self.language)}
+                "engineering_notes": knowledge.notes_for(parameters, reasons, self.language),
+                # P4: the program's full tolerance analysis of this version (every comparable measurement)
+                "tolerance": self._tolerance(row.id)}
+
+    def _tolerance(self, run_id: str) -> dict[str, Any] | None:
+        from gearinspect.app import tolerance_analysis
+
+        try:
+            views = self._service.measurement_views(run_id)
+        except (AttributeError, KeyError, LookupError, ValueError):
+            return None
+        return tolerance_analysis.as_data(tolerance_analysis.analyse(views), views)
 
     def _tool_get_part_history(self, book: SourceBook, *, part_code: str) -> dict[str, Any]:
         ov = self._part(part_code)

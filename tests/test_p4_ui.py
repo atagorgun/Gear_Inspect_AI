@@ -151,3 +151,23 @@ def test_gear_value_dialog_opens(qapp):
 
     dialog = GearValueDialog(Translator("tr"), "z: 31", None)
     assert dialog.windowTitle()
+
+
+def test_answer_details_are_folded_under_the_bubble(s2_context, qapp):
+    """P4: the bubble shows the main part; reasons, records and notes open on request."""
+    from gearinspect.ai.assistant import AssistantAnswer
+    from gearinspect.ui.assistant_page import AssistantPage, Turn
+
+    _, service = s2_context
+    page = AssistantPage(Translator("tr"), service)
+    answer = AssistantAnswer("Ana yanıt\n\nGerekçe", (), "DETERMINISTIC", (), "AI_UNAVAILABLE",
+                             main_text="Ana yanıt", details_text="Gerekçe")
+    page._turns = [Turn("Neden?", "", answer)]  # noqa: SLF001
+    page._render_chat()  # noqa: SLF001
+    page.show()
+    assert page.bubbles[1].text() == "Ana yanıt"
+    [toggle] = page.details_toggles
+    details = [w for w in page.findChildren(type(page.bubbles[1])) if w.text() == "Gerekçe"]
+    assert len(details) == 1 and not details[0].isVisible() and toggle.text() == "Kaynaklar ve ayrıntılar"
+    toggle.click()
+    assert details[0].isVisible() and toggle.text() == "Ayrıntıları gizle"

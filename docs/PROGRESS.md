@@ -1596,3 +1596,8 @@ Reading takes about 10–20 s per page.
 
 Next: Windows CI and the EXE for the user's test (`docs/MANUAL_TEST_04F.md`). PR #25 is not
 merged without approval; P3 (05O) follows after approval.
+- Windows CI run 74 (`b4f6c6c`):
+  - Python 3.12 and 3.13 Windows: 1257 tests each, 0 failures, 18 skipped (tests that need Tesseract or a
+    monospaced font are skipped on the runner);
+  - BUILD OK; artifact `GearInspect-0.3.0-build74-windows-x64`.
+- PR #25 waits for the user's EXE test and approval.

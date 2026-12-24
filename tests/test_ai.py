@@ -43,6 +43,7 @@ class FakeOllama:
         self.chat_errors: list = []  # 05K: (status, text) for the next /api/chat requests, in order
         self.model_context: int | None = 32768  # P4: /api/show model_info.<arch>.context_length (None: not given)
         self.shows: list[dict] = []  # P4: /api/show requests (kept apart from the chat requests)
+        self.select = None  # 04G: reply to a selection request (default: the first two ids offered)
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -90,7 +91,14 @@ class FakeOllama:
                 if fake.reject_think and "think" in body:
                     self._send({"error": "unknown field think"}, 400)
                     return
-                self._send({"model": body["model"], "message": {"role": "assistant", "content": fake.reply(body)},
+                content = None
+                choice = (body.get("format") or {}).get("properties", {}).get("select") \
+                    if isinstance(body.get("format"), dict) else None
+                if choice:  # 04G: the real runtime constrains the reply to the schema
+                    ids = choice["items"]["enum"]
+                    content = fake.select(body) if fake.select else json.dumps({"select": ids[:2]})
+                self._send({"model": body["model"],
+                            "message": {"role": "assistant", "content": content or fake.reply(body)},
                             "done": True, **fake.extra})
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

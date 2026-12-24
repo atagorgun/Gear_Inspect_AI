@@ -170,8 +170,10 @@ def lead(summary: dict[str, Any], f: set[str], count: int, tr: Translator) -> st
     if NEAR in f and not (f & {OUTSIDE, VERIFY}):
         return t("assistant.lead.near", count=min(count, len(ranking)), comparable=c["comparable"])
     if OUTSIDE in f:
+        # the statement covers only what could be compared; the rest is said with it
+        rest = " " + t("assistant.lead.not_evaluated", count=c["not_comparable"]) if c["not_comparable"] else ""
         return (t("assistant.lead.outside", count=c["outside"], comparable=c["comparable"]) if c["outside"]
-                else t("assistant.lead.none_outside", comparable=c["comparable"]))
+                else t("assistant.lead.none_outside", comparable=c["comparable"])) + rest
     if VERIFY in f:
         return t("assistant.lead.verify", pending=c["awaiting_verification"], total=c["measurements"],
                  unverified=c["unverified_in_ranking"])
@@ -190,6 +192,9 @@ def lead(summary: dict[str, Any], f: set[str], count: int, tr: Translator) -> st
     if top and top.get("limit_used_percent") is not None:
         text += " " + t("assistant.lead.top", percent=top["limit_used_percent"], symbol=_sym(top["parameter"], tr),
                         flank=_flank(tr, top["flank"]).lower())
+    device = run.get("device_verdict")
+    text += " " + (t("assistant.lead.device", verdict=t(f"verdict.{device}")) if device in ("OK", "NOK")
+                   else t("assistant.lead.device_unknown"))
     return text
 
 

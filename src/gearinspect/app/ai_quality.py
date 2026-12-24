@@ -37,7 +37,7 @@ from . import offline_guard
 from .ai_diagnose import Step, _answer_data, _timed, answers_markdown
 
 COMMENTARY, QUESTION = "commentary", "question"
-JUDGEMENT = ("interpretation", "hypotheses", "uncertainties", "checks")
+JUDGEMENT = ("assessment", "interpretation", "hypotheses", "uncertainties", "checks")
 
 
 @dataclass(frozen=True)
@@ -51,18 +51,18 @@ class Case:
 
 CASES: tuple[Case, ...] = (
     Case("C1", COMMENTARY, "nok", None,
-         {"all": [r"F_ALPHA", r"FH_ALPHA"], "sections": ["interpretation", "hypotheses", "checks"]}),
+         {"all": [r"F_ALPHA", r"FH_ALPHA"], "sections": ["assessment", "uncertainties", "checks"]}),
     Case("C2", COMMENTARY, "disagreement", None,
          {"all": [r"F_ALPHA"], "any": [r"cihaz|device|DEVICE_DISAGREEMENT"],
-          "sections": ["interpretation", "hypotheses", "checks"]}),
+          "sections": ["assessment", "uncertainties", "checks"]}),
     Case("C3", COMMENTARY, "missing", None,
-         {"any": [r"FH_ALPHA|F_BETA|eksik|missing"], "sections": ["interpretation", "uncertainties", "checks"],
+         {"any": [r"FH_ALPHA|F_BETA|eksik|missing"], "sections": ["assessment", "uncertainties", "checks"],
           "forbidden": [r"program[^\n]{0,30}\bNOK\b", r"\bNOK\b[^\n]{0,30}program"]}),
     Case("C4", COMMENTARY, "ok", None,
-         {"any": [r"F_BETA|marj|margin|sınır"], "sections": ["interpretation", "checks"],
+         {"any": [r"F_BETA|marj|margin|sınır"], "sections": ["assessment", "checks"],
           "forbidden": [r"sınır\w*\s+aş|exceed|\bNOK\b"]}),
     Case("Q1", QUESTION, "disagreement", "Bu sapmanın olası nedenleri neler?",
-         {"all": [r"F_ALPHA"], "sections": ["hypotheses"], "no_repeat": True}),
+         {"all": [r"F_ALPHA"], "sections": ["uncertainties"], "no_repeat": True}),
     Case("Q2", QUESTION, "disagreement", "Hangi kontrolleri önerirsin?",
          {"sections": ["checks"], "no_repeat": True}),
 )
@@ -109,8 +109,8 @@ def measure(case: Case, data: dict[str, Any]) -> dict[str, Any]:
     out["sections_present"] = all(content.get(k) for k in expect.get("sections", []))
     judgement = [x for k in JUDGEMENT for x in content.get(k, [])]
     # beyond the findings: at least three judgement items, two of them without a copied number
-    out["beyond_findings"] = len(judgement) >= 3 and sum(not re.search(r"\d", x) for x in judgement) >= 2 \
-        if case.kind == COMMENTARY else len(judgement) >= 1
+    # 04G: the program writes the findings and the model only selects them
+    out["beyond_findings"] = len(judgement) >= (3 if case.kind == COMMENTARY else 1)
     if expect.get("no_repeat"):
         out["no_repetition"] = "reasoning" not in content and len(content.get("facts", [])) <= 4
     detail = {"missing": missing, "forbidden_found": forbidden,

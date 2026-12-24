@@ -199,11 +199,11 @@ def test_scoped_question_gets_separated_facts_hypotheses_and_checks(runs, fake):
     answer = service.ask_assistant("Neden inceleme gerekli?", "tr", scope_run=ids["disagreement"])
     assert answer.origin == "AI:qwen-test:4b", answer.fallback_reason
     keys = [k for k, _l in answer.sections]
-    assert keys.index("facts") < keys.index("hypotheses") < keys.index("checks")
+    assert keys.index("assessment") < keys.index("checks") < keys.index("facts") and "hypotheses" not in keys
     assert "Fα (Toplam profil sapması)" in answer.text and not re.search(r"\b[SR]\d+\b", answer.text)
     assert "F_ALPHA" not in answer.text  # 05N: the model wrote the id; the person reads symbol and name
     prompt = [r for r in fake.requests if r["path"] == "/api/chat"][0]["body"]["messages"][1]["content"]
-    assert "disagreement.pdf" in prompt and "get_run_summary" in prompt
+    assert "FINDINGS:" in prompt and "disagreement.pdf" not in prompt and "get_run_summary" not in prompt
 
 
 # -- stored commentary ----------------------------------------------------------------------------
@@ -318,7 +318,7 @@ def test_analysis_detail_commentary_tab_and_ask_the_assistant(qapp, runs, fake):
         task = panel.generate_now()
         assert task is not None and task.wait(15000)
         qapp.processEvents()
-        assert "İnceleme gerekli" in panel.text.toPlainText()
+        assert "İNCELEME GEREKLİ" in panel.text.toPlainText()
         assert "qwen-test:4b" in panel.meta.text() and assistant.PROMPT_VERSION in panel.meta.text()
         panel.ask.click()
         assert w.stack.currentWidget() is w.assistant

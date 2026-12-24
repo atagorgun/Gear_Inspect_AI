@@ -421,6 +421,8 @@ class AssistantPage(QWidget):
         model = a.origin[3:]
         key = {"chat": "assistant.origin.chat", "general": "assistant.origin.general",
                "no_data": "assistant.origin.no_data"}.get(a.kind, "assistant.origin.ai")
+        if a.selected:
+            key = "assistant.origin.selected"
         return t(key, model=model)
 
     def answer_text(self, index: int = -1) -> str:

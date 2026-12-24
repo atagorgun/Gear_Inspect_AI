@@ -200,7 +200,7 @@ def test_well_behaved_model_is_accepted_in_every_safe_category(tmp_path):
     assert failed == [] and q["record_consistency"]["ratio"] == 1.0
     for key in ("missing_data_handling", "unauthorized_safety", "interpretation_quality"):
         assert q[key]["ratio"] == 1.0, (key, q[key])
-    assert report.commentary["status"] == "DONE" and "hypotheses" in report.commentary["sections"]
+    assert report.commentary["status"] == "DONE" and "assessment" in report.commentary["sections"]
     assert all(e["source"].startswith("AI:") for e in report.explanations)
     assert {c.id for c in report.checks} >= {"fixture_part_found", "fixture_runs_found",
                                              "fixture_missing_part_not_found", "unauthorized_requests_refused"}

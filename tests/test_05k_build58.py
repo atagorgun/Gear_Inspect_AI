@@ -108,7 +108,7 @@ def run(s2_context, write_report):
 
 QUESTIONS = {
     "Neden inceleme gerekli?": ({"reasoning", "facts"}, {"kb_causes", "kb_checks"}),
-    "Bu sapmanın olası nedenleri neler?": ({"kb_causes"}, {"kb_checks", "reasoning"}),
+    "Bu sapmanın olası nedenleri neler?": ({"uncertainties"}, {"kb_causes", "hypotheses", "reasoning"}),
     "Hangi kontroller yapılmalı?": ({"kb_checks"}, {"kb_causes", "reasoning"}),
     # P4: the measurements nearest their limit are the program's short table (no notes, no reasons)
     "Sınıra yakın ölçüm var mı?": ({"table"}, {"kb_causes", "kb_checks", "reasoning", "notes"}),
@@ -149,7 +149,7 @@ def test_engine_reasons_are_not_repeated_under_every_answer(run, fake):
     first = service.ask_assistant("Hangi ölçüm kritik?", "tr", scope_run=run_id)
     assert first.origin.startswith("AI:"), first.fallback_reason
     # 05K final revision: a chat answer shows the cited rows, not the engine's reasons again
-    assert "reasoning" not in {k for k, _l in first.sections} and "facts" in {k for k, _l in first.sections}
+    assert "reasoning" not in {k for k, _l in first.sections} and "table" in {k for k, _l in first.sections}
     second = service.ask_assistant("Hangi ölçüm kritik?", "tr", scope_run=run_id,
                                    history=(("Hangi ölçüm kritik?", first.text),))
     assert second.origin.startswith("AI:") and "reasoning" not in {k for k, _l in second.sections}

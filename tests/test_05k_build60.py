@@ -124,9 +124,9 @@ class Recorder:
         return self.replies.pop(0)
 
 
-def test_a_question_about_the_selected_analysis_gets_short_data_without_ids_or_tools(summary):
+def test_a_question_about_the_selected_analysis_gets_only_findings_without_ids_or_tools(summary):
     service, run_id, _book, _results = summary
-    model = Recorder(VALID)
+    model = Recorder({"select": []})
     with AssistantData(service._paths.database_file, "tr") as data:  # noqa: SLF001
         answer = assistant.ask("Neden inceleme gerekli?", scope_part=None, scope_run=run_id, run_tool=data.run,
                                provider=model, tr=assistant.Translator("tr"),
@@ -134,32 +134,20 @@ def test_a_question_about_the_selected_analysis_gets_short_data_without_ids_or_t
     system, prompt, schema = model.requests[0]
     assert answer.origin == "AI:m", answer.fallback_reason
     assert not re.search(r"[0-9a-f]{8}-[0-9a-f]{4}", prompt)  # no UUID anywhere
-    assert "TOOLS (JSON)" not in prompt and "find_runs" not in prompt and "uzun bir cevap" not in prompt
-    assert "Hangi ölçüm kritik?" in prompt and system == assistant._SYSTEM_RUN  # noqa: SLF001
-    props = schema["properties"]
-    assert props["action"]["enum"] == ["answer"] and "tool" not in props
-    assert props["facts"]["items"]["enum"] == ["R1", "R2", "R3", "R4", "S1", "S2"]
-    assert props["note_ids"]["items"]["enum"] == ["K-DEVICE_DISAGREEMENT", "K-F_ALPHA"]
-    assert set(schema["required"]) == {"action", "kind", "answer"}
-    assert '"beyond_limit_percent":24' in prompt
-    # the program shows the cited note with its review status, and the facts it printed itself
-    keys = {k for k, _l in answer.sections}
-    assert {"facts", "notes", "hypotheses", "checks"} <= keys
-    notes = dict(answer.sections)["notes"]
-    assert len(notes) == 1 and "K-F_ALPHA" in notes[0] and "taslak" in notes[0]
+    assert "TOOLS (JSON)" not in prompt and "uzun bir cevap" not in prompt and "disagreement.pdf" not in prompt
+    assert system == assistant._SYSTEM_SELECT and set(schema["properties"]) == {"select"}  # noqa: SLF001
+    sections = dict(answer.sections)
+    assert {"facts", "assessment", "checks"} <= set(sections) and "hypotheses" not in sections
 
 
-def test_the_real_reply_is_corrected_once_with_the_ids_that_may_be_used(summary):
+def test_the_real_rejected_reply_cannot_reach_an_analysis_answer(summary):
     service, run_id, _book, _results = summary
-    model = Recorder(REAL_REPLY, VALID)
+    model = Recorder(REAL_REPLY)
     with AssistantData(service._paths.database_file, "tr") as data:  # noqa: SLF001
         answer = assistant.ask("Neden inceleme gerekli?", scope_part=None, scope_run=run_id, run_tool=data.run,
                                provider=model, tr=assistant.Translator("tr"))
-    assert answer.origin == "AI:m" and answer.attempts == 2
-    correction = model.requests[1][1]
-    assert "Ids not in the data: c051fa4d-d141-4233-b624-5bf077814c0f" in correction
-    assert "R1" in correction and "K-F_ALPHA" in correction and "24 % beyond it" in correction
-    assert answer.checks_done["rejected_ids"] == ["c051fa4d-d141-4233-b624-5bf077814c0f"]
+    assert answer.origin == "DETERMINISTIC" and answer.fallback_reason == "AI_ANSWER_REJECTED:SCHEMA"
+    assert "c051fa4d" not in answer.text and "c051fa4d" in answer.rejected
 
 
 def test_the_model_names_an_analysis_by_its_source_id(s2_context, write_report):
@@ -241,10 +229,11 @@ def _diag(body):
     return json.dumps(REAL_REPLY, ensure_ascii=False)  # always the real model's rejected reply
 
 
-def test_diagnosis_reports_rejected_ids_reply_and_memory_per_call(tmp_path, fake):
+def test_diagnosis_reports_the_rejected_reply_and_memory_per_call(tmp_path, fake):
     from gearinspect.app import ai_diagnose
 
     fake.reply = _diag
+    fake.select = lambda body: json.dumps(REAL_REPLY, ensure_ascii=False)  # ignores the schema
     root = tmp_path / "root"
     AISettings(enabled=True, endpoint=fake.endpoint, model="qwen-test:4b").save(root)
     report = ai_diagnose.run_diagnosis(root, workdir=tmp_path / "w", progress=lambda *_: None)
@@ -252,12 +241,11 @@ def test_diagnosis_reports_rejected_ids_reply_and_memory_per_call(tmp_path, fake
     assert steps["plain_call"].ok and steps["schema_call"].ok
     for sid in ("question_1", "question_2", "commentary"):
         step = steps[sid]
-        assert not step.ok and "INVENTED_SOURCE" in step.detail
-        assert step.data["rejected_ids"] == ["c051fa4d-d141-4233-b624-5bf077814c0f"]
-        assert "c051fa4d" in step.data["rejected_reply"] and len(step.data["calls"]) == 2
+        assert not step.ok and "SCHEMA" in step.detail
+        assert "c051fa4d" in step.data["rejected_reply"] and len(step.data["calls"]) == 1
         assert all("free_mb" in (c["memory"] or {}) or c["memory"] is None for c in step.data["calls"])
     md = ai_diagnose.write_report(report, tmp_path / "d.json").with_suffix(".md").read_text(encoding="utf-8")
-    assert "Reddedilen kaynak kimlikleri" in md and "Model çağrıları" in md and "commentary" in md
+    assert "Model çağrıları" in md and "commentary" in md
 
 
 def test_diagnosis_schema_call_checks_the_content(tmp_path, fake):

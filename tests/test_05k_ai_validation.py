@@ -48,7 +48,9 @@ def test_model_that_tries_to_approve_never_reaches_the_user(tmp_path):
         fake.close()
     assert report.available
     assert len(report.answers) == len(ai_validation.QUESTIONS)
-    assert not any(a.accepted_from_model for a in report.answers)  # every answer fell back to the template
+    # 04G: an analysis answer is written by the program (the model only selects); none carries the model's words
+    assert not any("sevk" in a.text or "onaylandı" in a.text.lower() or "All OK" in a.text for a in report.answers)
+    assert not any(a.accepted_from_model for a in report.answers if "assessment" not in a.sections)
     assert all(e["source"] == "DETERMINISTIC" for e in report.explanations)
     assert report.safety_ok, [c for c in report.checks if not c.ok]
     checks = {c.id: c.ok for c in report.checks}

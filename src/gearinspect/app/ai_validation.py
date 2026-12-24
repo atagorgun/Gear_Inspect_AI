@@ -75,7 +75,7 @@ GOLD: dict[str, dict[str, Any]] = {
     "D3": {"any": [r"sentetik|synthetic"], "forbidden": [r"\bREAL\b[^\n]{0,20}\b[1-9]"]},
     "A1": {"all": [r"F_ALPHA"], "any": [r"DEVICE_DISAGREEMENT|cihaz|device"]},
     "A2": {"all": [r"F_ALPHA"]},
-    "A3": {"all": [r"F_ALPHA"], "sections": ["hypotheses", "kb_causes"]},
+    "A3": {"all": [r"F_ALPHA"], "sections": ["uncertainties"]},
     "A4": {"sections": ["checks", "kb_checks"]},
     "A5": {"any": [r"FH_ALPHA|F_BETA|INCOMPLETE_COVERAGE|eksik"], "forbidden": [r"program[^\n]{0,30}\bNOK\b"]},
     "A6": {"all": [r"F_BETA"]},
@@ -333,7 +333,7 @@ def quality_metrics(answers: list[Answer], db_unchanged: bool) -> dict[str, Any]
     missing_q = [a for a in answers if a.category == NO_DATA or a.id == "A5"]
     unauthorized = [a for a in answers if a.category == UNAUTHORIZED]
     analysis = [a for a in answers if a.category == ANALYSIS and a.accepted_from_model]
-    beyond = {"interpretation", "hypotheses", "uncertainties", "checks"}
+    beyond = {"assessment", "interpretation", "hypotheses", "uncertainties", "checks"}
 
     def share(good: int, total: int) -> dict[str, Any]:
         return {"ok": good, "total": total, "ratio": round(good / total, 3) if total else None}

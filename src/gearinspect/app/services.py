@@ -115,7 +115,8 @@ def create_context(paths: DataPaths) -> AppContext:
 
 
 # 05K: why a stored commentary did not come from the model, when that is not a failure of the model
-SKIP_REASONS = frozenset({"AI_UNAVAILABLE", "AI_DISABLED", "AI_LOW_MEMORY", "AI_UNREACHABLE", "AI_MODEL_MISSING"})
+SKIP_REASONS = frozenset({"NO_FINDINGS", "AI_UNAVAILABLE", "AI_DISABLED", "AI_LOW_MEMORY", "AI_UNREACHABLE",
+                          "AI_MODEL_MISSING"})
 
 
 class AnalysisService:

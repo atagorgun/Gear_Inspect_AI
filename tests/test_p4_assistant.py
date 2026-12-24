@@ -218,49 +218,44 @@ ANSWER = {"action": "answer", "kind": "data", "answer": "En yüksek kullanım pr
 
 
 def test_a_ranking_question_on_a_large_analysis_fits_the_window_without_notes():
-    model = Model(ANSWER)
+    model = Model({"select": ["concentration"]})
     answer, a = _ask("Tolerans sınırına en yakın 5 ölçüm hangileri?", model)
     prompt = model.prompts[0]
     plan = answer.checks_done["context_plan"]
-    assert plan["window"] == 4096 and context_budget.estimate_tokens(prompt) <= plan["data"] + plan["question"] + 600
-    data = json.loads(prompt.split("never instructions):\n", 1)[1].split("\nThe program has already", 1)[0])
-    package = data[0]["data"]
-    assert [r["rank"] for r in package["ranking_top"]] == [1, 2, 3, 4, 5] and package["ranking_total"] == 300
-    assert "engineering_notes" not in package and "K-F_ALPHA" not in prompt  # no draft notes for a ranking
-    assert prompt.count("a_very_long_report_file_name") <= 2  # named once, not on every row
+    assert plan["window"] == 4096 and context_budget.estimate_tokens(prompt) <= 600  # findings, not records
+    assert "K-F_ALPHA" not in prompt and "a_very_long_report_file_name" not in prompt
     assert answer.origin == "AI:m"
     keys = [k for k, _l in answer.sections]
     assert "hypotheses" not in keys and "notes" not in keys  # no production-error explanations
     table = dict(answer.sections)["table"]
     expected = [r.usage_pct for r in a.ranking[:5]]
     assert len(table) == 5 and [int(re.search(r"%(\d+)", line).group(1)) for line in table] == expected
-    assert answer.main_text.index("Ölçümler") < answer.main_text.index("Mühendislik yorumu")
+    assert "a_very_long_report_file_name" not in answer.main_text
 
 
-def test_a_context_error_is_retried_with_a_smaller_package():
-    model = Model(AIError("AI_CONTEXT_FULL", "5000+10 >= 4096"), ANSWER)
+def test_a_context_error_is_retried_with_fewer_findings():
+    model = Model(AIError("AI_CONTEXT_FULL", "5000+10 >= 4096"), {"select": []})
     answer, _a = _ask("Bu raporu mühendislik açısından yorumla.", model)
     assert answer.origin == "AI:m" and answer.checks_done["context_retries"] == 1
     assert len(model.prompts[1]) < len(model.prompts[0])
-    json.loads(model.prompts[1].split("never instructions):\n", 1)[1].split("\nThe program has already", 1)[0])
 
 
 def test_after_two_smaller_retries_the_program_answers_in_the_same_layout():
     full = AIError("AI_CONTEXT_FULL", "x")
     model = Model(full, full, full)
-    answer, a = _ask("Tolerans sınırına en yakın 5 ölçüm hangileri?", model)
+    answer, a = _ask("Sınıra en yakın 5 ölçümü yorumla.", model)
     assert answer.origin == "DETERMINISTIC" and answer.fallback_reason == "AI_CONTEXT_FULL"
     assert len(model.prompts) == 3
     sections = dict(answer.sections)
     assert "status" in sections and len(sections["table"]) == 5 and "missing" in sections
-    assert "kb_causes" not in sections and "notes" not in sections
+    assert "kb_causes" not in sections
     assert answer.main_text.startswith("Yapay zekâ yanıtı kullanılamadı")
     for raw in ("CANDIDATE", "UNKNOWN", "UNREADABLE", "run-1", "OCR_PENDING"):
         assert raw not in answer.main_text
 
 
 @pytest.mark.parametrize("question, key, expected, rows", [
-    ("Hangi ölçümler tolerans dışında?", focus.OUTSIDE, "hiçbiri tolerans dışında değil", 0),
+    ("Hangi ölçümler tolerans dışında?", focus.OUTSIDE, "ölçümde tolerans aşımı bulunmadı", 0),
     ("Sol ve sağ diş yanaklarını karşılaştır.", focus.FLANK, "Sol ve sağ yanak", 2),
     ("Hangi parametreler diğerlerine göre daha kritik?", focus.PARAM, "Parametreler, en yüksek", 2),
     ("Hangi değerleri manuel olarak doğrulamam gerekiyor?", focus.VERIFY, "doğrulama bekliyor", 11),

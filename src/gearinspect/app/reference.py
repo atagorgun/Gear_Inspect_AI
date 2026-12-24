@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from gearinspect import __version__
-from gearinspect.domain.enums import DrawingSection, Flank, ValueOrigin
+from gearinspect.domain.enums import DrawingSection, Flank, ObservationScope, ValueOrigin
 from gearinspect.domain.quantities import decimal_to_str
 from gearinspect.domain.reference import (
     LinkKind,
@@ -220,6 +220,10 @@ class ReferenceArchive:
         out = []
         for o in run.observations:
             if o.value is None:
+                continue
+            if o.scope is ObservationScope.TOOTH and o.tooth is None:
+                # A per-tooth value whose tooth number was not read: its slot (parameter, flank,
+                # tooth) is unknown, and several such values must never be taken for one measurement.
                 continue
             page = o.evidence[0].page_index + 1 if o.evidence else None
             bound = o.report_bound

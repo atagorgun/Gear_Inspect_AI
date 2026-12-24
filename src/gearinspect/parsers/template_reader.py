@@ -27,7 +27,7 @@ import re
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import replace, dataclass, field
 from decimal import Decimal
 from functools import cache
 from importlib import resources
@@ -344,6 +344,7 @@ class Reader:
                 self.warn(f"TABLE_NOT_FOUND:{spec.section}")
                 continue
             rows = [by_index[b.index] for b in block]
+            top = rows[0]  # tooth numbers are printed above the table, header row included
             looks_like_header = len(rows[0].cells) * 2 < len(self.t.columns)
             if looks_like_header != spec.header_row:  # order and structure disagree: not guessed
                 self.warn(f"TABLE_STRUCTURE_MISMATCH:{spec.section}")
@@ -357,7 +358,7 @@ class Reader:
             elif not header_ok:
                 self.warn(f"HEADER_NOT_CONFIRMED:{spec.section}")
                 continue
-            self._table(grid, spec, rows, xs, header_unit)
+            self._table(grid, spec, rows, xs, header_unit, top)
 
     # -- header ------------------------------------------------------------------------
     def _header(self, grid: tg.PageGrid, band: oc.Band, xs: tuple[int, ...]) -> tuple[bool, str | None]:
@@ -401,7 +402,7 @@ class Reader:
 
     # -- table -------------------------------------------------------------------------
     def _table(self, grid: tg.PageGrid, spec: TableSpec, rows: list[oc.Band], xs: tuple[int, ...],
-               unit: str | None) -> None:
+               unit: str | None, top: oc.Band) -> None:
         while rows and not any(grid.groups.get(c) or grid.text(c).strip() for c in rows[-1].cells):
             rows = rows[:-1]
         roles = rt.symbol_roles()
@@ -414,7 +415,7 @@ class Reader:
             return
         ids, unconfirmed = found
         self.out.notes += [f"TPL_ROW_LABEL_UNCONFIRMED:p{self.p}:{spec.section}:{r}" for r in unconfirmed]
-        teeth = self._tooth_labels(grid, rows[0], xs)
+        teeth = self._tooth_labels(grid, top, xs)
         self.out.tables_read += 1
         for band, role_id, row in zip(rows, ids, spec.rows, strict=True):
             pid = roles[role_id].parameters[spec.section]
@@ -570,33 +571,39 @@ class Reader:
     def _tooth_labels(self, grid: tg.PageGrid, first: oc.Band, xs: tuple[int, ...]) -> dict[int, int | None]:
         """Tooth numbers printed above the table, by column.
 
-        A label counts only when two independent readings give the same number: (1) its digit
-        readings agree under the strict consensus rule of the values (glyph skeleton included)
-        and (2) the full-page OCR word at the same place reads the same number. Rule (1) alone
-        is not enough: on the P65 sample a "1" was read as "2" unanimously. A column with no
-        confirmed label, or several, gets no tooth number. Nothing is inferred from the order,
-        spacing or symmetry of the other labels."""
+        A label counts only when (1) its digit readings agree under the strict consensus rule of
+        the values (glyph skeleton included) and (2) a second, independent reading at the same
+        place gives the same number: the full-page OCR word or a reading of the whole label row
+        (:func:`label_confirmed`); a second reading that gives another number rejects it. Rule (1)
+        alone is not enough: on the P65 sample a "1" was read as "2" unanimously. Specks of the
+        dotted grid line through the label row are removed and the row is cut at the rulings
+        before reading (working copy only). A column with no confirmed label, or several, gets
+        no tooth number. Nothing is inferred from the order, spacing or symmetry of the other
+        labels, and nothing is taken from another table."""
         out: dict[int, int | None] = {i: None for i, _f in self.t.tooth_columns()}
         height = first.bottom - first.top
         region = (xs[1], max(0, first.top - height * 13 // 10), xs[-2], first.top - 1)
-        boxes = oc.split_cell(grid.working, oc.Cell(first.index, 9999, region))
+        region = without_rulings(grid.working, region)
+        working = without_dots(grid.working, region, grid.scale)
+        boxes = oc.split_cell(working, oc.Cell(first.index, 9999, region))
         cells = [oc.Cell(first.index, 10000 + i, b) for i, b in enumerate(boxes)]
         if not cells:
             return out
         engine = self.source.engine
-        general = oc.read_cells(engine, grid.working, cells, languages=self.t.ocr_languages,  # type: ignore[arg-type]
+        general = oc.read_cells(engine, working, cells, languages=self.t.ocr_languages,  # type: ignore[arg-type]
                                 cancel=self.source.cancel)
-        skeletons = {c: (tg.mono_skeleton(grid.working, c.box, grid.pitch) if grid.pitch
-                         else oc.glyph_skeleton(grid.working, c.box, ref_width=grid.ref_width)) for c in cells}
+        skeletons = {c: (tg.mono_skeleton(working, c.box, grid.pitch) if grid.pitch
+                         else oc.glyph_skeleton(working, c.box, ref_width=grid.ref_width)) for c in cells}
         votes: list[dict[oc.Cell, oc.CellText]] = [
-            oc.read_cells(engine, grid.working, cells, languages="eng", whitelist=TOOTH_DIGITS,  # type: ignore[arg-type]
+            oc.read_cells(engine, working, cells, languages="eng", whitelist=TOOTH_DIGITS,  # type: ignore[arg-type]
                           variant=v, cancel=self.source.cancel, psm=7) for v in oc.VARIANTS]
         single = [c for c in cells if skeletons[c] == oc.GLYPH]
         several = [c for c in cells if skeletons[c] != oc.GLYPH]
         for psm, todo in ((10, single), (8, several)):
             if todo:
-                votes += [oc.read_cells(engine, grid.working, todo, languages="eng", whitelist=TOOTH_DIGITS,  # type: ignore[arg-type]
+                votes += [oc.read_cells(engine, working, todo, languages="eng", whitelist=TOOTH_DIGITS,  # type: ignore[arg-type]
                                         variant=v, cancel=self.source.cancel, psm=psm) for v in oc.VARIANTS[:2]]
+        strip = self._strip_words(working, region)
         labels: list[tuple[int, int]] = []
         for c in cells:
             if self.t.terms.found_in("caption", self.t.tooth_caption, general[c].text):
@@ -607,12 +614,88 @@ class Reader:
             x0, y0, x1, y1 = grid.bbox_points(c.box)
             page = [rt.fold(w.text) for w in self.page.words
                     if x0 - 1 <= (w.x0 + w.x1) / 2 <= x1 + 1 and y0 - 2 <= (w.top + w.bottom) / 2 <= y1 + 2]
-            if page == [cons.text]:
+            line = [t for x, t in strip if c.box[0] - grid.scale <= x <= c.box[2] + grid.scale]
+            if label_confirmed(cons.text, page, line):
                 labels.append(((c.box[0] + c.box[2]) // 2, int(cons.text)))
         for i, _flank in self.t.tooth_columns():
             over = [n for x, n in labels if xs[i] <= x <= xs[i + 1]]
             out[i] = over[0] if len(over) == 1 else None
         return out
+
+    def _strip_words(self, working: oc.Raster, region: tuple[int, int, int, int]) -> list[tuple[int, str]]:
+        """The label row read as one line: (x centre in working pixels, word) pairs."""
+        import io
+
+        from PIL import Image
+
+        from gearinspect.ocr.tesseract import OcrSettings
+
+        engine = self.source.engine
+        if engine is None:
+            return []
+        crop = working.image.crop(region)  # type: ignore[attr-defined]
+        k = STRIP_ENLARGE
+        big = crop.resize((crop.width * k, crop.height * k), Image.LANCZOS)
+        padded = Image.new("L", (big.width + 2 * STRIP_PAD, big.height + 2 * STRIP_PAD), 255)
+        padded.paste(big, (STRIP_PAD, STRIP_PAD))
+        buf = io.BytesIO()
+        padded.save(buf, format="PNG")
+        page = engine.recognize(buf.getvalue(), OcrSettings(languages=("eng",), dpi=300, psm=7),  # type: ignore[attr-defined]
+                                cancel=self.source.cancel)
+        return [(region[0] + (w.left + w.width // 2 - STRIP_PAD) // k, rt.fold(w.text)) for w in page.words]
+
+
+def without_rulings(raster: oc.Raster, region: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    """``region`` without the ruling and blank rows along its top and bottom edge.
+
+    A ruling row is more than half ink; a blank row has ink in under 1 % of its width."""
+    x0, y0, x1, y1 = region
+    px = raster.image.load()  # type: ignore[attr-defined]
+
+    def edge(y: int) -> bool:
+        ink = sum(1 for x in range(x0, x1) if px[x, y] < 160)
+        return ink * 2 > x1 - x0 or ink * 100 < x1 - x0
+
+    while y1 > y0 and edge(y1):
+        y1 -= 1
+    while y0 < y1 and edge(y0):
+        y0 += 1
+    return x0, y0, x1, y1 + 1
+
+
+STRIP_ENLARGE = 2  # the label row is read once more as one text line, enlarged this many times
+STRIP_PAD = 20
+
+
+def label_confirmed(number: str, page: list[str], line: list[str]) -> bool:
+    """True if a tooth label read as ``number`` by the cell consensus is confirmed.
+
+    ``page`` and ``line`` are the words the page OCR and the label-row reading found at the same
+    place. One of them must read ``number`` exactly; neither may read another number (a word
+    with other characters gives no number and is not counted either way)."""
+    others = [w for w in page + line if w.isdigit()]
+    return number in others and all(w == number for w in others)
+
+
+DOT_PX = 6  # an ink speck of at most this many page-image pixels is a grid dot, never a character part
+
+
+def without_dots(raster: oc.Raster, region: tuple[int, int, int, int], scale: int) -> oc.Raster:
+    """A copy of ``raster`` in which the small separate specks inside ``region`` (the dots of a
+    dotted grid line running through a label row) are painted white. Only for reading labels;
+    the stored page images are not changed. Ink touching a character stays."""
+    from PIL import ImageDraw
+
+    crop = raster.image.crop(region)  # type: ignore[attr-defined]
+    specks = [c for c in oc._components(crop, 200) if c[4] <= DOT_PX * scale * scale]
+    if not specks:
+        return raster
+    image = raster.image.copy()  # type: ignore[attr-defined]
+    draw = ImageDraw.Draw(image)
+    x, y = region[0], region[1]
+    for x0, y0, x1, y1, _n in specks:
+        draw.rectangle((x + x0, y + y0, x + x1, y + y1), fill=255)
+    return replace(raster, image=image)
 
 
 # -- adapter ---------------------------------------------------------------------------

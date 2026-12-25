@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QV
 from gearinspect.app.corrections import VerifyAllPlan
 from gearinspect.localization import Translator
 
-from .widgets import session_label
+from .widgets import session_label, localize_buttons
 
 
 class VerifyAllDialog(QDialog):
@@ -39,6 +39,7 @@ class VerifyAllDialog(QDialog):
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText(t("verify_all.confirm"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        localize_buttons(buttons)
         layout = QVBoxLayout(self)
         layout.addWidget(scope)
         layout.addLayout(form)

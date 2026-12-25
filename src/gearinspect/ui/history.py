@@ -635,7 +635,8 @@ class HistoryPage(QWidget):
         sv = snap["scoped_verdict"]
         missing = ", ".join(param_display.symbol(p) for p in sv["missing_parameters"]) or t("history.none")
         self.layers_text.setText(layers_text(self._tr, verdict_layers.layers(snap)))  # 04E
-        text = t("history.run_summary", scope=t("scope." + sv["scope"]), policy=sv["policy_id"],
+        text = t("history.run_summary", scope=t("scope." + sv["scope"]), policy=(t("history.policy." + sv["policy_id"]) if self._tr.has("history.policy." + sv["policy_id"])
+                        else sv["policy_id"]),
                  verdict=t("verdict." + sv["verdict"]), missing=missing)
         if sv["nominal_only"]:
             text += "\n" + t("history.nominal_only")
@@ -696,7 +697,7 @@ class HistoryPage(QWidget):
             if o["id"] == self._selected_obs:
                 self.results_table.selectRow(i)
         self.results_table.resizeColumnsToContents()
-        self.results_table.setColumnWidth(0, min(self.results_table.columnWidth(0), 250))  # the full name is in its tooltip
+        self.results_table.setColumnWidth(0, min(self.results_table.columnWidth(0), 210))  # the full name is in its tooltip
         self.results_table.blockSignals(False)
         self.overview.show_counts(list(views.values()), reading)
         self.overview.show_charts(list(views.values()))

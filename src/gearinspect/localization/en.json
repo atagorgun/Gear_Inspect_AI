@@ -1862,5 +1862,9 @@
   "report.records_note": "Corrections, verifications and traceability",
   "report.changes": "Corrections and verifications",
   "report.trace": "Analysis version and source",
-  "report.technical_hidden": "Machine-readable data is in the hidden sheets 01–08 (right-click a sheet tab, Unhide)."
+  "report.technical_hidden": "Machine-readable data is in the hidden sheets 01–08 (right-click a sheet tab, Unhide).",
+  "history.policy.NOMINAL_ONLY": "nominal comparison",
+  "qt.close": "Close",
+  "qt.yes": "Yes",
+  "qt.no": "No"
 }

@@ -404,6 +404,20 @@ class FormDialog(QDialog):
             self.accept()
 
 
+def localize_buttons(buttons: QDialogButtonBox, t: Any = None) -> None:
+    """P5: Cancel and Close in the interface language (Qt's own translation files are not shipped)."""
+    from gearinspect.localization import Translator
+
+    from . import common
+
+    translate = t or Translator(common.number_language()).t
+    for role, key in ((QDialogButtonBox.StandardButton.Cancel, "common.cancel"),
+                      (QDialogButtonBox.StandardButton.Close, "qt.close")):
+        button = buttons.button(role)
+        if button is not None:
+            button.setText(translate(key))
+
+
 def session_label(fallback: str = "") -> QLabel:
     """Read-only name of the signed-in user, shown where a dialog records who did something.
 

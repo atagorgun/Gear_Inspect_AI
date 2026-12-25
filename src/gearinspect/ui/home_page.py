@@ -247,9 +247,8 @@ class HomePage(QWidget):
         self.recent_table.setShowGrid(False)
         self.recent_table.setWordWrap(False)
         header = self.recent_table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        for column in (0, 1, 2):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)  # headers never clipped
+        header.setStretchLastSection(True)
         self.recent_table.cellActivated.connect(self._row_activated)
         self.recent_table.cellDoubleClicked.connect(self._row_activated)
         self.recent_table.setMinimumHeight(110)

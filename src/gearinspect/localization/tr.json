@@ -1862,5 +1862,9 @@
   "report.records_note": "Düzeltmeler, doğrulamalar ve izlenebilirlik",
   "report.changes": "Düzeltmeler ve doğrulamalar",
   "report.trace": "Analiz sürümü ve kaynak",
-  "report.technical_hidden": "Makine tarafından okunabilir veriler 01–08 numaralı gizli sayfalardadır (sayfa sekmesine sağ tıklayıp Göster)."
+  "report.technical_hidden": "Makine tarafından okunabilir veriler 01–08 numaralı gizli sayfalardadır (sayfa sekmesine sağ tıklayıp Göster).",
+  "history.policy.NOMINAL_ONLY": "nominal karşılaştırma",
+  "qt.close": "Kapat",
+  "qt.yes": "Evet",
+  "qt.no": "Hayır"
 }

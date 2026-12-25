@@ -37,7 +37,7 @@ from gearinspect.app.analysis_list import (
 from gearinspect.domain.enums import DeviceVerdict, HumanDisposition
 from gearinspect.localization import Translator
 
-from .widgets import session_label
+from .widgets import session_label, localize_buttons
 
 PROGRAM_VERDICTS = ("OK", "NOK", "REVIEW_REQUIRED", "INSUFFICIENT_DATA")
 
@@ -231,6 +231,7 @@ class ArchiveDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        localize_buttons(buttons)
         layout = QVBoxLayout(self)
         layout.addWidget(info)
         layout.addLayout(form)
@@ -265,6 +266,7 @@ class LabelsDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        localize_buttons(buttons)
         layout = QVBoxLayout(self)
         layout.addWidget(info)
         layout.addWidget(self.list, 1)

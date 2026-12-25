@@ -547,9 +547,11 @@ def test_missing_value_can_be_added_and_calculated_values_cannot_be_corrected(s2
 def test_excel_geometry_sheet_lists_gear_data(drawing_run, tmp_path):
     from openpyxl import load_workbook
 
+    from gearinspect.reporting.excel import technical_sheets
+
     ctx, service, run, _ = drawing_run
     path = service.export_excel(str(run.id), tmp_path / "x.xlsx", "en")
-    ws = load_workbook(path).worksheets[1]
+    ws = technical_sheets(load_workbook(path))[1]
     rows = list(ws.iter_rows(values_only=True))
     keys = [r[4] for r in rows[1:]]
     assert {"teeth", "module", "bore_diameter", "general_tolerance"} <= set(keys)

@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import openpyxl
+from gearinspect.reporting.excel import technical_sheets
 import pytest
 from PySide6.QtCore import Qt
 from openpyxl.cell.rich_text import CellRichText, TextBlock
@@ -119,7 +120,7 @@ def test_excel_parameter_cells_are_rich_text_and_the_id_stays_in_a_machine_colum
     _, service = s2_context
     run = service.analyze_pdf(write_report("nok", "en")).run
     path = service.export_excel(str(run.id), tmp_path / "x.xlsx", "en")
-    ws = openpyxl.load_workbook(path, rich_text=True).worksheets[2]
+    ws = technical_sheets(openpyxl.load_workbook(path, rich_text=True))[2]
     header = [c.value for c in ws[1]]
     cells = [ws.cell(row=r, column=2).value for r in range(2, ws.max_row + 1)]
     rich = [c for c in cells if isinstance(c, CellRichText)]

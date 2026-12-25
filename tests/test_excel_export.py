@@ -12,6 +12,7 @@ from gearinspect.localization import Translator  # noqa: E402
 from gearinspect.reporting.excel import (  # noqa: E402
     RESULT_ID_HEADER,
     SHEET_IDS,
+    technical_sheets,
     PARAMETER_ID_HEADER,
     VERDICT_CODE_HEADER,
     DocumentRef,
@@ -48,7 +49,7 @@ def test_export_has_all_sheets_and_no_missing_labels_T33(s2_context, write_repor
     path = service.export_excel(str(run.id), tmp_path / f"out_{language}.xlsx", language)
     wb = openpyxl.load_workbook(path)
     t = Translator(language)
-    assert wb.sheetnames == [f"{sid} {t.t('xlsx.sheet.' + sid)}"[:31] for sid in SHEET_IDS]
+    assert [ws.title for ws in technical_sheets(wb)] == [f"{sid} {t.t('xlsx.sheet.' + sid)}"[:31] for sid in SHEET_IDS]
     texts = [str(c.value) for _, c in _cells(wb) if c.value is not None]
     assert not [x for x in texts if MISSING_KEY.search(x)], "untranslated labels in workbook"
     joined = "\n".join(texts)
@@ -57,7 +58,7 @@ def test_export_has_all_sheets_and_no_missing_labels_T33(s2_context, write_repor
     assert t.t("history.synthetic") in joined
     assert "SYN-0001" in joined
     if language == "tr":
-        assert "Özet" in wb.sheetnames[0] and "Ölçümler" in wb.sheetnames[2]
+        assert "Özet" in technical_sheets(wb)[0].title and "Ölçümler" in technical_sheets(wb)[2].title
 
 
 def test_turkish_and_english_exports_hold_same_values_T33(s2_context, write_report, tmp_path):
@@ -65,7 +66,7 @@ def test_turkish_and_english_exports_hold_same_values_T33(s2_context, write_repo
     machine = {}
     for language in ("tr", "en"):
         wb = openpyxl.load_workbook(service.export_excel(str(run.id), tmp_path / f"{language}.xlsx", language))
-        ws = wb.worksheets[2]
+        ws = technical_sheets(wb)[2]
         header = [c.value for c in ws[1]]
         rows = list(ws.iter_rows(min_row=2, values_only=True))
         raw_col = header.index(Translator(language).t("results.col.raw"))
@@ -81,19 +82,19 @@ def test_verdict_roundtrip_and_nonconformity_sheet(s2_context, write_report, tmp
     path = service.export_excel(str(run.id), tmp_path / "x.xlsx", "en")
     verify_workbook(path, run)
     wb = openpyxl.load_workbook(path)
-    ws = wb.worksheets[2]
+    ws = technical_sheets(wb)[2]
     header = [c.value for c in ws[1]]
     assert header[0] == RESULT_ID_HEADER
     codes = {r[0]: r[header.index(VERDICT_CODE_HEADER)] for r in ws.iter_rows(min_row=2, values_only=True)}
     assert codes == {str(r.id): r.verdict.value for r in run.results}
-    nonconf = [r for r in wb.worksheets[3].iter_rows(min_row=2, values_only=True)]
+    nonconf = [r for r in technical_sheets(wb)[3].iter_rows(min_row=2, values_only=True)]
     # 05N: people read the symbol and name (subscripts as rich text); the id stays in the machine column
     assert any("fHα — Profile slope deviation" in r for r in nonconf)
     assert any("Fβ — Total helix deviation" in r for r in nonconf)
     assert not any("FH_ALPHA" in r or "F_BETA" in r for r in nonconf)
     ids = {r[header.index(PARAMETER_ID_HEADER)] for r in ws.iter_rows(min_row=2, values_only=True)}
     assert ids == {r.parameter_id for r in run.results}
-    summary = {r[0]: r[1] for r in wb.worksheets[0].iter_rows(values_only=True)}
+    summary = {r[0]: r[1] for r in technical_sheets(wb)[0].iter_rows(values_only=True)}
     t = Translator("en")
     assert summary[t.t("xlsx.program_verdict")].endswith("[INSUFFICIENT_DATA]")
     assert summary[t.t("xlsx.device_verdict")].endswith("[OK]")  # device verdict kept separately
@@ -104,7 +105,7 @@ def test_tampered_workbook_fails_verification(s2_context, write_report, tmp_path
     service, run = _run(s2_context, write_report)
     path = service.export_excel(str(run.id), tmp_path / "x.xlsx", "en")
     wb = openpyxl.load_workbook(path)
-    ws = wb.worksheets[2]
+    ws = technical_sheets(wb)[2]
     col = [c.value for c in ws[1]].index(VERDICT_CODE_HEADER) + 1
     ws.cell(row=2, column=col).value = "OK"
     wb.save(path)

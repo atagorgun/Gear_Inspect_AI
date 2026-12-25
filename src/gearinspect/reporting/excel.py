@@ -490,12 +490,18 @@ def _summary_text(run: AnalysisRun, t: Translator) -> str:
 def export_run(run: AnalysisRun, path: Path, t: Translator, *, document: DocumentRef,
                corrections: list[Correction], overwrite: bool = False,
                drawing_document: DocumentRef | None = None,
-               requirement_reviews: list[RequirementReview] | None = None) -> Path:
+               requirement_reviews: list[RequirementReview] | None = None,
+               report: Any = None) -> Path:
     path = Path(path)
     if path.exists() and not overwrite:
         raise FileExistsError(path)
     wb = build_workbook(run, t, document=document, corrections=corrections, drawing_document=drawing_document,
                         requirement_reviews=requirement_reviews)
+    if report is not None:  # P5: the pages a person reads, in front of the (hidden) technical sheets
+        from .report_sheets import add_report_sheets
+
+        add_report_sheets(wb, run, t, report, document=document, corrections=corrections,
+                          reviews=requirement_reviews or [])
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.stem}.{os.getpid()}.tmp.xlsx")
     try:
@@ -513,9 +519,13 @@ def export_run(run: AnalysisRun, path: Path, t: Translator, *, document: Documen
 def verify_workbook(path: Path, run: AnalysisRun) -> None:
     """Re-open the file and check every verdict code against the snapshot."""
     wb = load_workbook(path)
-    if len(wb.worksheets) != len(SHEET_IDS):
+    technical = technical_sheets(wb)
+    pages = [ws for ws in wb.worksheets if ws not in technical]
+    if len(technical) != len(SHEET_IDS):
         raise ValueError("unexpected sheet count")
-    ws = wb.worksheets[2]
+    if pages and pages[1].max_row != len(run.results) + 1 and run.results:
+        raise ValueError("measurement page differs from the analysis snapshot")
+    ws = technical[2]
     header = [c.value for c in ws[1]]
     if RESULT_ID_HEADER not in header or VERDICT_CODE_HEADER not in header:
         raise ValueError("machine columns missing")
@@ -527,11 +537,16 @@ def verify_workbook(path: Path, run: AnalysisRun) -> None:
              for r in range(2, ws.max_row + 1)}
     if found != expected:
         raise ValueError("workbook verdicts differ from the analysis snapshot")
-    summary = " ".join(str(c.value) for row in wb.worksheets[0].iter_rows() for c in row if c.value)
+    summary = " ".join(str(c.value) for row in technical[0].iter_rows() for c in row if c.value)
     if f"[{run.scoped_verdict.verdict.value}]" not in summary:
         raise ValueError("program verdict missing from summary")
     if run.drawing is not None and f"[{run.overall_verdict.value}]" not in summary:
         raise ValueError("overall verdict missing from summary")
+
+
+def technical_sheets(wb: Any) -> list[Any]:
+    """The machine-readable sheets ``01``-``08``, wherever they are in the workbook."""
+    return [ws for sid in SHEET_IDS for ws in wb.worksheets if ws.title.startswith(sid + " ")]
 
 
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]+")

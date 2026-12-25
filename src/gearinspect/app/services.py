@@ -52,6 +52,7 @@ from gearinspect.persistence.parts_repository import (
 
 from . import analysis_list, backup, batch, corrections, library, measurement_view, part_card, synthetic_demo
 from .reference import ReferenceArchive
+from .session import author as session_author
 from .config import DataPaths
 from .importer import DocumentStore
 from .drawings import (
@@ -453,6 +454,18 @@ class AnalysisService:
         snap = self._repo.get_run_snapshot(run_id)
         return measurement_view.assess(snap, self.manual_entries(run_id)) if snap is not None else []
 
+    def _report_context(self, run_id: str, language: str) -> Any:
+        """P5: what the reading pages of the workbook need; only a current comment of this version is used."""
+        from gearinspect.reporting.report_sheets import ReportContext
+
+        brief, comment = self.analysis_brief(run_id, language)
+        rows = self.analysis_index([run_id])
+        part_id = rows[0].part_id if rows else None
+        overview = self._parts.get_part(part_id) if part_id else None
+        return ReportContext(views=self.measurement_views(run_id), brief=brief, comment=comment,
+                             part_code=rows[0].part_code if rows else None,
+                             part_name=getattr(overview, "name", None), exported_by=session_author())
+
     def export_excel(self, run_id: str, path: Path, language: str, *, overwrite: bool = False) -> Path:
         from gearinspect.reporting.excel import DocumentRef, export_run  # lazy: heavy import
 
@@ -471,7 +484,8 @@ class AnalysisService:
                                       ddoc["source_kind"] if ddoc else None)
         reviews = self._repo.requirement_reviews_for_runs(lineage) if run.drawing is not None else None
         return export_run(run, path, Translator(language), document=ref, corrections=history,
-                          overwrite=overwrite, drawing_document=drawing_ref, requirement_reviews=reviews)
+                          overwrite=overwrite, drawing_document=drawing_ref, requirement_reviews=reviews,
+                          report=self._report_context(run_id, language))
 
     def default_export_path(self, run_id: str, language: str) -> Path:
         from gearinspect.reporting.excel import default_export_name, unique_path

@@ -8,7 +8,11 @@ section 0 is newer.
 - **06C (local knowledge base + sourced AI)** is on branch `claude/gallant-maxwell-v0pkar`, its own PR
   stacked on PR #25 (base `claude/optimistic-meitner-a0r9nm`). **Neither PR may be merged without the
   user's approval.** Design and open points: `docs/RAG_DESIGN.md`; test list `docs/MANUAL_TEST_06C.md`.
-  Local: 3.12 1402 passed, 1 skipped; 3.13 1403 passed. No real chat or embedding model was run.
+  Local: 3.12 1402 passed, 1 skipped; 3.13 1403 passed (before the last layout fix; 3.12 rerun after
+  it). Windows CI run 85 (`3b98a49`): 1385 passed, 18 skipped (3.12 and 3.13); test EXE
+  `GearInspect-0.3.0-build85-windows-x64`. Run 84 failed one test (documents page too wide on a 1280 px
+  screen), fixed in `3b98a49`. CI does not start by itself on this PR (its base is not `main`): use
+  "Run workflow". No real chat or embedding model was run.
   Waiting for the user's Windows test. Further 06C fixes go to this branch.
 
 ### P5 (same day, earlier)

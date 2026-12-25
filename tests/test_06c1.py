@@ -45,7 +45,8 @@ def test_stored_wrong_numbers_are_repaired_without_touching_typed_ones(s2_contex
     typed = add(service, make_pdf(tmp_path / "b.pdf", ["1 Profile form deviation text"]), "ISO 99992-1-1995", index=False)
     service.knowledge.save_settings(wrong, "-", {"standard_number": "ISO 99991-1-199"})  # as build 85 stored it
     service.update_library_document(typed, {"standard_number": "House spec 7"})
-    assert service.repair_standard_numbers() == 1 and service.repair_standard_numbers() == 0
+    assert service.documents_to_index() is not None  # the documents page asks this when it opens
+    assert service.repair_standard_numbers() == 0
     numbers = {d["id"]: d["standard_number"] for d in service.knowledge_documents()}
     assert numbers[wrong] == "ISO 99991-1:1995" and numbers[typed] == "House spec 7"
 

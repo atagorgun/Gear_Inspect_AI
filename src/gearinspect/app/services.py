@@ -271,6 +271,7 @@ class AnalysisService:
         self.knowledge.remove_index(library_id)
 
     def documents_to_index(self) -> list[dict[str, Any]]:
+        self.repair_standard_numbers()  # also for documents that are already indexed
         return [d for d in self.knowledge.documents() if indexer.needs_indexing(d)]
 
     def embedding_provider(self) -> OllamaProvider | None:
@@ -290,7 +291,6 @@ class AnalysisService:
         adds missing vectors when an embedding model is set. Can be cancelled and continued later."""
         if self._store is None:
             return []
-        self.repair_standard_numbers()
         statuses = []
         for doc in self.documents_to_index():
             if cancel():
@@ -324,6 +324,7 @@ class AnalysisService:
                            commentary: bool = False, cancel: Callable[[], bool] | None = None,
                            route: Any = None) -> Any:
         try:
+            self.repair_standard_numbers()
             return knowledge_answer.gather(question, knowledge=self.knowledge, repository=self._repo,
                                            parts=self._parts, run=run, part_code=part_code,
                                            embedder=self.embedding_provider(), commentary=commentary,

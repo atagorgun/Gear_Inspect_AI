@@ -217,3 +217,8 @@ Baykar product).
   - the decision rule and the uncertainty.
 - **Visual identity (05M):** KIZILELMA photographs on the home hero and the sign-in screen. Layout,
   fades and credit positions are unchanged from 05L.
+
+## P5 (2026-12-25)
+Analysis detail opens on Overview (counts, four verdicts, short assessment, two charts, details folded);
+"Verify all" sits in the header. Long explanations are tool tips. Illustrations decorate page titles and
+empty states only, never measurement data.

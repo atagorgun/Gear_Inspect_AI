@@ -1730,3 +1730,24 @@ automatic checks, and may miss other wordings.
   - Python 3.12 and 3.13 Windows: 1345 passed, 0 failures, 18 skipped each;
   - BUILD OK; artifact `GearInspect-0.3.0-build80-windows-x64`.
 - PR #25 waits for the user's EXE test, a new real-model run and approval.
+
+## 2026-12-25 — P5: simpler UI, automatic commentary, new Excel report (includes 05O)
+- **Verify all:** one confirmation confirms every confirmable value of an analysis in one new version
+  (`app/corrections.plan_verify_all`, `ui/verify_all.py`). Unread and conflicting values are left; a
+  missing tooth number stays missing; the human decision is not touched.
+- **Commentary:** automatic by default (a file written before P5 is read as "on"; a choice saved since
+  is kept), in the background, stored per version; a run of corrections is commented once
+  (`ui/commentary.py`, 6 s settle). The default view is short (`findings.brief`); details fold out.
+- **Analysis page:** tabs Overview, Measurements, Drawing, PDF preview, History (`ui/overview.py`).
+- **Texts and art:** long notices moved to tool tips; original line illustrations (`ui/art/`, drawn for
+  this project, no third-party material) on page headers and empty states.
+- **Excel:** visible pages Summary, Measurements, Program Assessment, AI Assessment, Drawing (only with
+  one), Records (`reporting/report_sheets.py`); the 01–08 technical sheets are kept, hidden, and still
+  verified. No new dependency.
+- Local tests: `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p
+  no:cacheprovider` → 1369 passed, 1 skipped (Python 3.12).
+- Visual check: offscreen screenshots at 1366×768 and 1920×1080, also with scale 1.25 and 1.5, and the
+  sample workbook rendered with LibreOffice. Not checked in Microsoft Excel or on Windows.
+- Limits: no real model here (commentary tested with a fake server); at 125 % on 1366×768 the
+  measurement table needs horizontal scrolling beside the PDF pane. Gate: awaiting the user's test
+  (`docs/MANUAL_TEST_P5.md`).

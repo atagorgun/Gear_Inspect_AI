@@ -780,3 +780,9 @@ engineer notes), are marked as options, and never become instructions.
   causes is told so. The draft knowledge notes no longer appear as possible causes; their checks stay
   in the details, marked as draft. This replaces the 05K behaviour of showing draft causes and
   model hypotheses.
+
+## 2026-12-25 — P5 (user request)
+- Automatic commentary is on by default. Settings written before P5 carried the old default "off", so
+  only a choice saved after P5 (marker `auto_commentary_set`) switches it off.
+- The workbook shows reading pages; the machine-readable sheets 01–08 are hidden, not removed.
+- New illustrations are original vector drawings; no photograph was downloaded.

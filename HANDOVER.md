@@ -4,7 +4,13 @@ Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkis
 Section 0 is the current state. Sections 1–10 are background; where they disagree with section 0,
 section 0 is newer.
 
-## 0. Current state (2026-12-24) — start here
+## 0. Current state (2026-12-25) — start here
+- **P5** (Verify all, automatic short commentary, new analysis overview, shorter texts, illustrations,
+  new Excel report incl. 05O) is on the same branch and PR #25. Not merged. Test list:
+  `docs/MANUAL_TEST_P5.md`; details: last entry of `docs/PROGRESS.md`. It replaces the "Next: P3"
+  line below (05O is done; the 06C infrastructure is not started).
+
+### Earlier state (2026-12-24)
 - **Branch:** `claude/optimistic-meitner-a0r9nm` (pushed; everything committed).
 - **Open PR:** [atagorgun/Gear_Inspect_AI#25](https://github.com/atagorgun/Gear_Inspect_AI/pull/25).
   It holds three packages and is **NOT merged**. Never merge it without the user's explicit approval.

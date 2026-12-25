@@ -1897,5 +1897,13 @@
   "report.col.edition": "Edition / revision",
   "report.col.page": "Page",
   "report.col.clause": "Clause / section",
-  "report.col.parameter": "Related parameter"
+  "report.col.parameter": "Related parameter",
+  "library.category.ISO_STANDARD": "ISO standard",
+  "library.category.DIN_STANDARD": "DIN standard",
+  "library.category.AGMA_STANDARD": "AGMA standard",
+  "library.category.BOOK": "Book",
+  "library.category.ARTICLE": "Article",
+  "library.category.QUALITY_PROCEDURE": "Quality procedure",
+  "library.category.ENGINEER_NOTE": "Engineer note",
+  "library.category.MANUFACTURER_DOC": "Manufacturer document"
 }

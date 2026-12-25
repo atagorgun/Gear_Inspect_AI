@@ -1897,5 +1897,13 @@
   "report.col.edition": "Baskı / revizyon",
   "report.col.page": "Sayfa",
   "report.col.clause": "Madde / bölüm",
-  "report.col.parameter": "İlgili parametre"
+  "report.col.parameter": "İlgili parametre",
+  "library.category.ISO_STANDARD": "ISO standardı",
+  "library.category.DIN_STANDARD": "DIN standardı",
+  "library.category.AGMA_STANDARD": "AGMA standardı",
+  "library.category.BOOK": "Kitap",
+  "library.category.ARTICLE": "Makale",
+  "library.category.QUALITY_PROCEDURE": "Kalite prosedürü",
+  "library.category.ENGINEER_NOTE": "Mühendis notu",
+  "library.category.MANUFACTURER_DOC": "Üretici teknik dokümanı"
 }

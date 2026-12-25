@@ -258,7 +258,9 @@ def test_part_overview_counts(s2_context):
 # tables of later migrations (dropped by the same downgrade)
 LATER = {"reference_items", "reference_item_meta", "reference_groups", "reference_memberships",
          "reference_links", "reference_split_log", "reference_values", "reference_seals",
-         "ai_commentaries"}  # 0009 (05K)
+         "ai_commentaries",  # 0009 (05K)
+         "library_settings", "kb_state", "kb_chunks", "kb_vectors", "kb_fts", "kb_fts_data", "kb_fts_idx",
+         "kb_fts_content", "kb_fts_docsize", "kb_fts_config"}  # 0010 (06C)
 
 
 def test_migration_0007_is_additive_and_downgradable(s2_context):

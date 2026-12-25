@@ -222,7 +222,7 @@ def test_four_separate_cards_and_the_layer_text(s2_context, write_report, qapp):
     assert list(cards) == ["device", "program", "drawing", "human"]
     assert cards["program"].value.text() == "EKSİK"  # incomplete is named, not called OK or NOK
     assert "Ölçümler: 2 UYGUN (OK)" in cards["program"].note.text()
-    assert cards["drawing"].value.text() == "—" and "eklenmedi" in cards["drawing"].note.text()
+    assert cards["drawing"].value.text() == "Resim yok" and "eklenmedi" in cards["drawing"].note.text()
     assert cards["human"].value.text() == "BEKLİYOR"
     text = page.layers_text.text()
     assert "Eksik zorunlu ölçümler:" in text

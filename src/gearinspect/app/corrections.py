@@ -289,6 +289,31 @@ def confirm_values(repo: Repository, run_id: UUID | str, observation_ids: list[U
                        author, reason)
 
 
+@dataclass(frozen=True, slots=True)
+class VerifyAllPlan:
+    """What "verify all" would do on one version: the values it confirms and what it leaves alone."""
+
+    verify: tuple[UUID, ...]  # read values awaiting a person's confirmation
+    unread: int  # no value was read; never confirmed
+    conflicting: int  # readings disagree; never confirmed
+    tooth_missing: int  # tooth values without a tooth number; confirming a value does not give one
+    total: int
+
+
+def plan_verify_all(run: AnalysisRun) -> VerifyAllPlan:
+    """Every value of the analysis that can be confirmed at once (P5). Values already verified from
+    the source or by a person are not part of it."""
+    observations = run.observations
+    conflicting = [o for o in observations if o.verification_state is VerificationState.CONFLICT]
+    return VerifyAllPlan(
+        verify=tuple(o.id for o in observations
+                     if confirmable(o) and o.verification_state is not VerificationState.VERIFIED),
+        unread=sum(1 for o in observations if o.value is None and o not in conflicting),
+        conflicting=len(conflicting),
+        tooth_missing=sum(1 for o in observations if o.scope is ObservationScope.TOOTH and o.tooth is None),
+        total=len(observations))
+
+
 def manual_entries(records: list[Correction]) -> frozenset[str]:
     """Ids of observations whose value a person entered (they keep their id in later runs)."""
     return frozenset(str(c.new_observation.id) for c in records if c.kind is CorrectionKind.VALUE_CORRECTION)

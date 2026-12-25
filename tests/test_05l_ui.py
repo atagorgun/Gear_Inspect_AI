@@ -186,7 +186,8 @@ def test_list_detail_keeps_search_filter_sort_and_scroll(window, s2_context, wri
     assert before[0] > 0
     h.runs_table.selectRow(h.runs_table.rowCount() - 1)
     h.runs_table.cellActivated.emit(h.runs_table.rowCount() - 1, 0)
-    assert h.screens.in_detail and h.detail_header.title.full_text().startswith("report_")
+    assert h.screens.in_detail and h.detail_header.title.full_text() == "SYN-0001"  # P5: the part is the title
+    assert "report_" in h.detail_header.subtitle.text()
     h.detail_header.back_button.click()
     assert not h.screens.in_detail
     assert (bar.value(), h.search.text(), h._sort, h.filter_toggle.isChecked()) == before
@@ -205,6 +206,8 @@ def test_row_jumps_to_evidence_in_viewer_with_zoom_and_window(window, s2_context
     window.show()
     window.open_run(str(run.id))
     h = window.history
+    h.open_selected()
+    h.tabs.setCurrentIndex(1)  # P5: measurements beside the document
     qapp.processEvents()
     h.results_table.selectRow(1)
     viewer = h.viewer

@@ -34,7 +34,7 @@ from gearinspect.app.session import author as session_author
 from gearinspect.ai.provider import AICancelled
 from gearinspect.app import analysis_list, measurement_view, verdict_layers
 from gearinspect.app.analysis_list import RunFilter, RunRow
-from gearinspect.app.corrections import Changes, CorrectionError
+from gearinspect.app.corrections import Changes, CorrectionError, plan_verify_all
 from gearinspect.app.drawings import GearDataReviewError, RequirementReviewError
 from gearinspect.app.pipeline import JobStatus
 from gearinspect.app.services import AnalysisService
@@ -47,6 +47,7 @@ from gearinspect.localization import SUPPORTED_LANGUAGES, Translator
 from gearinspect.persistence.parts_repository import PartRecordError
 from gearinspect.persistence.repository import RunSummary
 
+from .art_widgets import EmptyOverlay
 from . import param_display
 from .common import FINAL_TONE, NUMERIC_TONE, device_info_text, distance_text, drawing_summary_text, \
     final_tooltip, heading, item, layer_counts_text, layer_verdict_text, layers_text, limits_text, \
@@ -68,6 +69,8 @@ from .dialogs import ExplanationDialog, GearValueDialog, MeasurementDialog, Revi
 from .pdf_viewer import PdfViewer, ViewerWindow, open_viewer_window
 from .svg_icons import icon
 from .commentary import CommentaryPanel
+from .verify_all import VerifyAllDialog
+from .overview import OverviewPanel
 from .tasks import BackgroundTask
 from .theme import tokens
 from .widgets import DetailHeader, ListDetail, icon_button, set_tone
@@ -102,6 +105,7 @@ class VerdictCard(QFrame):
         self.note = QLabel()
         self.note.setObjectName("muted")
         self.note.setWordWrap(True)
+        self.note.setVisible(False)  # P5: the scope and counts are the card's tooltip
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 8)
         layout.setSpacing(3)
@@ -119,12 +123,17 @@ class VerdictCard(QFrame):
         set_tone(self.value, _tone(code))
         set_tone(self, _tone(code))
         self.note.setText(note)
+        self.setToolTip(note)
 
 
 # P4: three separate views per measurement: numeric comparison, data state, final decision
 RESULT_COLUMNS = ("results.col.parameter", "results.col.group", "results.col.tooth", "results.col.flank", "results.col.raw",
                   "results.col.limits", "results.col.device", "results.col.numeric", "results.col.usage",
                   "results.col.remaining", "results.col.data", "results.col.final", "results.col.reasons")
+# P5: the order on screen (logical columns keep their places): value and limits, then the numeric result,
+# the verification state and the final decision side by side; group, device and reasons last
+RESULT_VISUAL_ORDER = ("parameter", "tooth", "flank", "raw", "limits", "numeric", "data", "final", "usage",
+                       "remaining", "device", "group", "reasons")
 DRAWING_COLUMNS = ("results.col.parameter", "results.col.flank", "drawing.col.requirement",
                    "drawing.col.limits", "drawing.col.state", "results.col.raw", "drawing.col.report_limits",
                    "results.col.verdict", "results.col.reasons")
@@ -162,6 +171,7 @@ class HistoryPage(QWidget):
         self.refresh = QPushButton()
         self.refresh.clicked.connect(self.refresh_requested)
         self.runs_table = QTableWidget(0, len(RUN_COLUMNS))
+        self.empty_overlay = EmptyOverlay(self.runs_table, "chart")
         self.runs_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.runs_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.runs_table.itemSelectionChanged.connect(self._on_select_run)
@@ -206,6 +216,9 @@ class HistoryPage(QWidget):
         self.results_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.results_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)  # P4: bulk confirm
         self.results_table.itemSelectionChanged.connect(self._on_select_row)
+        order_header = self.results_table.horizontalHeader()
+        for position, name in enumerate(RESULT_VISUAL_ORDER):
+            order_header.moveSection(order_header.visualIndex(RESULT_COLUMNS.index("results.col." + name)), position)
         self._symbols = param_display.SymbolDelegate(self)  # 05N: real subscripts in the parameter column
         self.results_table.setItemDelegateForColumn(0, self._symbols)
         self.drawing_summary = QLabel()
@@ -234,17 +247,11 @@ class HistoryPage(QWidget):
         self.layers_text.setObjectName("muted")
         self.layers_text.setWordWrap(True)
         self.layers_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        layers_scroll = QScrollArea()
-        layers_scroll.setWidgetResizable(True)
-        layers_scroll.setWidget(self.layers_text)
-        report_split = QSplitter(Qt.Orientation.Vertical)
-        report_split.addWidget(layers_scroll)
-        report_split.addWidget(self.results_table)
-        report_split.setStretchFactor(1, 1)
-        report_split.setSizes([120, 300])
+        report_split = QWidget()  # measurements tab: the table (the layer text is in the overview)
+        rs_layout = QVBoxLayout(report_split)
+        rs_layout.setContentsMargins(0, 6, 0, 0)
+        rs_layout.addWidget(self.results_table)
         self.tabs = QTabWidget()
-        self.tabs.addTab(report_split, "")
-        self.tabs.addTab(drawing_tab, "")
         self.gear_summary = QLabel()
         self.gear_summary.setWordWrap(True)
         self.gear_summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -257,11 +264,13 @@ class HistoryPage(QWidget):
         gt_layout.setContentsMargins(0, 0, 0, 0)
         gt_layout.addWidget(self.gear_summary)
         gt_layout.addWidget(self.gear_table, 1)
-        self.tabs.addTab(gear_tab, "")
-        self.tabs.addTab(self.records_table, "")
+        drawing_page = QSplitter(Qt.Orientation.Vertical)
+        drawing_page.addWidget(drawing_tab)
+        drawing_page.addWidget(gear_tab)
         self.commentary = CommentaryPanel(tr, service)  # 05K: stored AI commentary of this analysis
         self.commentary.ask_assistant_requested.connect(self.ask_assistant_requested)
-        self.tabs.addTab(self.commentary, "")
+        self.commentary.generated.connect(lambda _id: self._render_assessment())
+        self.commentary.setMinimumHeight(260)
         self.correct_gear_button = QPushButton()
         self.correct_gear_button.clicked.connect(self._correct_gear_clicked)
         self.confirm_gear_button = QPushButton()
@@ -342,32 +351,46 @@ class HistoryPage(QWidget):
         up_layout.addWidget(self.runs_table, 1)
         up_layout.addLayout(page_bar)
         self.runs_table.setMinimumHeight(110)
-        # -- detail screen: header, three separate verdicts, tabs | evidence and document ----------
+        self.verify_all_button = QPushButton()
+        self.verify_all_button.setObjectName("primary")
+        self.verify_all_button.clicked.connect(self._verify_all_clicked)
+        #: set by the main window: whether an assessment of a version is queued or being written
+        self.assessment_pending: Any = lambda _run_id: False
+        # -- detail screen: header, then overview | measurements | drawing | document | history ----
         self.detail_header = DetailHeader()
         self.detail_header.back.connect(self.show_list)
         self.preview_toggle = icon_button("panel-right-close", checkable=True)
         self.preview_toggle.setChecked(True)
         self.preview_toggle.toggled.connect(self.set_preview_visible)
-        for w in (self.attach_drawing_button, self.explain_button, self.export_language, self.export_button,
+        for w in (self.verify_all_button, self.export_language, self.export_button, self.attach_drawing_button,
                   self.preview_toggle):
             self.detail_header.actions.addWidget(w)
-        cards = QHBoxLayout()
-        cards.setSpacing(8)
-        for key in CARD_KEYS:
-            cards.addWidget(self.cards[key], 1)
-        side = QVBoxLayout()
-        side.addWidget(self.labels_button)
-        side.addWidget(self.archive_button)
-        side.addStretch(1)
-        cards.addLayout(side)
         self.summary.setObjectName("muted")
         self.summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.summary.setWordWrap(True)
+        self.overview = OverviewPanel(tr, [self.cards[key] for key in CARD_KEYS],
+                                      [self.summary, self.layers_text, self.commentary])
+        self.overview.regenerate_requested.connect(self._regenerate_assessment)
+        history_page = QWidget()
+        hp_layout = QVBoxLayout(history_page)
+        hp_layout.setContentsMargins(0, 6, 0, 0)
+        tag_row = QHBoxLayout()
+        tag_row.addWidget(self.labels_text, 1)
+        tag_row.addWidget(self.labels_button)
+        tag_row.addWidget(self.archive_button)
+        hp_layout.addLayout(tag_row)
+        hp_layout.addWidget(self.records_table, 1)
+        self.document_page = QWidget()  # the viewer moves here while this tab is open
+        self._document_layout = QVBoxLayout(self.document_page)
+        self._document_layout.setContentsMargins(0, 6, 0, 0)
+        for page in (self.overview, report_split, drawing_page, self.document_page, history_page):
+            self.tabs.addTab(page, "")
         self.tabs.setDocumentMode(True)
         # only the actions of the open tab are shown (report values, drawing requirements, gear data)
         actions = QVBoxLayout()
         self._action_rows: list[QWidget] = []
         for group in ((self.confirm_button, self.correct_button, self.assign_tooth_button, self.bulk_confirm_button,
-                       self.cross_check_button),
+                       self.cross_check_button, self.explain_button),
                       (self.confirm_requirement_button,),
                       (self.confirm_gear_button, self.correct_gear_button, self.add_gear_button)):
             holder = QWidget()
@@ -378,31 +401,28 @@ class HistoryPage(QWidget):
             row.addStretch(1)
             actions.addWidget(holder)
             self._action_rows.append(holder)
-        self.tabs.currentChanged.connect(self._show_tab_actions)
-        self._show_tab_actions(0)
         self.evidence_panel = QWidget()
         ev_layout = QVBoxLayout(self.evidence_panel)
         ev_layout.setContentsMargins(0, 0, 0, 0)
         ev_layout.addWidget(self.evidence_text)
-        ev_layout.addLayout(actions)
         ev_layout.addWidget(self.viewer, 1)
+        self._evidence_layout = ev_layout
         self.evidence_text.setMinimumWidth(120)
         self.lower = QSplitter(Qt.Orientation.Horizontal)
         self.lower.addWidget(self.tabs)
         self.lower.addWidget(self.evidence_panel)
         self.lower.setStretchFactor(0, 3)
         self.lower.setStretchFactor(1, 2)
-        self.lower.setSizes([620, 420])
+        self.lower.setSizes([720, 420])
+        self.tabs.currentChanged.connect(self._show_tab_actions)
+        self._show_tab_actions(0)
         details = QWidget()
         d_layout = QVBoxLayout(details)
         d_layout.setContentsMargins(0, 0, 0, 0)
         d_layout.setSpacing(8)
         d_layout.addWidget(self.detail_header)
-        # verdicts and their scopes are laid out at full height (never squeezed by a splitter)
-        d_layout.addLayout(cards)
-        d_layout.addWidget(self.labels_text)
-        d_layout.addWidget(self.summary)
         d_layout.addWidget(self.lower, 1)
+        d_layout.addLayout(actions)  # P5: the actions of the open tab, on their own line
         self.screens = ListDetail(list_screen, details)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 10, 16, 10)
@@ -608,6 +628,9 @@ class HistoryPage(QWidget):
             self._render_cards(None)
             self._render_drawing(None)
             self._render_evidence()
+            self.overview.show_counts([], None)
+            self.overview.show_charts([])
+            self._render_assessment()
             return
         sv = snap["scoped_verdict"]
         missing = ", ".join(param_display.symbol(p) for p in sv["missing_parameters"]) or t("history.none")
@@ -673,11 +696,36 @@ class HistoryPage(QWidget):
             if o["id"] == self._selected_obs:
                 self.results_table.selectRow(i)
         self.results_table.resizeColumnsToContents()
+        self.results_table.setColumnWidth(0, min(self.results_table.columnWidth(0), 250))  # the full name is in its tooltip
         self.results_table.blockSignals(False)
+        self.overview.show_counts(list(views.values()), reading)
+        self.overview.show_charts(list(views.values()))
+        self._render_assessment()
+        self._render_header()
         self._render_cards(snap)
         self._render_drawing(snap)
         self._render_gear_data(snap)
         self._render_evidence()
+
+    def _render_assessment(self) -> None:
+        run_id = self._selected_id if self._snapshot is not None else None
+        brief, comment = self._service.analysis_brief(run_id, self._tr.language) if run_id else ({}, None)
+        preparing = run_id is not None and (self.assessment_pending(run_id) or self.commentary.running)
+        self.overview.show_assessment(brief, comment, preparing)
+        self.overview.regenerate.setEnabled(run_id is not None and not preparing
+                                            and self._service.assistant_available())
+        plan = self.verify_all_plan() if run_id else None
+        self.verify_all_button.setEnabled(bool(plan and plan.verify))
+
+    def commentary_changed(self, run_id: str) -> None:
+        """A stored comment of ``run_id`` arrived or its preparation ended."""
+        if run_id == self._selected_id:
+            self.commentary.reload()
+            self._render_assessment()
+
+    def _regenerate_assessment(self) -> None:
+        self.commentary.generate_now()
+        self._render_assessment()
 
     def _selected_row(self) -> RunRow | None:
         return next((r for r in self._all if r.id == self._selected_id), None)
@@ -709,13 +757,13 @@ class HistoryPage(QWidget):
                 t("card.drawing.title"), layer_verdict_text(self._tr, lay.drawing.verdict), lay.drawing.verdict,
                 t("card.drawing.note") + "\n" + layer_counts_text(self._tr, lay.drawing))
         else:
-            self.cards["drawing"].show_verdict(t("card.drawing.title"), "—", None, t("card.drawing.none"))
+            self.cards["drawing"].show_verdict(t("card.drawing.title"), t("card.drawing.value_none"), None,
+                                               t("card.drawing.none"))
         human = snap["human_disposition"]
         self.cards["human"].show_verdict(t("card.human.title"), t("disposition." + human), human,
                                          t("card.human.note." + human) if human == "PENDING" else "")
         if row is not None:
-            self.labels_text.setText(t("history.labels", labels=", ".join(row.labels)) if row.labels
-                                     else t("history.no_labels"))
+            self.labels_text.setText(t("history.labels", labels=", ".join(row.labels)) if row.labels else "")
             self.archive_button.setText(t("archive.restore_button" if row.archived else "archive.button"))
             if row.archived:
                 self.labels_text.setText(t("history.archived_note") + "  " + self.labels_text.text())
@@ -1047,6 +1095,7 @@ class HistoryPage(QWidget):
     # -- list / detail screens (05L) ---------------------------------------------------------------
     def open_selected(self) -> None:
         if self._selected_id is not None:
+            self.tabs.setCurrentIndex(0)
             self.screens.show_detail()
             self._render_header()
 
@@ -1054,14 +1103,28 @@ class HistoryPage(QWidget):
         self.screens.show_list()
 
     def _show_tab_actions(self, index: int) -> None:
-        for i, holder in enumerate(self._action_rows):
-            holder.setVisible(i == min(index, 2) and index < 3)
+        for i, holder in enumerate(self._action_rows[:2]):
+            holder.setVisible(index == 1 and i == 0 or index == 2 and i == 1)
+        self._action_rows[2].setVisible(index == 2)
+        if index == 3:  # the whole width for the document
+            self._document_layout.addWidget(self.viewer, 1)
+            document = (self._snapshot or {}).get("document_id")
+            if document and self.viewer.document_id != document:
+                self.viewer.show_document(document)
+        else:
+            self._evidence_layout.addWidget(self.viewer, 1)
+        self.viewer.show()
+        self._place_evidence()
+
+    def _place_evidence(self) -> None:
+        """The evidence pane stands beside the measurement and drawing tables only."""
+        self.evidence_panel.setVisible(self.preview_toggle.isChecked() and self.tabs.currentIndex() in (1, 2))
 
     def set_preview_visible(self, visible: bool) -> None:
-        self.evidence_panel.setVisible(visible)
         self.preview_toggle.blockSignals(True)
         self.preview_toggle.setChecked(visible)
         self.preview_toggle.blockSignals(False)
+        self._place_evidence()
         tk = tokens()
         self.preview_toggle.setIcon(icon("panel-right-close" if visible else "panel-right-open", tk.text, None,
                                          tk.icon_size))
@@ -1072,9 +1135,16 @@ class HistoryPage(QWidget):
         if row is None:
             self.detail_header.set(t("history.select_run"))
             return
-        title = row.file_name or row.created_at[:19].replace("T", " ")
-        data = t("history.synthetic") if row.is_synthetic else t("history.real")
-        subtitle = " · ".join(x for x in (row.created_at[:19].replace("T", " "), data, self._part_text(row)) if x)
+        info = (self._snapshot or {}).get("report_info") or {}
+        part = row.part_code or info.get("part_number_raw")
+        title = part or row.file_name or row.created_at[:19].replace("T", " ")
+        brand = ""
+        if self._snapshot is not None:
+            device = measurement_view.device_info(self._snapshot)
+            brand = " ".join(x for x in (device.detected_vendor or device.selected_brand, device.detected_model) if x)
+        subtitle = " · ".join(x for x in (
+            brand.replace("_", " ").title() if brand.isupper() else brand, row.created_at[:16].replace("T", " "),
+            t("history.synthetic") if row.is_synthetic else "", row.file_name if part else "") if x)
         self.detail_header.set(title, subtitle)
 
     # -- actions ---------------------------------------------------------------
@@ -1395,6 +1465,36 @@ class HistoryPage(QWidget):
         self._open_new_version(new_run, None, "feedback.bulk_confirmed", count=len(ids))
         return str(new_run.id)
 
+    # -- P5: confirm everything that can be confirmed, once ---------------------------------------
+    def verify_all_plan(self) -> Any:
+        run = self._service.get_run(self._selected_id) if self._selected_id else None
+        return plan_verify_all(run) if run is not None else None
+
+    def _verify_all_clicked(self) -> None:
+        plan = self.verify_all_plan()
+        if plan is None:
+            return
+        if not plan.verify:
+            self._show_message(self._tr.t("verify_all.nothing"))
+            return
+        dialog = VerifyAllDialog(self._tr, plan, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.verify_all(author=dialog.author.text())
+
+    def verify_all(self, *, author: str) -> str | None:
+        """Confirm every confirmable value in one new version; returns its run id or None."""
+        plan = self.verify_all_plan()
+        if plan is None or not plan.verify:
+            return None
+        try:
+            new_run = self._service.confirm_values(self._selected_id, list(plan.verify), author=author,
+                                                   reason=self._tr.t("verify_all.reason"))
+        except CorrectionError as exc:
+            self._show_message(self._tr.t("review.invalid", detail=str(exc)))
+            return None
+        self._open_new_version(new_run, None, "feedback.all_verified", count=len(plan.verify))
+        return str(new_run.id)
+
     def _assign_tooth_clicked(self) -> None:
         o = self._observation()
         if o is None or self._selected_id is None:
@@ -1497,6 +1597,7 @@ class HistoryPage(QWidget):
             QMessageBox.warning(self, self._tr.t("app.title"), text)
 
     def retranslate(self) -> None:
+        self.empty_overlay.set_text(self._tr.t("empty.analyses"))
         t = self._tr.t
         self.heading.setText(t("history.heading"))
         self.refresh.setText(t("history.refresh"))
@@ -1513,11 +1614,10 @@ class HistoryPage(QWidget):
         self.cross_check_button.setText(t("crosscheck.button"))
         self.confirm_requirement_button.setText(t("drawing.confirm_button"))
         self.attach_drawing_button.setText(t("drawing.attach"))
-        self.tabs.setTabText(0, t("history.tab.report"))
-        self.tabs.setTabText(1, t("history.tab.drawing"))
-        self.tabs.setTabText(2, t("history.tab.gear"))
-        self.tabs.setTabText(3, t("history.tab.records"))
-        self.tabs.setTabText(4, t("history.tab.commentary"))
+        for i, key in enumerate(("overview", "measurements", "drawing", "document", "history")):
+            self.tabs.setTabText(i, t("history.tab." + key))
+        self.verify_all_button.setText(t("verify_all.button"))
+        self.overview.retranslate()
         self.commentary.retranslate()
         self.search.setPlaceholderText(t("history.search_placeholder"))
         self.filter_toggle.setText(t("filter.toggle"))

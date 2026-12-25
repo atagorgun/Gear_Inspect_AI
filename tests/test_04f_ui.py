@@ -70,6 +70,9 @@ def test_viewer_outlines_where_values_were_read(window, s2_context, write_report
     window.show()
     window.open_run(str(run.id))
     qapp.processEvents()
+    window.history.open_selected()
+    window.history.tabs.setCurrentIndex(1)  # P5: the evidence pane stands beside the measurements
+    qapp.processEvents()
     viewer = window.history.viewer
     viewer.show_document(str(run.document_id), 0)
     assert viewer.regions_button.isVisible() and viewer.region_count() > 0

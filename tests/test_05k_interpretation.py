@@ -271,11 +271,16 @@ def test_migration_0009_is_additive_and_downgradable(runs):
 
 
 # -- settings -------------------------------------------------------------------------------------
-def test_new_installations_unload_the_model_and_comment_only_when_asked(tmp_path):
+def test_new_installations_unload_the_model_and_comment_automatically(tmp_path):
     s = AISettings()
-    assert s.keep_alive == "0" and s.auto_commentary is False
+    assert s.keep_alive == "0" and s.auto_commentary is True  # P5: on unless switched off
     (tmp_path / "settings").mkdir()
     (tmp_path / "settings" / "ai.json").write_text(json.dumps({"enabled": True, "auto_commentary": "yes"}))
+    assert AISettings.load(tmp_path).auto_commentary is True
+    # a file written before P5 holds the old default "off"; a choice saved since then is kept
+    (tmp_path / "settings" / "ai.json").write_text(json.dumps({"enabled": True, "auto_commentary": False}))
+    assert AISettings.load(tmp_path).auto_commentary is True
+    AISettings(enabled=True, auto_commentary=False, auto_commentary_set=True).save(tmp_path)
     assert AISettings.load(tmp_path).auto_commentary is False
 
 
@@ -348,8 +353,9 @@ def test_automatic_commentary_waits_for_idle_and_reports_a_skip(qapp, runs):
         stored = service.run_commentaries(ids["nok"])
         assert stored and stored[-1].trigger == "AUTO" and stored[-1].status == "SKIPPED"
         assert "yeniden deneyebilirsiniz" in w.statusBar().currentMessage()
-        service.save_ai_settings(AISettings(enabled=True, endpoint="http://127.0.0.1:9", model="m"))
-        assert not queue.enqueue(ids["missing"])  # off unless chosen in Settings
+        service.save_ai_settings(AISettings(enabled=True, endpoint="http://127.0.0.1:9", model="m",
+                                            auto_commentary=False, auto_commentary_set=True))
+        assert not queue.enqueue(ids["missing"])  # switched off in Settings
     finally:
         w.commentary_queue.wait()
         w.close()

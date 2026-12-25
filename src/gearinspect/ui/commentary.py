@@ -12,7 +12,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -32,6 +32,7 @@ from gearinspect.localization import Translator
 from .tasks import BackgroundTask
 
 AUTO_AUTHOR = "automatic"
+SETTLE_MS = 6000  # P5: corrections made one after another are commented once, for the last version
 
 
 def meta_text(tr: Translator, c: Any) -> str:
@@ -178,6 +179,7 @@ class CommentaryPanel(QWidget):
     def retranslate(self) -> None:
         t = self._tr.t
         self.notice.setText(t("commentary.notice"))
+        self.notice.setToolTip(t("commentary.notice_tip"))
         self.ask.setText(t("commentary.ask"))
         self._render_selected()
 
@@ -205,10 +207,37 @@ class CommentaryQueue(QObject):
         self._idle = idle
         self._queue: deque[str] = deque()
         self._task: BackgroundTask | None = None
+        self._current: str | None = None
+        self._changed: str | None = None  # newest corrected version, waiting for further changes
+        self.settle = QTimer(self)
+        self.settle.setSingleShot(True)
+        self.settle.setInterval(SETTLE_MS)
+        self.settle.timeout.connect(self._settled)
 
     @property
     def running(self) -> bool:
         return self._task is not None
+
+    def waiting_for(self, run_id: str) -> bool:
+        """Whether an assessment of this version is queued, settling or being written."""
+        return run_id in self._queue or run_id == self._changed or (self._task is not None and run_id == self._current)
+
+    def version_changed(self, run_id: str, earlier: set[str]) -> None:
+        """A correction made ``run_id``: the earlier versions of the chain are no longer commented (a queued
+        one is dropped, a running one cancelled), and this one only after the changes have settled."""
+        if not self.enabled():
+            return
+        for old in earlier & set(self._queue):
+            self._queue.remove(old)
+        if self._task is not None and self._current in earlier:
+            self._task.cancel()
+        self._changed = run_id
+        self.settle.start()
+
+    def _settled(self) -> None:
+        run_id, self._changed = self._changed, None
+        if run_id is not None:
+            self.enqueue(run_id)
 
     @property
     def pending(self) -> int:
@@ -236,6 +265,7 @@ class CommentaryQueue(QObject):
         holder.append(task)
         task.done.connect(lambda result, error: self._done(run_id, result, error))
         self._task = task
+        self._current = run_id
         task.start()
         return task
 
@@ -245,6 +275,8 @@ class CommentaryQueue(QObject):
         self.try_start()
 
     def cancel(self) -> None:
+        self.settle.stop()
+        self._changed = None
         self._queue.clear()
         if self._task is not None:
             self._task.cancel()

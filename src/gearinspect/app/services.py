@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy import Engine
 
+from gearinspect.domain import notation
 from gearinspect.domain.comparison import PairComparison, compare_pair
 from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import DeviceVerdict
@@ -332,6 +333,26 @@ class AnalysisService:
         from gearinspect.persistence.commentary_repository import CommentaryRepository
 
         return CommentaryRepository(self._repo.engine).for_run(run_id)
+
+    def analysis_brief(self, run_id: str, language: str) -> tuple[dict[str, list[str]], Any]:
+        """P5: the short assessment of one analysis version and the stored comment it came from. Without a
+        current comment of this version and language the program writes it now and no comment is returned."""
+        from gearinspect.ai import assistant, findings
+        from gearinspect.ai.tools import SourceBook
+
+        from .assistant_data import AssistantData
+
+        for c in reversed(self.run_commentaries(run_id)):
+            stored = {k: list(v) for k, v in c.sections if k in findings.BRIEF_KEYS}
+            if stored and c.language == language and c.prompt_version == assistant.PROMPT_VERSION:
+                return stored, c
+        if self._paths is None:
+            return {}, None
+        tr = Translator(language)
+        with AssistantData(self._paths.database_file, language) as data:
+            _args, summary = data.run("get_run_summary", {"run_id": run_id}, SourceBook())
+        brief = findings.brief(summary, tr)
+        return {k: [notation.humanize(x, language) for x in v] for k, v in brief.items() if v}, None
 
     def comment_on_run(self, run_id: str, language: str, *, trigger: str, author: str,
                        cancel: Callable[[], bool] | None = None) -> Any:

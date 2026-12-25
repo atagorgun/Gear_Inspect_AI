@@ -64,7 +64,7 @@ _SCOPED_RULES = (
     "readings: say in words that the order may change after verification. Possible causes are "
     "possibilities, never a diagnosis. Never write a JSON field name or a code inside a text.\n")
 SOURCE_DETERMINISTIC = "DETERMINISTIC"
-PROMPT_VERSION = "04G-2026-12-24.4"  # stored with every AI commentary; change when the prompt or schema changes
+PROMPT_VERSION = "P5-2026-12-25.1"  # stored with every AI commentary; change when the prompt or schema changes
 
 # 05K: what kind of answer the model gives; only "data" answers state facts about stored records
 KIND_CHAT, KIND_GENERAL, KIND_DATA, KIND_NO_DATA = "chat", "general", "data", "no_data"
@@ -1136,7 +1136,11 @@ def _program_answer(results: list[ToolResult], book: SourceBook, tr: Translator,
         note_checks = [f"{c} ({n['status_text']})" for n in notes for c in n["checks"][:1]]
         sections += [("kb_checks", note_checks[:4]), ("notes", _notes_line(results, tr))]
     frozen = tuple((k, tuple(say(x) for x in v)) for k, v in sections if v)
-    return compose([(k, list(v)) for k, v in frozen], tr), frozen
+    text = compose([(k, list(v)) for k, v in frozen], tr)
+    if commentary:  # P5: the short assessment shown first is stored with the full one
+        short = findings_mod.brief(summary, tr, selected)
+        frozen += tuple((k, tuple(say(x) for x in v)) for k, v in short.items() if v)
+    return text, frozen
 
 
 def ask(question: str, *, scope_part: str | None, run_tool: Runner, provider: AIProvider | None,

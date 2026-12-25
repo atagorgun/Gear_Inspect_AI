@@ -175,3 +175,65 @@ def check_points(summary: dict[str, Any], tr: Translator) -> list[str]:
     elif ranking:
         out.append(tr.t("finding.inspect_first", items=_listed(ranking, tr)))
     return out
+
+
+# -- P5: the short default assessment ---------------------------------------------------------
+BRIEF_KEYS = ("brief_general", "brief_critical", "brief_checks", "brief_missing")
+MAX_CRITICAL = 3
+MAX_CHECKS = 2
+_COMPARISONS = ("flank_gap", "groups", "dominant_profile", "dominant_helix")
+
+
+def brief(summary: dict[str, Any], tr: Translator, selected: list[str] | None = None) -> dict[str, list[str]]:
+    """The assessment a person sees first: two or three sentences, at most three critical findings, at most
+    two checks and one line about missing data. Written from the stored records; ``selected`` (the model's
+    choice of findings) only decides which comparison is shown. No cause and no acceptance is stated."""
+    tol = summary.get("tolerance") or {}
+    counts = tol.get("counts") or {}
+    ranking = [r for r in tol.get("ranking", []) if r.get("limit_used_percent") is not None]
+    out: dict[str, list[str]] = {key: [] for key in BRIEF_KEYS}
+    general = out["brief_general"]
+    comparable, outside = counts.get("comparable", 0), counts.get("outside", 0)
+    if not comparable:
+        general.append(tr.t("brief.none_comparable"))
+    elif outside:
+        general.append(tr.t("brief.outside", outside=outside, comparable=comparable))
+    else:
+        general.append(tr.t("brief.none_outside", comparable=comparable))
+    if summary.get("device_disagreements"):
+        general.append(tr.t("brief.disagreement", count=summary["device_disagreements"]))
+    pending = counts.get("awaiting_verification", 0)
+    if pending:
+        general.append(tr.t("brief.pending", count=pending))
+
+    critical = out["brief_critical"]
+    rows = [r for r in ranking if r.get("excess")] or ranking
+    items = findings(summary, 5, tr)
+    by_id = {f.id: f for f in items}
+    order = [i for i in (selected or []) if i in _COMPARISONS] + [i for i in _COMPARISONS]
+    comparison = next((by_id[i].text for i in order if i in by_id), None)
+    for row in rows[:MAX_CRITICAL - (1 if comparison else 0)]:
+        key = "brief.row.outside" if row.get("excess") else "brief.row.within"
+        critical.append(tr.t(key, where=where(row, tr), percent=row["limit_used_percent"],
+                             excess=row.get("excess") or ""))
+    if comparison:
+        critical.append(comparison)
+
+    checks = out["brief_checks"]
+    if summary.get("device_disagreements"):
+        checks.append(tr.t("brief.check.disagreement"))
+    if ranking and any(not r.get("verified") for r in ranking):
+        checks.append(tr.t("brief.check.verify"))
+    if ranking:
+        checks.append(tr.t("brief.check.first", where=where(ranking[0], tr)))
+    del checks[MAX_CHECKS:]
+
+    unknown_tooth = counts.get("tooth_number_missing", 0)
+    left_out = counts.get("not_comparable", 0)
+    if left_out and unknown_tooth:
+        out["brief_missing"].append(tr.t("brief.missing.both", count=left_out, tooth=unknown_tooth))
+    elif left_out:
+        out["brief_missing"].append(tr.t("brief.missing.left", count=left_out))
+    elif unknown_tooth:
+        out["brief_missing"].append(tr.t("brief.missing.tooth", tooth=unknown_tooth))
+    return out

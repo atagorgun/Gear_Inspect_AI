@@ -8,7 +8,7 @@ is no cloud fallback and nothing is downloaded by GearInspect.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:11434"
@@ -31,7 +31,9 @@ class AISettings:
     keep_alive: str = "0"  # 05K: unload right after each answer (user decision); files keep their own value
     context_tokens: int = 4096  # num_ctx sent with every request (no silent default of the runtime)
     threads: str = "auto"  # num_thread; a number leaves the other cores to other programs
-    auto_commentary: bool = False  # 05K: comment on each finished analysis in the background (opt-in)
+    auto_commentary: bool = True  # P5: comment on each finished analysis in the background (can be switched off)
+    # P5: whether a person saved that choice; files written before P5 stored the old default "off"
+    auto_commentary_set: bool = field(default=False, compare=False)
 
     @classmethod
     def load(cls, data_root: Path) -> AISettings:
@@ -60,7 +62,9 @@ class AISettings:
                 or not isinstance(settings.enabled, bool):
             return cls()
         if not isinstance(settings.auto_commentary, bool):
-            settings = replace(settings, auto_commentary=False)
+            settings = replace(settings, auto_commentary=True)
+        if raw.get("auto_commentary_set") is not True:
+            settings = replace(settings, auto_commentary=True)
         return settings
 
     def save(self, data_root: Path) -> Path:

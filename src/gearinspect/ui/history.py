@@ -70,6 +70,7 @@ from .pdf_viewer import PdfViewer, ViewerWindow, open_viewer_window
 from .svg_icons import icon
 from .commentary import CommentaryPanel
 from .verify_all import VerifyAllDialog
+from .library import document_window
 from .overview import OverviewPanel
 from .tasks import BackgroundTask
 from .theme import tokens
@@ -371,6 +372,7 @@ class HistoryPage(QWidget):
         self.overview = OverviewPanel(tr, [self.cards[key] for key in CARD_KEYS],
                                       [self.summary, self.layers_text, self.commentary])
         self.overview.regenerate_requested.connect(self._regenerate_assessment)
+        self.overview.source_requested.connect(self._open_library_source)
         history_page = QWidget()
         hp_layout = QVBoxLayout(history_page)
         hp_layout.setContentsMargins(0, 6, 0, 0)
@@ -723,6 +725,9 @@ class HistoryPage(QWidget):
         if run_id == self._selected_id:
             self.commentary.reload()
             self._render_assessment()
+
+    def _open_library_source(self, document_id: str, page: int, region: str, title: str) -> None:
+        self.viewer_window_library = document_window(self, self._tr, self._service, document_id, page, region, title)
 
     def _regenerate_assessment(self) -> None:
         self.commentary.generate_now()

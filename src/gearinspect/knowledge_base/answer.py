@@ -302,7 +302,8 @@ def extend(answer: assistant.AssistantAnswer, context: Context, question: str, *
                                                                        *assistant.DETAIL_ORDER)], tr)
     model = getattr(provider, "model", None)
     origin = f"AI:{model}" if standalone and statements else answer.origin
-    return replace(answer, text=text, sections=frozen, main_text=main, details_text=details,
+    kind = "documents" if standalone and statements else answer.kind  # the line under the answer says why
+    return replace(answer, kind=kind, text=text, sections=frozen, main_text=main, details_text=details,
                    sources=(*answer.sources, *cited), origin=origin, attempts=attempts, checks_done=stats)
 
 

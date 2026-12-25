@@ -220,9 +220,12 @@ def chunk_page(lines: list[PageLine], tables: list[PageTable], position: Positio
     merged: list[Chunk] = []
     for chunk in chunks:
         last = merged[-1] if merged else None
+        # a heading with no text of its own ("5 ..." right above "5.1 ...") is not a passage: it joins the next
+        bare = bool(last) and "\n" not in last.text and heading_of(last.text) is not None
         if (last and last.kind == TEXT and chunk.kind == TEXT and len(last.text) < MIN_CHARS
-                and last.heading == chunk.heading and len(last.text) + len(chunk.text) < MAX_CHARS):
+                and (bare or last.heading == chunk.heading) and len(last.text) + len(chunk.text) < MAX_CHARS):
             last.text = f"{last.text}\n{chunk.text}"
+            last.clause, last.heading = chunk.clause, chunk.heading
             if last.bbox and chunk.bbox:
                 last.bbox = (min(last.bbox[0], chunk.bbox[0]), min(last.bbox[1], chunk.bbox[1]),
                              max(last.bbox[2], chunk.bbox[2]), max(last.bbox[3], chunk.bbox[3]))

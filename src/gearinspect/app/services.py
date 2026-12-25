@@ -91,7 +91,8 @@ def _stored_sources(sources: tuple[Any, ...], context: Any, tr: Translator) -> l
             p = context.passages[int(s.id[1:]) - 1]
             symbols = [notation.view(c).symbol for c in p.matched if c in notation.BY_NOTATION_ID]
             entry.update(title=p.title, edition=p.standard if p.standard and ":" in p.standard else p.edition,
-                         clause=p.clause or p.heading[:60], parameter=", ".join(dict.fromkeys(symbols)))
+                         clause=p.clause or p.heading[:60], parameter=", ".join(dict.fromkeys(symbols)),
+                         region=s.region)
         out.append(entry)
     return out
 

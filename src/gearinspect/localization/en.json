@@ -1946,5 +1946,8 @@
   "aitest.rag_running": "Source-use test running…",
   "aitest.rag_done": "Source-use test finished: {path}",
   "aitest.rag_cancelled": "The test was cancelled.",
-  "aitest.rag_failed": "The test could not run: {reason}"
+  "aitest.rag_failed": "The test could not run: {reason}",
+  "overview.sources": "Sources used ({n})",
+  "overview.sources_note": "General information; not verified for this part.",
+  "assistant.origin.documents": "Local model {model}; summarised from passages of your documents. Not verified for this part; open the source and check."
 }

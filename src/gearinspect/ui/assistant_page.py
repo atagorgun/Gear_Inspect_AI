@@ -151,6 +151,8 @@ class AssistantPage(QWidget):
         self.origin.setWordWrap(True)
         self.origin.setObjectName("muted")
         self.sources = QListWidget()
+        self.sources.setWordWrap(True)  # 06C: document labels are long
+        self.sources.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.sources.itemActivated.connect(self._open_source)
         self.calls = QLabel()
         self.calls.setWordWrap(True)
@@ -422,7 +424,7 @@ class AssistantPage(QWidget):
             return t("assistant.origin.template", reason=a.fallback_reason or "—")
         model = a.origin[3:]
         key = {"chat": "assistant.origin.chat", "general": "assistant.origin.general",
-               "no_data": "assistant.origin.no_data"}.get(a.kind, "assistant.origin.ai")
+               "no_data": "assistant.origin.no_data", "documents": "assistant.origin.documents"}.get(a.kind, "assistant.origin.ai")
         if a.selected:
             key = "assistant.origin.selected"
         return t(key, model=model)

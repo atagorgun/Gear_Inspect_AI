@@ -238,7 +238,7 @@ def test_the_program_writes_the_sources_and_drops_what_the_passage_does_not_say(
     sections = dict(answer.sections)
     assert sections["knowledge_ai"] == ("Profile deviation is measured within the evaluation range. [K1]",)
     assert "12 µm" not in answer.text and "9999" not in answer.text and "approved" not in answer.text
-    assert [s.id for s in answer.sources][:2] == ["K1", "K2"]
+    assert [s.id for s in answer.sources][:2] == ["K1", "K2"] and answer.kind == "documents"
     assert all(s.kind == "LIBRARY" and s.page and "sayfa" in s.label for s in answer.sources)
     assert "Kullanılan kaynaklar" in answer.details_text and "Kullanılan kaynaklar" not in answer.main_text
 
@@ -466,3 +466,31 @@ def test_the_source_use_check_reports_search_and_model_apart(s2_context, fake):
     assert report["model_asked"] == 6 and report["model_with_a_checked_statement"] == 6
     assert all(r["dropped"] == 1 for r in report["rows"] if "accepted" in r)  # the invented number
     assert [d["id"] for d in service.knowledge_documents()] == before  # the user's library is untouched
+
+
+def test_the_analysis_page_lists_the_sources_of_the_comment_and_opens_them(window, tmp_path, write_report, fake):
+    service = window.library._service
+    add(service, make_pdf(tmp_path / "en.pdf", EN), "Synthetic profile guide")
+    use_model(service, fake)
+    fake.reply = lambda body: json.dumps(
+        {"statements": [{"text": "Profile form deviation describes waviness.", "source": "K1"}]}
+        if "SOURCE PASSAGES" in body["messages"][1]["content"] else {"select": []})
+    run_id = str(service.analyze_pdf(write_report("nok", "tr")).run.id)
+    service.comment_on_run(run_id, "tr", trigger="MANUAL", author="x")
+    window.open_run(run_id)
+    window.history.open_selected()
+    panel = window.history.overview
+    assert not panel.sources_toggle.isHidden() and panel.sources_text.isHidden()
+    panel.sources_toggle.setChecked(True)
+    assert "Synthetic profile guide" in panel.sources_text.text() and not panel.sources_text.isHidden()
+    panel._open_source("0")
+    opened = window.history.viewer_window_library
+    assert opened.viewer.state()[0] is not None and opened.viewer.highlight_item is not None
+    opened.close()
+
+
+def test_a_heading_without_text_of_its_own_is_not_a_passage_of_its_own():
+    lines = [line("5 Profile deviations", 60), line("5.1 Total profile deviation", 90),
+             line("The distance between two design profiles that enclose the measured profile.", 102)]
+    chunks = chunker.chunk_page(lines, [], chunker.Position(), height=800).chunks
+    assert len(chunks) == 1 and chunks[0].clause == "5.1" and chunks[0].text.startswith("5 Profile deviations")

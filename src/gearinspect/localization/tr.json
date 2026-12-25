@@ -1946,5 +1946,8 @@
   "aitest.rag_running": "Kaynak kullanımı testi çalışıyor…",
   "aitest.rag_done": "Kaynak kullanımı testi bitti: {path}",
   "aitest.rag_cancelled": "Test iptal edildi.",
-  "aitest.rag_failed": "Test çalıştırılamadı: {reason}"
+  "aitest.rag_failed": "Test çalıştırılamadı: {reason}",
+  "overview.sources": "Kullanılan kaynaklar ({n})",
+  "overview.sources_note": "Genel bilgi; bu parça için doğrulanmadı.",
+  "assistant.origin.documents": "Yerel model {model}; belgelerinizdeki bölümlerden özetledi. Bu parça için doğrulanmadı; kaynağı açıp kontrol edin."
 }

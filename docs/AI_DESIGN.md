@@ -97,3 +97,7 @@ rules or later tasks.
 
 Answer acceptance and fallback are described in `tasks/06b_assistant.md`.
 
+## Implemented retrieval (06C, 2026-12-25)
+See `RAG_DESIGN.md`. Search is program code (no model tool call). The chat model gets at most four
+passages within 40 % of its window and returns cited statements; quotes, source labels and past cases are
+written by the program.

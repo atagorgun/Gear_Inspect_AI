@@ -110,3 +110,8 @@ until an engineer reviews it.
 ## 06B (2026-12-19)
 No new dependency. The read-only connection uses the standard `sqlite3` URI mode (`mode=ro`) through
 SQLAlchemy's `creator` hook. The sidebar entry reuses the bundled `scan-text` Lucide icon (no new file).
+
+## 06C (2026-12-25)
+No new Python package and no bundled model or data except `knowledge_base/glossary.json` (own draft
+terminology). SQLite FTS5 (already used) is optional at run time. An embedding model is optional and is
+installed by the user in Ollama; its licence and memory need are to be checked by the user.

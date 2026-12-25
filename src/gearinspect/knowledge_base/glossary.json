@@ -481,6 +481,13 @@
     "Verzahnungsqualität",
     "Toleranzklasse"
    ]
+  },
+  {
+   "id": "REPORT_MARK",
+   "symbols": [],
+   "tr": ["işaret", "işaretleme"],
+   "en": ["marking", "mark symbol", "flag symbol"],
+   "de": ["Markierung", "Kennzeichnung", "Kennzeichen"]
   }
  ]
 }

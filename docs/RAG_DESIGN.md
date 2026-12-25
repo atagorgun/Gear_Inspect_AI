@@ -32,7 +32,7 @@ new Python dependency. Branch `claude/gallant-maxwell-v0pkar`, stacked on PR #25
 
 ## Storage (migration 0010, additive)
 - `library_settings` (append-only): the latest row per document holds edited metadata, AI use, archived.
-- `kb_state`, `kb_chunks`, `kb_chunks_fts`, `kb_vectors`: derived and rebuildable; archiving removes a
+- `kb_state`, `kb_chunks`, `kb_fts`, `kb_vectors`: derived and rebuildable; archiving removes a
   document from them. Originals are kept (nothing the user added is destroyed).
 
 ## Models, dependencies, size
@@ -40,10 +40,30 @@ new Python dependency. Branch `claude/gallant-maxwell-v0pkar`, stacked on PR #25
   similarity uses the standard library. No new package; the EXE grows only by program code.
 - Licences of any embedding model are the user's to check, as for chat models.
 
-## Limits of this design
-- Formulas and complex tables are not reconstructed reliably from PDF; they are flagged.
-- Past-case search has no manufacturing method or corrective-action field, because none is recorded.
-- Retrieval quality with a real embedding model can be measured only on the user's computer.
+## Context budget (chat model)
+The source call is separate from the findings-selection call. Passages (at most 4, each at most 900
+characters) may take at most 40 % of the configured window (`SOURCE_SHARE`); the rest is instructions
+and the reply. The estimate is the one of `ai/context_budget.py`; a passage that does not fit is left
+out or shortened.
+
+## What is not done (2026-12-25)
+- Formulas and complex tables are not reconstructed from PDF; they are flagged. Heading and table
+  detection was tried on synthetic documents only.
+- Retrieval does not use the report template or the gear type. Past cases do not use gear type,
+  geometry, manufacturing method, corrective action or a before/after link: the last three are not
+  recorded anywhere yet.
+- Contradictions between sources are not detected. Several sources are listed side by side, each with
+  its own title and edition, and the reader compares them.
+- Reliability is the category and the authority level the user gives a document. There is no separate
+  "source verified by an engineer" state, and ranking does not weigh authority.
+- The check on the model's sentences rejects numbers, standard references and approval words that the
+  cited passage does not contain. It cannot tell whether a sentence without them really follows from the
+  passage; the verbatim quote is shown for that.
+- No model (chat or embedding) was run in development. `SEMANTIC_FLOOR` (0.45) is untuned. Models that
+  need query/passage prefixes get none.
+- The glossary is a draft until an engineer reviews it.
+- The ROADMAP 06C row also names AI-assisted document reading (with 04D) and separate knowledge/case
+  stores with split by part; this package does not include AI reading.
 
 ## Order of work
 1 schema, chunking, indexing → 2 search and embeddings → 3 analysis, assistant, cases, citations, Excel →

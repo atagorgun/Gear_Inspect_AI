@@ -55,6 +55,9 @@ then; 05L-approved design stays the baseline until then.
 | 05K | General integration and test, now including 06A/06B (AI off, AI unavailable, AI on), 05L, and validation with a real local model chosen and installed by the user (`docs/AI_VALIDATION.md`). | 05L |
 | 06C | AI-assisted document reading, coordinated with 04D, only after real reference data has accumulated in the Reference Data Archive (05G); AI output stays candidate data checked against the independent-validation split. Also (user decision 2026-12-23): a local RAG over authorized standards, books and engineering documents, and engineer feedback and validated past cases in the knowledge base, each with its source; no fine-tuning or model training. | 04D, 05G, 05K |
 
+06C status (2026-12-25, user request): the local RAG part is implemented and awaits the Windows test
+(`docs/RAG_DESIGN.md`); AI-assisted reading is not started.
+
 Rules for all AI work:
 - Model independence (user decision 2026-12-23):
   - The program depends on no particular model or runtime.

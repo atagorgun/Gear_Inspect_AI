@@ -59,8 +59,8 @@ class AISettings:
             settings = replace(settings, context_tokens=cls().context_tokens)
         if settings.threads not in THREAD_CHOICES:
             settings = replace(settings, threads=cls().threads)
-        if not all(isinstance(v, str) for v in (settings.endpoint, settings.model, settings.vision_model,
-                                                     settings.embedding_model)) \
+        texts = (settings.endpoint, settings.model, settings.vision_model, settings.embedding_model)
+        if not all(isinstance(v, str) for v in texts) \
                 or not isinstance(settings.enabled, bool):
             return cls()
         if not isinstance(settings.auto_commentary, bool):

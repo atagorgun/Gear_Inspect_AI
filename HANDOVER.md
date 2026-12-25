@@ -5,6 +5,13 @@ Section 0 is the current state. Sections 1–10 are background; where they disag
 section 0 is newer.
 
 ## 0. Current state (2026-12-25) — start here
+- **06C (local knowledge base + sourced AI)** is on branch `claude/gallant-maxwell-v0pkar`, its own PR
+  stacked on PR #25 (base `claude/optimistic-meitner-a0r9nm`). **Neither PR may be merged without the
+  user's approval.** Design and open points: `docs/RAG_DESIGN.md`; test list `docs/MANUAL_TEST_06C.md`.
+  Local: 3.12 1402 passed, 1 skipped; 3.13 1403 passed. No real chat or embedding model was run.
+  Waiting for the user's Windows test. Further 06C fixes go to this branch.
+
+### P5 (same day, earlier)
 - **P5** (Verify all, automatic short commentary, new analysis overview, shorter texts, illustrations,
   new Excel report incl. 05O) is on the same branch and PR #25. Not merged. Test list:
   `docs/MANUAL_TEST_P5.md`; details: last entry of `docs/PROGRESS.md`.

@@ -494,3 +494,12 @@ def test_a_heading_without_text_of_its_own_is_not_a_passage_of_its_own():
              line("The distance between two design profiles that enclose the measured profile.", 102)]
     chunks = chunker.chunk_page(lines, [], chunker.Position(), height=800).chunks
     assert len(chunks) == 1 and chunks[0].clause == "5.1" and chunks[0].text.startswith("5 Profile deviations")
+
+
+def test_a_question_about_a_mark_on_the_report_reaches_the_manual(s2_context, tmp_path):
+    _ctx, service = s2_context
+    add(service, make_pdf(tmp_path / "m.pdf", ["6 Markierungen im Protokoll",
+                                               "Ein x hinter dem Messwert kennzeichnet eine Ueberschreitung."]),
+        "Synthetic device manual")
+    context = service._knowledge_context("Bu Klingelnberg raporundaki x işareti ne anlama geliyor?")
+    assert [p.title for p in context.passages] == ["Synthetic device manual"]

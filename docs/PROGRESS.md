@@ -1758,3 +1758,21 @@ automatic checks, and may miss other wordings.
   where there is room). Local: 1369 passed, 1 skipped.
 - Run 83 (`1cea65c`): 1352 passed, 18 skipped (3.12 and 3.13); EXE build passed,
   `GearInspect-0.3.0-build83-windows-x64`. The user's EXE test is pending.
+
+---
+
+## 2026-12-25 — 06C local knowledge base and sourced AI (user request)
+Branch `claude/gallant-maxwell-v0pkar`, stacked on PR #25. Design and open points: `docs/RAG_DESIGN.md`;
+Windows test: `docs/MANUAL_TEST_06C.md`.
+- Implemented: migration 0010; `knowledge_base/` (chunking, background indexing with resume, TR/EN/DE
+  glossary, FTS5 + optional local embeddings, retrieval for analyses, past cases, sourced answers);
+  documents page actions and status; sources on the analysis page, in the assistant and in Excel;
+  "source-use test" in the AI test window (`app/rag_check.py`).
+- No new dependency. No model was run: the model in tests and screenshots is a fake local server.
+- Changed expectations in existing tests only for the new head revision/tables and for document reading
+  now being asynchronous.
+- Command: `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q`
+  (result in HANDOVER section 0).
+- Source-use check without a model, on its own synthetic documents: search 7/7. It does not measure
+  search quality on real books.
+- Gate: BLOCKED until the user's Windows test (real documents, real model).

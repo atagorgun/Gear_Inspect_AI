@@ -126,3 +126,9 @@ All tables append-only (triggers); current state = latest row.
   reader_version and source_run_id (reader layer), author, reason (required for VERIFIED).
 - `reference_seals`: split, author, note, canonical manifest JSON and its SHA-256.
 - Thumbnails are derived files in `derived/thumbnails/` (not in the database; capped at 50 MB).
+
+## Knowledge base (06C, migration 0010, 2026-12-25)
+`library_settings` (append-only; latest row per document: title, edition, standard number, category,
+authority, brand, AI use, archived). Derived, rebuildable: `kb_state`, `kb_chunks` (page, printed page,
+clause, heading, kind, text, region, reading method, OCR confidence, flags), `kb_fts` (FTS5, when
+available), `kb_vectors` (per chunk and embedding model+digest). Additive; downgrade drops only these.

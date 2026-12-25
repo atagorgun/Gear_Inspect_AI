@@ -786,3 +786,13 @@ engineer notes), are marked as options, and never become instructions.
   only a choice saved after P5 (marker `auto_commentary_set`) switches it off.
 - The workbook shows reading pages; the machine-readable sheets 01–08 are hidden, not removed.
 - New illustrations are original vector drawings; no photograph was downloaded.
+
+## 2026-12-25 — 06C scope and design (user request; implementation decisions)
+- The user started 06C as offline RAG over the technical library. AI-assisted report reading (the other
+  half of the ROADMAP row, with 04D) is not part of it.
+- Index tables are derived and rebuildable; edited document details and AI use are append-only settings
+  rows; archiving removes a document from the index and keeps the original.
+- Source numbers, titles, pages and clauses come from the program. The model's sentences are shown apart
+  from the quotes and never change a value, limit or verdict.
+- A standard edition that is not printed is not assumed. A library standard never becomes a rule.
+- Embeddings are optional, from a local model the user installs; nothing is downloaded.

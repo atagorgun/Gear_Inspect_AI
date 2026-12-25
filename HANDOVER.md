@@ -9,6 +9,8 @@ section 0 is newer.
   check, assistant page, new RAG test) is on the same branch and PR #26. Details: last entry of
   `docs/PROGRESS.md`; test list `docs/MANUAL_TEST_06C1.md`. Neither PR may be merged without approval.
   The user's build-85 screenshots and RAG reports did not arrive with the request.
+  Windows CI run 87 (`265df35`): 1424 passed, 18 skipped (3.12 and 3.13); test EXE
+  `GearInspect-0.3.0-build87-windows-x64`. Waiting for the user's Windows test.
 - **06C (local knowledge base + sourced AI)** is on branch `claude/gallant-maxwell-v0pkar`, its own PR
   stacked on PR #25 (base `claude/optimistic-meitner-a0r9nm`). **Neither PR may be merged without the
   user's approval.** Design and open points: `docs/RAG_DESIGN.md`; test list `docs/MANUAL_TEST_06C.md`.

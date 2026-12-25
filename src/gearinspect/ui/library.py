@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QProgressBar,
     QPushButton,
@@ -48,6 +50,7 @@ DOC_COLUMNS = ("library.col.title", "library.col.standard", "library.col.categor
 HIT_COLUMNS = ("library.col.title", "library.col.edition", "library.col.page", "library.col.clause",
                "library.col.snippet")
 ACTIONS = ("view", "search_in", "edit", "toggle_ai", "reindex", "archive")
+MENU_ACTIONS = ("reindex", "archive")  # behind "More": six buttons do not fit a 1280 px Windows screen
 
 
 def document_window(owner: QWidget, tr: Translator, service: AnalysisService, document_id: str, page: int,
@@ -151,13 +154,20 @@ class LibraryPage(QWidget):
             table.verticalHeader().setVisible(False)
             table.horizontalHeader().setStretchLastSection(True)
             table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.actions: dict[str, QPushButton] = {}
+        self.actions: dict[str, QPushButton | QAction] = {}
+        self.more_button = QPushButton()
+        self.more_button.setMenu(QMenu(self.more_button))
         action_row = QHBoxLayout()
         for name in ACTIONS:
-            button = QPushButton()
-            button.clicked.connect(lambda _c=False, n=name: getattr(self, n + "_selected")())
+            if name in MENU_ACTIONS:
+                button = self.more_button.menu().addAction("")
+                button.triggered.connect(lambda _c=False, n=name: getattr(self, n + "_selected")())
+            else:
+                button = QPushButton()
+                button.clicked.connect(lambda _c=False, n=name: getattr(self, n + "_selected")())
+                action_row.addWidget(button)
             self.actions[name] = button
-            action_row.addWidget(button)
+        action_row.addWidget(self.more_button)
         action_row.addStretch(1)
         self.progress_bar = QProgressBar()
         self.progress_bar.setFixedWidth(220)
@@ -527,6 +537,8 @@ class LibraryPage(QWidget):
 
     def _render_actions(self) -> None:
         doc = self.selected_document()
+        self.more_button.setText(self._tr.t("library.action.more"))
+        self.more_button.setEnabled(self.docs_table.currentRow() >= 0 and bool(self.docs_table.selectedItems()))
         for name, button in self.actions.items():
             key = name
             if name == "toggle_ai" and doc is not None and not doc["ai_enabled"]:

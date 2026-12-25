@@ -1949,5 +1949,6 @@
   "aitest.rag_failed": "Test çalıştırılamadı: {reason}",
   "overview.sources": "Kullanılan kaynaklar ({n})",
   "overview.sources_note": "Genel bilgi; bu parça için doğrulanmadı.",
-  "assistant.origin.documents": "Yerel model {model}; belgelerinizdeki bölümlerden özetledi. Bu parça için doğrulanmadı; kaynağı açıp kontrol edin."
+  "assistant.origin.documents": "Yerel model {model}; belgelerinizdeki bölümlerden özetledi. Bu parça için doğrulanmadı; kaynağı açıp kontrol edin.",
+  "library.action.more": "Diğer"
 }

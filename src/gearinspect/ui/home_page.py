@@ -354,6 +354,9 @@ class HomePage(QWidget):
         else:
             self.pending_counts.setText(t("home.pending_counts", review=o.review_required,
                                           insufficient=o.insufficient_data, runs=o.latest_runs))
+        first, _, rest = self.pending_counts.text().partition("\n")  # P5: the explanation is the tool tip
+        self.pending_counts.setText(first)
+        self.pending_counts.setToolTip(rest)
         for r in o.pending:
             entry = QListWidgetItem(self._run_text(r))
             entry.setData(Qt.ItemDataRole.UserRole, r.id)
@@ -376,11 +379,13 @@ class HomePage(QWidget):
         t = self._tr.t
         self.heading.setText(t("home.heading"))
         self.hero_text.setText(t("home.hero_text"))
+        self.hero_text.setToolTip(t("home.hero_text_tip"))
         self.new_button.setText(t("home.new_inspection"))
         self.new_button.setToolTip(t("home.new_inspection_tip"))
         self.hero.setToolTip(t("home.drop_here"))  # 05L rev 2: secondary hint in a tool tip
         self.set_user_name(self._user_name)
         self.candidate_warning.setText(t("home.candidate_warning"))
+        self.candidate_warning.setToolTip(t("home.candidate_warning_tip"))
         self.disclaimer.setText(t("app.decision_support"))
         self.recent_label.setText(t("home.recent"))
         self.all_button.setText(t("home.all_analyses"))

@@ -48,6 +48,7 @@ from gearinspect.persistence.drawing_repository import DrawingRow
 from gearinspect.domain.parts import ObjectType
 from gearinspect.persistence.parts_repository import PartRecordError
 
+from .art_widgets import EmptyOverlay
 from . import param_display
 from .analysis_filters import ArchiveDialog
 from .common import heading, item, requirement_text
@@ -133,6 +134,7 @@ class DrawingsPage(QWidget):
         self.scope_note.setWordWrap(True)
 
         self.list_table = QTableWidget(0, len(LIST_COLUMNS))
+        self.empty_overlay = EmptyOverlay(self.list_table, "drawing")
         self.list_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.list_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list_table.verticalHeader().setVisible(False)
@@ -1000,6 +1002,7 @@ class DrawingsPage(QWidget):
         self.message.setVisible(bool(text))
 
     def retranslate(self) -> None:
+        self.empty_overlay.set_text(self._tr.t("empty.drawings"))
         t = self._tr.t
         self.heading.setText(t("nav.drawings"))
         self.upload_button.setText(t("drawings.upload"))
@@ -1008,6 +1011,7 @@ class DrawingsPage(QWidget):
         self.refresh_button.setText(t("history.refresh"))
         self.show_archived.setText(t("filter.archived_show"))
         self.scope_note.setText(t("drawings.scope_note"))
+        self.scope_note.setToolTip(t("drawings.scope_note_tip"))
         for i, key in enumerate(("drawings.tab.summary", "drawings.tab.gear", "drawings.tab.requirements",
                                  "drawings.tab.history")):
             self.tabs.setTabText(i, t(key))

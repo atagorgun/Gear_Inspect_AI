@@ -50,7 +50,7 @@ datas = [
     *collect_data_files("gearinspect", includes=["localization/*.json", "ai/knowledge/*.json", "synthetic/fonts/*",
                                                   "parsers/data/*.json", "parsers/data/templates/*.json",
                                                   "ui/icons/*.svg", "ui/icons/LICENSE-lucide.txt",
-                                                  "ui/brand_assets/*.svg", "ui/brand_assets/*.jpg",
+                                                  "ui/brand_assets/*.svg", "ui/brand_assets/*.jpg", "ui/art/*.svg", "ui/art/ART.txt",
                                                   "ui/brand_assets/ATTRIBUTION.txt"]),
     # Alembic loads env.py and the revision files from disk: ship them as source files
     *collect_data_files("gearinspect.persistence", include_py_files=True,

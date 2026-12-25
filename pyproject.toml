@@ -42,7 +42,8 @@ version = {attr = "gearinspect.__version__"}
 
 [tool.setuptools.package-data]
 gearinspect = ["localization/*.json", "ai/knowledge/*.json", "parsers/data/*.json", "parsers/data/templates/*.json", "synthetic/fonts/*", "ui/icons/*.svg", "ui/icons/LICENSE-lucide.txt",
-               "ui/brand_assets/*.svg", "ui/brand_assets/*.jpg", "ui/brand_assets/ATTRIBUTION.txt"]
+               "ui/brand_assets/*.svg", "ui/brand_assets/*.jpg", "ui/brand_assets/ATTRIBUTION.txt",
+               "ui/art/*.svg", "ui/art/ART.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

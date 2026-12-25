@@ -52,6 +52,7 @@ from gearinspect.localization import Translator
 from gearinspect.parsers.devices import BRANDS, parse_brand, profile
 from gearinspect.persistence.reference_repository import ReferenceItem
 
+from .art_widgets import EmptyOverlay
 from . import param_display
 from .batch_panel import BatchPanel
 from .brand_select import brand_label
@@ -108,6 +109,7 @@ class ReferencePage(QWidget):
         self.export_button.clicked.connect(self._export_clicked)
         self.count_label = QLabel()
         self.table = QTableWidget(0, len(LIST_COLUMNS))
+        self.empty_overlay = EmptyOverlay(self.table, "archive")
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -711,10 +713,12 @@ class ReferencePage(QWidget):
 
     # -- texts ---------------------------------------------------------------------------------------
     def retranslate(self) -> None:
+        self.empty_overlay.set_text(self._tr.t("empty.reference"))
         t = self._tr.t
         self._fill_parameters()
         self.heading.setText(t("nav.reference"))
         self.intro.setText(t("reference.intro"))
+        self.intro.setToolTip(t("reference.intro_tip"))
         self.search.setPlaceholderText(t("reference.search"))
         self.export_button.setText(t("reference.export"))
         self.export_button.setToolTip(t("reference.export_tip"))

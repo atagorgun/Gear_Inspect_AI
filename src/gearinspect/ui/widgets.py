@@ -239,6 +239,12 @@ class StateView(QFrame):
         draw_blueprint(painter, QRectF(self.rect()).adjusted(1, 1, -1, -1), tokens().texture, alpha=10, step=26)
         painter.end()
 
+    def set_art(self, name: str, width: int = 220) -> None:
+        """P5: an illustration instead of the small icon (empty and unavailable states)."""
+        from .art_widgets import art_pixmap
+
+        self.icon.setPixmap(art_pixmap(name, width))
+
     def set_icon(self, name: str, tone_colour: str | None = None) -> None:
         t = tokens()
         self._icon_name = name

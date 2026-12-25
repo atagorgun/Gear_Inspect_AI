@@ -48,6 +48,7 @@ from gearinspect.domain.parts import PART_FIELDS, FieldKind, FieldScope, ObjectT
 from gearinspect.localization import Translator
 from gearinspect.persistence.parts_repository import PartRecordError, PartValue, RevisionSummary
 
+from .art_widgets import EmptyOverlay
 from .analysis_filters import ArchiveDialog
 from .comparison_tab import ComparisonTab
 from .statistics_tab import StatisticsTab
@@ -351,6 +352,7 @@ class PartsPage(QWidget):
         self.message.setWordWrap(True)
 
         self.list_table = _table(len(LIST_COLUMNS))
+        self.empty_overlay = EmptyOverlay(self.list_table, "planetary")
         self.list_table.itemSelectionChanged.connect(self._on_select_part)
 
         # card header and quick actions (05L: the header of the part detail screen)
@@ -1249,6 +1251,7 @@ class PartsPage(QWidget):
 
     # -- texts ------------------------------------------------------------------------------------
     def retranslate(self) -> None:
+        self.empty_overlay.set_text(self._tr.t("empty.parts"))
         t = self._tr.t
         self.heading.setText(t("nav.parts"))
         self.search.setPlaceholderText(t("parts.search"))

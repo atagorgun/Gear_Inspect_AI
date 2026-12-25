@@ -31,6 +31,7 @@ from gearinspect.app.library import AccessStatus, LibraryAuthority, LibraryCateg
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 
+from .art_widgets import EmptyOverlay
 from .common import heading, item
 from .svg_icons import icon
 from .theme import tokens
@@ -105,6 +106,7 @@ class LibraryPage(QWidget):
         self.add_button.clicked.connect(self.open_import_dialog)
 
         self.docs_table = QTableWidget(0, len(DOC_COLUMNS))
+        self.empty_overlay = EmptyOverlay(self.docs_table, "library")
         self.search_box = QLineEdit()
         self.search_box.setClearButtonEnabled(True)
         self.search_box.addAction(icon("search", tk.text_muted, None, tk.icon_size),
@@ -248,9 +250,11 @@ class LibraryPage(QWidget):
         self.form_message.setVisible(bool(text))
 
     def retranslate(self) -> None:
+        self.empty_overlay.set_text(self._tr.t("empty.library"))
         t = self._tr.t
         self.heading.setText(t("library.heading"))
         self.notice.setText(t("library.notice"))
+        self.notice.setToolTip(t("library.notice_tip"))
         self.import_group.setTitle(t("library.import_group"))
         self.choose.setText(t("library.choose"))
         self.file_label.setText(t("new.selected", name=self._file.name) if self._file else t("new.no_file"))
@@ -274,6 +278,8 @@ class LibraryPage(QWidget):
         self.search_button.setText(t("library.search"))
         self.search_mode.setText(t("library.mode_fts") if self._service.library_uses_fts()
                                  else t("library.mode_like"))
+        self.search_mode.setVisible(False)  # P5: how the search works is not the user's concern
+        self.search_box.setToolTip(self.search_mode.text())
         self.message.setText(self._message)
         self.message.setVisible(bool(self._message))
         self._render_docs()

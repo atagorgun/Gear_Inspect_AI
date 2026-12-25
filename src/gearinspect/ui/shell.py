@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from .branding import logo_pixmap
+from .art_widgets import art_pixmap
 from .svg_icons import icon
 from .theme import tokens as theme_tokens
 from .theme import Tokens
@@ -187,6 +188,7 @@ class HeaderBar(QFrame):
         self.setObjectName("headerBar")
         self.title = QLabel()
         self.title.setObjectName("pageTitle")
+        self.art = QLabel()  # P5: a small illustration of the page
         self.job = QToolButton()
         self.job.setObjectName("jobStatus")
         self.job.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -208,10 +210,16 @@ class HeaderBar(QFrame):
         self.user.setMenu(self.user_menu)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4, 2, 12, 2)
+        layout.addWidget(self.art)
         layout.addWidget(self.title, 1)
         layout.addWidget(self.job)
         layout.addSpacing(8)
         layout.addWidget(self.user)
+
+    def set_art(self, name: str | None) -> None:
+        if name:
+            self.art.setPixmap(art_pixmap(name, 62))
+        self.art.setVisible(bool(name))
 
     def paintEvent(self, event: Any) -> None:  # noqa: N802
         """05L rev 2: corporate rule under the page title (navy → accent, short red segment)."""

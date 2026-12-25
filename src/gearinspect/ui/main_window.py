@@ -101,6 +101,7 @@ NAV_ENTRIES = (
 PAGE_KEYS = tuple(e.key for e in NAV_ENTRIES)
 NAV_GROUPS = ("nav.group.analysis", "nav.group.parts", "nav.group.data")
 HOME, NEW_ANALYSIS, HISTORY, ASSISTANT, PARTS, DRAWINGS, LIBRARY, REFERENCE, SETTINGS = range(len(PAGE_KEYS))
+PAGE_ART = ("gears", "probe", "chart", "planetary", "planetary", "drawing", "library", "archive", "gears")
 
 
 _log = logging.getLogger(__name__)
@@ -582,7 +583,7 @@ class SettingsPage(QWidget):
                           keep_alive=str(self.ai_unload.currentData()),
                           context_tokens=int(self.ai_context.currentData()),
                           threads=str(self.ai_threads.currentData()),
-                          auto_commentary=self.ai_auto.isChecked())
+                          auto_commentary=self.ai_auto.isChecked(), auto_commentary_set=True)
 
     def ai_unsaved_changes(self) -> bool:
         """05K: the form differs from the saved settings (a change is used only after "Save")."""
@@ -626,6 +627,7 @@ class SettingsPage(QWidget):
             detail = t("settings.ai.model_detail", size=size, params=info.parameter_size or "?",
                        quant=info.quantization or "?", family=info.family or "?")
         self.ai_model_note.setText("\n".join(x for x in (detail, t("settings.ai.resource_note")) if x))
+        self.ai_model_note.setToolTip(t("settings.ai.resource_note_tip"))
 
     def save_ai_settings(self) -> bool:
         if self._service is None:
@@ -930,6 +932,8 @@ class MainWindow(QMainWindow):
         self.commentary_queue = CommentaryQueue(service, lambda: self._tr.language, self._ai_idle, self)
         self.settings.ai_test_done.connect(self.commentary_queue.try_start)
         self.commentary_queue.finished.connect(self._commentary_finished)
+        self.history.assessment_pending = self.commentary_queue.waiting_for
+        self.history.run_created.connect(self._version_changed)
         self.new_analysis.job_state_changed.connect(lambda *_a: self.commentary_queue.try_start())
         self.new_analysis.batch_finished.connect(self._batch_commentaries)
         self.new_analysis.job_finished.connect(self._on_job_finished)
@@ -1030,6 +1034,7 @@ class MainWindow(QMainWindow):
         elif row == ASSISTANT:  # 06B: settings and part list read when shown; no AI request
             self.assistant.refresh()
         self.header.title.setText(self._tr.t(PAGE_KEYS[row]))
+        self.header.set_art(PAGE_ART[row])
         if self.animations and self.isVisible():
             self._fade_in(self.stack.currentWidget())
 
@@ -1169,6 +1174,10 @@ class MainWindow(QMainWindow):
                     or self.history.commentary.running or self.history._explain_task is not None  # noqa: SLF001
                     or self.settings.ai_test_running)
 
+    def _version_changed(self, run_id: str) -> None:
+        """A correction made a new version: comment it once the changes have settled."""
+        self.commentary_queue.version_changed(run_id, set(self._service.repository.run_lineage(run_id)) - {run_id})
+
     def _batch_commentaries(self, items: Any) -> None:
         for item in items:
             if getattr(item, "run_id", None):
@@ -1180,8 +1189,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(status_line(self._tr, result), 15000)
         elif error is not None and not isinstance(error, AICancelled):
             self.statusBar().showMessage(self._tr.t("commentary.failed", detail=type(error).__name__), 15000)
-        if self.history.commentary._run_id == run_id:  # noqa: SLF001 - same package
-            self.history.commentary.reload()
+        self.history.commentary_changed(run_id)
 
     def _on_job_finished(self, outcome: Any) -> None:
         if outcome.run is not None:

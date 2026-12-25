@@ -87,6 +87,7 @@ class AssistantPage(QWidget):
 
         # state screen when local AI is off or has no model (no request is made to find out)
         self.unavailable = StateView("cpu")
+        self.unavailable.set_art("planetary")
         self.settings_button = self.unavailable.add_button(QPushButton())
         self.settings_button.setObjectName("primary")
         self.settings_button.clicked.connect(self.open_settings_requested)
@@ -462,6 +463,7 @@ class AssistantPage(QWidget):
         t = self._tr.t
         self.heading.setText(t("nav.assistant"))
         self.notice.setText(t("assistant.notice"))
+        self.notice.setToolTip(t("assistant.notice_tip"))
         self.unavailable.set(t("assistant.unavailable_title"), t("assistant.unavailable"))
         self.settings_button.setText(t("assistant.go_settings"))
         self.test_button.setText(t("settings.ai.test"))

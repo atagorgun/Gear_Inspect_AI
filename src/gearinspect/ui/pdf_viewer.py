@@ -154,6 +154,7 @@ class PdfViewer(QWidget):
                   self.fit_page_button, self.window_button):
             bar_layout.addWidget(w)
         self.empty = StateView("file-text")
+        self.empty.set_art("drawing", 160)
         self.stack = QStackedWidget()
         self.stack.addWidget(self.empty)
         self.stack.addWidget(self.view)

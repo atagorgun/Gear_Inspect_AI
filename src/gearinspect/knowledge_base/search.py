@@ -15,7 +15,7 @@ from typing import Any
 from gearinspect.ai.provider import AIError
 from gearinspect.persistence.knowledge_repository import flags_of
 
-from . import standards, terms
+from . import quality, standards, terms
 
 CANDIDATES = 60
 PER_DOCUMENT = 3
@@ -25,6 +25,9 @@ RRF_K = 60
 SEMANTIC_FLOOR = 0.45
 SEMANTIC_BAND = 0.08  # and this close to the best match
 EMBED_BATCH = 16
+SHORT = 220  # a shorter passage is shown with the text around it
+CONTEXT_LIMIT = 900
+LOW_CONFIDENCE = 0.70
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +125,26 @@ def _passage(row: dict[str, Any], doc: dict[str, Any], matched: list[str], by_me
         matched=tuple(matched), by_meaning=by_meaning)
 
 
+def _with_context(knowledge: Any, row: dict[str, Any]) -> dict[str, Any]:
+    """A short passage completed with its neighbours of the same page and section."""
+    if len(row["text"]) >= SHORT or row["kind"] != "TEXT":
+        return row
+    parts = [row]
+    for other in knowledge.neighbours(row["library_id"], int(row["id"])):
+        same = other["page_index"] == row["page_index"] and other["kind"] == "TEXT" \
+            and (other["clause"], other["heading"]) == (row["clause"], row["heading"])
+        if same and not quality.problem(other["text"], other["kind"], other["heading"]) \
+                and sum(len(x["text"]) for x in parts) + len(other["text"]) <= CONTEXT_LIMIT:
+            parts.append(other)
+    if len(parts) == 1:
+        return row
+    parts.sort(key=lambda x: x["id"])
+    boxes = [[float(v) for v in x["bbox"].strip("[]").split(",")] for x in parts if x.get("bbox")]
+    box = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes),
+           max(b[3] for b in boxes)] if boxes else None
+    return {**row, "text": "\n".join(x["text"] for x in parts), "bbox": str(box) if box else None}
+
+
 def search(knowledge: Any, query: str, *, concepts: list[terms.Concept] | None = None, provider: Any = None,
            library_ids: list[str] | None = None, ai_only: bool = True, prefer: set[str] | None = None,
            limit: int = 6, cancel: Callable[[], bool] | None = None) -> SearchResult:
@@ -145,7 +168,7 @@ def search(knowledge: Any, query: str, *, concepts: list[terms.Concept] | None =
         except AIError as exc:
             problem = exc.code
     rows = knowledge.chunks([*lexical, *(i for i, _s in meaning)])
-    specific = {c.id for c in concepts if c.specific}
+    specific = {c.id for c in concepts if c.specific and c.id not in terms.GENERIC}
     found: dict[int, list[str]] = {}
     for chunk_id in lexical:
         row = rows.get(chunk_id)
@@ -154,9 +177,10 @@ def search(knowledge: Any, query: str, *, concepts: list[terms.Concept] | None =
         hit = terms.matched(concepts, row["norm"])
         # a passage must be about what was asked: an engineering term when the question names one,
         # else at least two of its words (one word alone matches far too much)
-        if (specific and specific & set(hit)) or (not specific and len(hit) >= min(2, len(concepts))):
+        if (specific and specific & set(hit)) or (not specific and len(hit) >= min(2, len(concepts))
+                                                  and not set(hit) <= terms.GENERIC - {"CAUSE"}):
             found[chunk_id] = hit
-    weight = {c.id: (3 if c.specific and c.id not in ("GEAR", "MEASUREMENT", "FLANK") else 1) for c in concepts}
+    weight = {c.id: (3 if c.specific and c.id not in terms.GENERIC else 1) for c in concepts}
     order = {chunk_id: n for n, chunk_id in enumerate(lexical)}
     ranked = sorted(found, key=lambda i: (-sum(weight.get(c, 1) for c in found[i]), order[i]))[:CANDIDATES]
     score: dict[int, float] = {}
@@ -164,14 +188,33 @@ def search(knowledge: Any, query: str, *, concepts: list[terms.Concept] | None =
         score[chunk_id] = 1 / (RRF_K + n)
     for n, (chunk_id, _sim) in enumerate(meaning):
         score[chunk_id] = score.get(chunk_id, 0) + 1 / (RRF_K + n)
+    if ai_only:  # page numbers, contents, licence text and garble are never evidence
+        for chunk_id in list(score):
+            row = rows.get(chunk_id)
+            if row is None or quality.problem(row["text"], row["kind"], row["heading"]):
+                del score[chunk_id]
     for chunk_id in score:
         row = rows.get(chunk_id)
-        if row is not None and prefer and row["library_id"] in prefer:
+        if row is None:
+            continue
+        if prefer and row["library_id"] in prefer:
             score[chunk_id] += 1 / RRF_K
+        head = terms.matched(concepts, terms.normalize(row["heading"]))
+        if specific & set(head):
+            score[chunk_id] += 0.5 / RRF_K  # the section is about what was asked
+        if docs[row["library_id"]]["authority"] == "NORMATIVE":
+            score[chunk_id] += 0.1 / RRF_K
+        if row["confidence"] is not None and float(row["confidence"]) < LOW_CONFIDENCE:
+            score[chunk_id] -= 0.5 / RRF_K
+    # every engineering term asked about gets its best passage first (a comparison needs both sides)
+    order_by_score = sorted(score, key=lambda i: (-score[i], i))
+    first = [next((i for i in order_by_score if c in found.get(i, ())), None)
+             for c in (x.id for x in concepts if x.id in specific)]
+    order_by_score = list(dict.fromkeys([*(i for i in first if i is not None), *order_by_score]))
     passages: list[Passage] = []
     per_doc: dict[str, int] = {}
     seen: set[tuple[str, str]] = set()
-    for chunk_id in sorted(score, key=lambda i: (-score[i], i)):
+    for chunk_id in order_by_score:
         row = rows.get(chunk_id)
         if row is None or per_doc.get(row["library_id"], 0) >= PER_DOCUMENT:
             continue
@@ -179,6 +222,7 @@ def search(knowledge: Any, query: str, *, concepts: list[terms.Concept] | None =
             continue
         seen.add((row["library_id"], row["norm"]))
         per_doc[row["library_id"]] = per_doc.get(row["library_id"], 0) + 1
+        row = _with_context(knowledge, row) if ai_only else row
         passages.append(_passage(row, docs[row["library_id"]], found.get(chunk_id, []), chunk_id not in found))
         if len(passages) == limit:
             break

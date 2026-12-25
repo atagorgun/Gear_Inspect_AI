@@ -1,5 +1,5 @@
 {
- "version": "2026-12-25.1",
+ "version": "2026-12-25.2",
  "note": "Terminology used only to widen searches (TR/EN/DE). No values or rules. Draft until reviewed by an engineer.",
  "groups": [
   {
@@ -488,6 +488,10 @@
    "tr": ["işaret", "işaretleme"],
    "en": ["marking", "mark symbol", "flag symbol"],
    "de": ["Markierung", "Kennzeichnung", "Kennzeichen"]
-  }
+  },
+  {"id": "CAUSE", "symbols": [], "tr": ["neden", "sebep", "kaynaklanır"], "en": ["cause", "causes", "due to"], "de": ["Ursache", "Ursachen"]},
+  {"id": "ERROR", "symbols": [], "tr": ["hata", "hatası", "hataları", "kusur"], "en": ["error", "errors", "defect"], "de": ["Fehler"]},
+  {"id": "MANUFACTURING", "symbols": [], "tr": ["üretim", "imalat"], "en": ["manufacturing", "production"], "de": ["Fertigung", "Herstellung"]},
+  {"id": "UNCERTAINTY", "symbols": [], "tr": ["belirsizlik", "ölçüm belirsizliği"], "en": ["uncertainty", "measurement uncertainty"], "de": ["Messunsicherheit", "Unsicherheit"]}
  ]
 }

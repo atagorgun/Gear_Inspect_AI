@@ -22,7 +22,7 @@ _FOCUS = {
     NEAR: r"sınır\w* (?:en )?yakın|en yakın|yakın|near|close to|closest|marj|margin|kullanım|usage|sırala|rank",
     OUTSIDE: r"tolerans dışı|dışında|out of tolerance|outside|aşan|aşıyor|exceed|uygun değil|\bnok\b|ret\b|reject",
     FLANK: r"\bsol\b|\bsağ\b|yanak|\bleft\b|\bright\b|flank",
-    PARAM: r"parametre|parameter|kritik|critical|en kötü|worst",
+    PARAM: r"parametre|parameter|kritik|critical|en kötü|worst|baskın|dominant",
     GROUP: r"profil|helis|helix|\blead\b|profile|hatve|\bpitch\b|salgı|runout|grup|group|ayrı ayrı|separately",
     VERIFY: r"doğrula|verify|confirm|manuel|manual|onayla|kontrol etmem|check myself",
     WHY: r"\bneden\b|\bniçin\b|\bwhy\b|gerekçe|\breason|inceleme gerek|review required|yetersiz|insufficient",
@@ -223,6 +223,34 @@ def table_lines(summary: dict[str, Any], f: set[str], count: int, tr: Translator
         return [_stat_line(s, group_name(s["group"]), tr) for s in tol.get("by_group", [])]
     return [row_line(r, tr) for r in tol.get("ranking", [])[:3]] + \
         [row_line(r, tr) for r in tol.get("outside_tolerance", [])[:MAX_COUNT] if r["rank"] > 3]
+
+
+def table_data(summary: dict[str, Any], f: set[str], count: int, tr: Translator
+               ) -> tuple[tuple[str, ...], list[tuple[str, ...]]] | None:
+    """The same measurement rows as ``table_lines`` in columns, for the screen (None: keep the lines)."""
+    tol = summary.get("tolerance") or {}
+    if not tol or f & {FLANK, PARAM, GROUP} and not f & {NEAR, OUTSIDE, VERIFY}:
+        return None
+    header = tuple(tr.t(f"assistant.col.{k}") for k in ("parameter", "flank", "tooth", "value", "limit", "usage",
+                                                        "state"))
+    if VERIFY in f and OUTSIDE not in f:
+        rows = tol.get("to_verify", [])[:MAX_VERIFY_LINES]
+        return header, [(_sym(v["parameter"], tr), _flank(tr, v["flank"]),
+                         str(v["tooth"]) if v.get("tooth") is not None else "—", v.get("value") or "—", "—", "—",
+                         ", ".join(tr.t(f"data.{s}") for s in v.get("state") or [] if tr.has(f"data.{s}")))
+                        for v in rows]
+    if OUTSIDE in f:
+        rows = tol.get("outside_tolerance", [])[:MAX_COUNT]
+    elif NEAR in f:
+        rows = tol.get("ranking", [])[:count]
+    else:
+        rows = tol.get("ranking", [])[:3] + [r for r in tol.get("outside_tolerance", [])[:MAX_COUNT]
+                                             if r["rank"] > 3]
+    return header, [(_sym(r["parameter"], tr), _flank(tr, r["flank"]),
+                     str(r["tooth"]) if r.get("tooth") is not None else "—", r.get("value") or "—",
+                     r.get("limits") or "—",
+                     f"%{r['limit_used_percent']}" if r.get("limit_used_percent") is not None else "—",
+                     "" if r.get("verified") else tr.t("assistant.row.unverified")) for r in rows]
 
 
 def missing_lines(summary: dict[str, Any], tr: Translator) -> list[str]:

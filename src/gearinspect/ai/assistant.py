@@ -64,7 +64,7 @@ _SCOPED_RULES = (
     "readings: say in words that the order may change after verification. Possible causes are "
     "possibilities, never a diagnosis. Never write a JSON field name or a code inside a text.\n")
 SOURCE_DETERMINISTIC = "DETERMINISTIC"
-PROMPT_VERSION = "06C-2026-12-25.1"  # stored with every AI commentary; change when the prompt or schema changes
+PROMPT_VERSION = "06C1-2026-12-26.1"  # stored with every AI commentary; change when the prompt or schema changes
 
 # 05K: what kind of answer the model gives; only "data" answers state facts about stored records
 KIND_CHAT, KIND_GENERAL, KIND_DATA, KIND_NO_DATA = "chat", "general", "data", "no_data"
@@ -234,6 +234,12 @@ class AssistantAnswer:
     main_text: str = ""  # P4: what the chat bubble shows (answer, table, commentary, checks, missing data)
     details_text: str = ""  # P4: reasons, records, notes: shown in a collapsible part
     selected: bool = False  # 04G: the model only chose among the program's findings; it wrote no text
+    # 06C.1: section key -> (column titles, rows): shown as a table instead of that section's lines
+    tables: tuple[tuple[str, tuple[str, ...], tuple[tuple[str, ...], ...]], ...] = ()
+    question: str = ""  # the question this part answers (messages with several questions)
+    parts: tuple["AssistantAnswer", ...] = ()  # 06C.1: one answer per question of the message
+    main_also: frozenset[str] = frozenset()  # detail sections this question reads in the main text
+    folded: tuple[str, ...] = ()  # main sections this question keeps in the details
 
     @property
     def shown_text(self) -> str:
@@ -795,20 +801,34 @@ def _note_title(note_id: str, tr: Translator) -> str:
 # P4: the default answer layout. The bubble shows the direct answer, a short measurement table, the
 # engineering commentary, the checks and the missing-data warning; the program's reasons, the cited
 # records and the engineering notes are in a collapsible part.
-MAIN_ORDER = ("status", "answer", "table", "assessment", "interpretation", "knowledge_ai", "knowledge_main",
+# 06C.1: "kb_direct" / "kb_note" are a document answer's own lines and need no section title
+UNTITLED = ("answer", "status", "kb_direct", "kb_note", "kb_compare")
+MAIN_ORDER = ("status", "answer", "kb_direct", "kb_compare", "kb_note", "table", "assessment", "interpretation", "knowledge_ai", "knowledge_main",
               "hypotheses", "checks", "missing", "uncertainties", "knowledge_none", "cases")
 # "knowledge": the quoted library passages (06C), folded away under "Sources used"
 DETAIL_ORDER = ("reasoning", "facts", "kb_causes", "kb_checks", "examples", "notes", "knowledge")
 
 
-def layout(sections: tuple[tuple[str, tuple[str, ...]], ...], tr: Translator,
-           main_also: frozenset[str] = frozenset()) -> tuple[str, str]:
-    """(main text, details text) of the sections, in the default order."""
+# 06C.1: a question that only asks for a list shows the list and what is missing; the rest is folded away
+FOLDED_FOR_LIST = ("assessment", "hypotheses", "checks", "uncertainties")
+
+
+def ordered(sections: tuple[tuple[str, tuple[str, ...]], ...], main_also: frozenset[str] = frozenset(),
+            folded: tuple[str, ...] = ()
+            ) -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[str]]]]:
+    """(main blocks, details blocks) of the sections, in the default order."""
     # a "why" question reads the program's reasons right after the direct answer
     main_keys = MAIN_ORDER[:2] + tuple(k for k in DETAIL_ORDER if k in main_also) + MAIN_ORDER[2:]
     by_key = dict(sections)
-    main = [(k, list(by_key[k])) for k in main_keys if by_key.get(k)]
-    details = [(k, list(by_key[k])) for k in DETAIL_ORDER if k not in main_also and by_key.get(k)]
+    main = [(k, list(by_key[k])) for k in main_keys if by_key.get(k) and k not in folded]
+    details = [(k, list(by_key[k])) for k in (*folded, *DETAIL_ORDER) if k not in main_also and by_key.get(k)]
+    return main, details
+
+
+def layout(sections: tuple[tuple[str, tuple[str, ...]], ...], tr: Translator,
+           main_also: frozenset[str] = frozenset(), folded: tuple[str, ...] = ()) -> tuple[str, str]:
+    """(main text, details text) of the sections."""
+    main, details = ordered(sections, main_also, folded)
     return compose(main, tr), compose(details, tr)
 
 
@@ -821,7 +841,7 @@ def compose(sections: list[tuple[str, list[str]]], tr: Translator) -> str:
     for key, lines in sections:
         if not lines:
             continue
-        if key in ("answer", "status"):  # P4: the status (AI not used, and why) reads as the first line
+        if key in UNTITLED:  # P4: the status (AI not used, and why) reads as the first line
             out.append("\n".join(lines))
             continue
         out.append(tr.t(f"assistant.section.{key}") + "\n" + "\n".join(f"• {x}" for x in lines))
@@ -1145,6 +1165,16 @@ def _program_answer(results: list[ToolResult], book: SourceBook, tr: Translator,
     return text, frozen
 
 
+def _tables(results: list[ToolResult], tr: Translator, question: str, commentary: bool) -> tuple:
+    fl = set() if commentary else focus_mod.focus(question)
+    found = focus_mod.table_data(_run_summaries(results)[-1], fl, focus_mod.wanted_count(question), tr)
+    if found is None:
+        return ()
+    header, rows = found
+    say = lambda x: focus_mod.plain_codes(notation.humanize(x, tr.language), tr)  # noqa: E731
+    return (("table", header, tuple(tuple(say(c) for c in r) for r in rows)),) if rows else ()
+
+
 def ask(question: str, *, scope_part: str | None, run_tool: Runner, provider: AIProvider | None,
         tr: Translator, cancel: Callable[[], bool] | None = None,
         history: tuple[tuple[str, str], ...] = (), scope_run: str | None = None,
@@ -1213,8 +1243,10 @@ def ask(question: str, *, scope_part: str | None, run_tool: Runner, provider: AI
             text = why + "\n\n" + text
             sections = (("status", (why,)), *sections)
         main, details = layout(sections, tr, _main_also(question)) if _run_summaries(results) else (text, "")
+        tables = _tables(results, tr, question, False) if _run_summaries(results) else ()
         return AssistantAnswer(text, book.all(), SOURCE_DETERMINISTIC, tuple(calls), reason,
-                               kind, _dump(rejected), attempts, sections, stats, main, details)
+                               kind, _dump(rejected), attempts, sections, stats, main, details,
+                               tables=tables, main_also=_main_also(question))
 
     if provider is None:
         return fallback("AI_UNAVAILABLE")
@@ -1265,10 +1297,13 @@ def ask(question: str, *, scope_part: str | None, run_tool: Runner, provider: AI
         if not items:  # nothing to choose from (no comparable value): the model is not asked
             return fallback("NO_FINDINGS")
         text, sections = _program_answer(results, book, tr, question, selected=selected, commentary=commentary)
-        main, details = layout(sections, tr, _main_also(question))
+        folded = FOLDED_FOR_LIST if not commentary and focus_mod.list_only(focus_mod.focus(question)) else ()
+        main, details = layout(sections, tr, _main_also(question), folded)
         model = getattr(provider, "model", provider.name)
         return AssistantAnswer(text, book.all(), f"AI:{model}", tuple(calls), None, KIND_DATA, None, attempts,
-                               sections, stats, main, details, selected=True)
+                               sections, stats, main, details, selected=True,
+                               tables=_tables(results, tr, question, commentary), main_also=_main_also(question),
+                               folded=folded)
     language = {"tr": "Turkish", "en": "English"}.get(tr.language, "English")
     summary = next((r.data["run"] for r in results if r.tool == "get_run_summary"), None) if scope_run else None
     if scope_run:

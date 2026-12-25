@@ -400,6 +400,10 @@ QFrame#viewerBar {{ background: {t.surface}; border: none; border-bottom: 1px so
 QWidget#chat {{ background: {t.window}; }}
 QLabel#bubbleUser {{ padding: 8px 12px; background: {t.accent_soft}; border: 1px solid {t.info_border}; border-radius: {r + 4}px; }}
 QLabel#bubbleAssistant {{ padding: 8px 12px; background: {t.surface}; border: 1px solid {t.border}; border-radius: {r + 4}px; }}
+QFrame#answerBox {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r + 4}px; }}
+QLabel#answerText {{ padding: 2px 4px; }}
+QLabel#tableHead {{ color: {t.text_muted}; font-weight: bold; padding: 2px 4px; border-bottom: 1px solid {t.border}; }}
+QLabel#tableCell {{ padding: 2px 4px; }}
 QLabel#bubbleError {{ padding: 8px 12px; background: {t.danger_bg}; border: 1px solid {t.danger_border}; border-radius: {r + 4}px; }}
 
 /* status bar */

@@ -5,6 +5,10 @@ Section 0 is the current state. Sections 1–10 are background; where they disag
 section 0 is newer.
 
 ## 0. Current state (2026-12-25) — start here
+- **06C.1** (user's build-85 review: routing, named sources, edition parsing, evidence quality, support
+  check, assistant page, new RAG test) is on the same branch and PR #26. Details: last entry of
+  `docs/PROGRESS.md`; test list `docs/MANUAL_TEST_06C1.md`. Neither PR may be merged without approval.
+  The user's build-85 screenshots and RAG reports did not arrive with the request.
 - **06C (local knowledge base + sourced AI)** is on branch `claude/gallant-maxwell-v0pkar`, its own PR
   stacked on PR #25 (base `claude/optimistic-meitner-a0r9nm`). **Neither PR may be merged without the
   user's approval.** Design and open points: `docs/RAG_DESIGN.md`; test list `docs/MANUAL_TEST_06C.md`.

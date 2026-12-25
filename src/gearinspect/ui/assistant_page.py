@@ -16,6 +16,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -25,14 +26,17 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSplitter,
     QStackedWidget,
+    QToolButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
 
-from gearinspect.ai.assistant import MAX_QUESTION, AssistantAnswer, QuestionError
+from gearinspect.ai.assistant import AssistantAnswer, QuestionError, compose, ordered
 from gearinspect.ai.provider import AICancelled
 from gearinspect.ai.tools import DRAWING, LIBRARY, PART, RUN, Source
 from gearinspect.app.services import AnalysisService
+from gearinspect.knowledge_base.router import MAX_MESSAGE
 from gearinspect.localization import Translator
 
 from .common import heading
@@ -82,9 +86,10 @@ class AssistantPage(QWidget):
         self._message = ("", {})
         tk = tokens()
         self.heading = heading(QLabel())
-        self.notice = QLabel()
-        self.notice.setWordWrap(True)
-        self.notice.setObjectName("infoBanner")
+        self.notice = QToolButton()  # 06C.1: what the assistant may do, on demand instead of a banner
+        self.notice.setAutoRaise(True)
+        self.notice.setIcon(icon("info", tk.text_muted, None, tk.icon_size))
+        self.notice.clicked.connect(self._show_notice)
 
         # state screen when local AI is off or has no model (no request is made to find out)
         self.unavailable = StateView("cpu")
@@ -107,6 +112,7 @@ class AssistantPage(QWidget):
         scope_row.addWidget(self.scope_label)
         scope_row.addWidget(self.scope, 1)
         scope_row.addWidget(self.new_chat)
+        scope_row.addWidget(self.notice)
 
         # transcript
         self.transcript = QWidget()
@@ -154,16 +160,19 @@ class AssistantPage(QWidget):
         self.sources.setWordWrap(True)  # 06C: document labels are long
         self.sources.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.sources.itemActivated.connect(self._open_source)
-        self.calls = QLabel()
-        self.calls.setWordWrap(True)
-        self.calls.setObjectName("muted")
-        side = QWidget()
+        self.close_sources = QToolButton()
+        self.close_sources.setAutoRaise(True)
+        self.close_sources.setIcon(icon("panel-right-close", tk.text_muted, None, tk.icon_size))
+        self.close_sources.clicked.connect(lambda: self._show_sources(False))
+        self.side = side = QWidget()
         sl = QVBoxLayout(side)
         sl.setContentsMargins(0, 0, 0, 0)
-        sl.addWidget(self.sources_label)
+        side_head = QHBoxLayout()
+        side_head.addWidget(self.sources_label, 1)
+        side_head.addWidget(self.close_sources)
+        sl.addLayout(side_head)
         sl.addWidget(self.origin)
         sl.addWidget(self.sources, 1)
-        sl.addWidget(self.calls)
 
         chat_box = QWidget()
         cl = QVBoxLayout(chat_box)
@@ -179,6 +188,7 @@ class AssistantPage(QWidget):
         self.split.setStretchFactor(1, 1)
         self.split.setChildrenCollapsible(False)
         self.split.setSizes([700, 280])
+        side.setVisible(False)  # opened from an answer's sources link
         self.stack = QStackedWidget()
         self.stack.addWidget(self.split)
         self.stack.addWidget(self.unavailable)
@@ -186,10 +196,16 @@ class AssistantPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 10, 16, 10)
         layout.addWidget(self.heading)
-        layout.addWidget(self.notice)
         layout.addWidget(self.stack, 1)
         self.ask_button.setEnabled(False)  # until refresh() (page shown) has read the settings
         self.retranslate()
+
+    def _show_notice(self) -> None:
+        QToolTip.showText(self.notice.mapToGlobal(self.notice.rect().bottomLeft()), self.notice.toolTip(),
+                          self.notice)
+
+    def _show_sources(self, on: bool) -> None:
+        self.side.setVisible(on)
 
     # -- state -------------------------------------------------------------------------------
     @property
@@ -253,6 +269,7 @@ class AssistantPage(QWidget):
             return
         self._turns.clear()
         self._answer = None
+        self._show_sources(False)
         self._show("")
         self._render_chat()
         self._render_answer()
@@ -271,8 +288,8 @@ class AssistantPage(QWidget):
         if not question:
             self._show("assistant.empty_question")
             return None
-        if len(question) > MAX_QUESTION:
-            self._show("assistant.too_long", limit=MAX_QUESTION)
+        if len(question) > MAX_MESSAGE:
+            self._show("assistant.too_long", limit=MAX_MESSAGE)
             return None
         chosen = str(self.scope.currentData() or "")
         scope_run = chosen[len(RUN_SCOPE):] if chosen.startswith(RUN_SCOPE) else None
@@ -336,29 +353,9 @@ class AssistantPage(QWidget):
             scope = t("assistant.chat.scope", scope=turn.scope) if turn.scope else ""
             self._add_bubble(turn.question, "bubbleUser", scope, right=True)
             if turn.answer is not None:
-                a = turn.answer
-                bubble = self._add_bubble(a.shown_text, "bubbleAssistant", self._origin_text(a))
-                column = bubble.parentWidget().layout().itemAt(0).layout()
-                if a.details_text:
-                    # P4: the program's reasons, cited records and notes, folded away by default
-                    details = _bubble(a.details_text, "bubbleAssistant")
-                    details.setVisible(False)
-                    toggle = QPushButton(t("assistant.details"))
-                    toggle.setObjectName("flat")
-                    toggle.setCheckable(True)
-
-                    def flip(on: bool, d: QLabel = details, b: QPushButton = toggle) -> None:
-                        d.setVisible(on)
-                        b.setText(self._tr.t("assistant.details_hide" if on else "assistant.details"))
-                    toggle.toggled.connect(flip)
-                    column.addWidget(toggle, 0, Qt.AlignmentFlag.AlignLeft)
-                    column.addWidget(details)
-                    self.details_toggles.append(toggle)
-                if a.sources or a.calls:
-                    more = QPushButton(t("assistant.chat.sources", count=len(a.sources)))
-                    more.setObjectName("flat")
-                    more.clicked.connect(lambda _c=False, answer=a: self._select_answer(answer))
-                    bubble.parentWidget().layout().itemAt(0).layout().addWidget(more, 0, Qt.AlignmentFlag.AlignLeft)
+                parts = turn.answer.parts or (turn.answer,)
+                for n, a in enumerate(parts, 1):
+                    self._add_answer(a, f"{n}. {a.question}" if len(parts) > 1 else "")
             elif turn.error is not None:
                 self._add_bubble(t(turn.error[0], **turn.error[1]), "bubbleError")
             elif self._task is not None:
@@ -383,12 +380,92 @@ class AssistantPage(QWidget):
             column.addWidget(note)
         if right:
             row.addStretch(1)
-        row.addLayout(column, 4)
+        row.addLayout(column, 9)
         if not right:
             row.addStretch(1)
         self._chat_layout.addWidget(holder)
         self.bubbles.append(bubble)
         return bubble
+
+    def _add_answer(self, a: AssistantAnswer, title: str) -> None:
+        t = self._tr.t
+        # only an answer the model did not give says so under it; the rest is in the sources panel
+        caption = "" if a.origin.startswith("AI:") or a.kind == "documents" else self._origin_text(a)
+        tables = {key: (header, rows) for key, header, rows in a.tables}
+        if tables and a.main_text:
+            column = self._add_table_bubble(a, tables, title, caption)
+        else:
+            text = a.shown_text if not title else title + "\n\n" + a.shown_text
+            bubble = self._add_bubble(text, "bubbleAssistant", caption)
+            column = bubble.parentWidget().layout().itemAt(0).layout()
+        if not a.details_text and not a.sources:
+            return
+        details = _bubble(a.details_text, "bubbleAssistant")  # reasons, records, quoted passages
+        details.setVisible(False)
+        label = t("assistant.more", count=len(a.sources)) if a.sources else t("assistant.details")
+        toggle = QPushButton(label)
+        toggle.setObjectName("flat")
+        toggle.setCheckable(True)
+
+        def flip(on: bool, d: QLabel = details, b: QPushButton = toggle, answer: AssistantAnswer = a,
+                 closed: str = label) -> None:
+            d.setVisible(on and bool(answer.details_text))
+            b.setText(self._tr.t("assistant.details_hide") if on else closed)
+            if answer.sources:
+                if on:
+                    self._select_answer(answer)
+                self._show_sources(on)
+        toggle.toggled.connect(flip)
+        column.addWidget(toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        column.addWidget(details)
+        self.details_toggles.append(toggle)
+
+    def _add_table_bubble(self, a: AssistantAnswer, tables: dict[str, tuple], title: str, caption: str
+                          ) -> QVBoxLayout:
+        """An answer with rows: the text blocks in their order, the rows as a table of plain labels."""
+        holder = QWidget()
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(0, 0, 0, 0)
+        column = QVBoxLayout()
+        column.setSpacing(2)
+        box = QFrame()
+        box.setObjectName("answerBox")
+        inner = QVBoxLayout(box)
+        blocks, _details = ordered(a.sections, a.main_also, a.folded)
+        pending: list[tuple[str, list[str]]] = []
+
+        def flush() -> None:
+            if pending:
+                label = _bubble((title + "\n\n" if title and not inner.count() else "")
+                                + compose(pending, self._tr), "answerText")
+                inner.addWidget(label)
+                self.bubbles.append(label)
+                pending.clear()
+
+        for key, lines in blocks:
+            if key not in tables:
+                pending.append((key, lines))
+                continue
+            flush()
+            header, rows = tables[key]
+            shown = [c for c in range(len(header)) if any(r[c] for r in rows)]
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(12)
+            for x, c in enumerate(shown):
+                grid.addWidget(_bubble(header[c], "tableHead"), 0, x)
+                for y, values in enumerate(rows, 1):
+                    grid.addWidget(_bubble(values[c], "tableCell"), y, x)
+            grid.setColumnStretch(len(shown), 1)
+            inner.addLayout(grid)
+        flush()
+        column.addWidget(box)
+        if caption:
+            note = _bubble(caption, "muted")
+            column.addWidget(note)
+        row.addLayout(column, 9)
+        row.addStretch(1)
+        self._chat_layout.addWidget(holder)
+        return column
 
     def _scroll_to_end(self) -> None:
         bar = self.chat_scroll.verticalScrollBar()
@@ -404,7 +481,6 @@ class AssistantPage(QWidget):
         self.sources.clear()
         if a is None:
             self.origin.setText(t("assistant.sources_empty"))
-            self.calls.clear()
             return
         self.origin.setText(self._origin_text(a))
         for source in a.sources:
@@ -412,8 +488,6 @@ class AssistantPage(QWidget):
             entry.setData(Qt.ItemDataRole.UserRole, (source.kind, source.object_id, source.page or 1, source.region))
             entry.setToolTip(t("assistant.sources_tip"))
             self.sources.addItem(entry)
-        log = ", ".join(f"{c.tool} ({self._call_status(c.status)})" for c in a.calls)
-        self.calls.setText(t("assistant.calls", calls=log or "—"))
 
     def _origin_text(self, a: AssistantAnswer) -> str:
         """05K: what the answer rests on - checked records, words only, or the program's own text."""
@@ -435,15 +509,9 @@ class AssistantPage(QWidget):
         answers = [turn.answer for turn in self._turns if turn.answer is not None]
         return answers[index].text if answers else ""
 
-    def _call_status(self, status: str) -> str:
-        for key in ("assistant.call." + status, "assistant.code." + status):
-            if self._tr.has(key):
-                return self._tr.t(key)
-        return status
-
     def _source_text(self, s: Source) -> str:
         t = self._tr.t
-        parts = [f"[{s.id}]", t("assistant.source." + s.kind), s.label]
+        parts = [f"[{s.id}]", s.label] if s.kind == LIBRARY else [f"[{s.id}]", t("assistant.source." + s.kind), s.label]
         if s.date:
             parts.append(s.date[:16].replace("T", " "))
         if s.page is not None and s.kind != LIBRARY:  # a document label names its page
@@ -469,8 +537,10 @@ class AssistantPage(QWidget):
     def retranslate(self) -> None:
         t = self._tr.t
         self.heading.setText(t("nav.assistant"))
-        self.notice.setText(t("assistant.notice"))
-        self.notice.setToolTip(t("assistant.notice_tip"))
+        self.notice.setToolTip(t("assistant.notice") + "\n\n" + t("assistant.notice_tip"))
+        self.notice.setAccessibleName(t("assistant.notice"))
+        self.close_sources.setToolTip(t("assistant.sources_close"))
+        self.close_sources.setAccessibleName(t("assistant.sources_close"))
         self.unavailable.set(t("assistant.unavailable_title"), t("assistant.unavailable"))
         self.settings_button.setText(t("assistant.go_settings"))
         self.test_button.setText(t("settings.ai.test"))

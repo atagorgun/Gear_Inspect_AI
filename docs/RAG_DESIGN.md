@@ -68,3 +68,13 @@ out or shortened.
 ## Order of work
 1 schema, chunking, indexing → 2 search and embeddings → 3 analysis, assistant, cases, citations, Excel →
 4 page and settings → 5 tests, RAG test group, documents, CI, EXE, pull request.
+
+## 06C.1 — routing, named sources, support (2026-12-25)
+- `router.split` / `router.route`: questions of one message and, for each, KNOWLEDGE, COMPARE (documents
+  only), RECORDS (records only), INTERPRET, MIXED (both), PAST, GENERAL. A named standard, edition or
+  book makes it a document question (MIXED when it is about the report).
+- `scope.resolve`: the documents of the named source, or a note that it is missing.
+- `quality.problem`: contents, licence text, bare numbers or table rules, garble and header-less tables are
+  no evidence. Applied at search time, so existing indexes need no rebuild.
+- `answer.check_support`: quote in passage, no other source named, no absence claim, parameters in passage.
+- `app/rag_check.py`: eleven measures (synthetic) and the library mode; reports in `logs/`, never uploaded.

@@ -1,10 +1,9 @@
-"""06C: the source-use check of "Test the AI".
+"""06C / 06C.1: a check of source use, on synthetic documents or on the user's own library.
 
-Runs on a temporary data folder with its own synthetic documents, so the right answer is known and the
-user's data is neither read nor changed. Two things are reported separately: whether the search finds
-the right document (no model needed, or with the chosen search model), and what the chat model does
-with the passages (how many statements pass the source checks). It says nothing about the content of
-the user's own documents.
+Synthetic mode builds its own documents and one synthetic report in a temporary folder and knows what
+each question should find, so every measure is pass/fail. Library mode asks the user's own documents
+(read only) and reports which documents and passages each question used; whether an answer is
+technically right has to be judged by an engineer. Reports stay in the local ``logs`` folder.
 """
 
 from __future__ import annotations
@@ -18,145 +17,281 @@ from pathlib import Path
 from typing import Any
 
 from gearinspect import __version__
+from gearinspect.knowledge_base import answer as knowledge_answer
+from gearinspect.knowledge_base import quality, router, standards
 from gearinspect.localization import Translator
 
-# (document key, title, lines) - invented text for this test only, not from any standard or book
-DOCUMENTS = (
-    ("profile_en", "RAG test: profile guide", (
-        "5.1 Total profile deviation",
-        "The total profile deviation describes the distance of the measured profile from the design profile.",
-        "5.2 Profile slope deviation",
-        "The profile slope deviation describes a tilt of the measured profile, for example from a wrong base circle.")),
-    ("grinding_de", "RAG test: Schleifen (Deutsch)", (
-        "4 Profil-Formabweichung beim Schleifen",
-        "Eine steigende Profil-Formabweichung nach dem Schleifen kann auf ein verschlissenes Abrichtwerkzeug",
-        "oder auf Schwingungen der Maschine hinweisen.")),
-    ("helix_en", "RAG test: helix notes", (
-        "3 Helix slope deviation",
-        "A helix slope deviation can follow from a misaligned workpiece axis or a wrong lead setting.")),
-    ("coolant_en", "RAG test: coolant manual", (
-        "7 Coolant", "The coolant filter is cleaned weekly and the pump pressure is checked.")),
+# Invented numbers, names and texts: nothing here is real standard content.
+DOCUMENTS: tuple[tuple[str, str, tuple[tuple[str, ...], ...]], ...] = (
+    ("std_2013", "ISO 99991-1-2013 synthetic profile", (
+        ("1 Contents", "4.1 Total profile deviation .............. 2", "4.2 Profile form deviation .............. 2"),
+        ("4.1 Total profile deviation",
+         "The total profile deviation is the distance of the measured profile from the design profile.",
+         "4.2 Profile form deviation",
+         "The profile form deviation is the waviness left after the mean line of the profile is removed."))),
+    ("std_1995", "ISO 99991-1-1995 synthetic profile", (
+        ("4.1 Total profile deviation",
+         "This older synthetic edition calls the total profile deviation the overall involute error."),)),
+    ("book", "Mustermann synthetic gear handbook", (
+        ("7 Causes of profile errors",
+         "Profile form deviation can be caused by a worn dressing tool or by vibration during gear grinding."),)),
+    ("junk", "Synthetic licence and tables", (
+        ("This synthetic copy is licensed to a test user. All rights reserved. Profile deviation text.",),
+        ("| 3 |", "17"),)),
+    ("coolant", "Synthetic coolant manual", (
+        ("7 Coolant", "The coolant filter is cleaned weekly and the pump pressure is checked."),)),
 )
-# (id, question, documents that answer it; empty = nothing should be found)
-QUESTIONS = (
-    ("R1", "Toplam profil sapması (Fα) nedir?", ("profile_en",)),
-    ("R2", "F_ALPHA", ("profile_en",)),
-    ("R3", "Profil-Gesamtabweichung", ("profile_en",)),
-    ("R4", "Profil eğim sapması neden yüksek çıkabilir?", ("profile_en",)),
-    ("R5", "Taşlama sonrası profil form sapması neden artabilir?", ("grinding_de",)),
-    ("R6", "Helis eğim sapmasının olası üretim nedenleri nelerdir?", ("helix_en",)),
-    ("R7", "Salgı (Fr) nasıl değerlendirilir?", ()),
+
+# Each case: question, documents that may be used (empty: none), and what must hold.
+CASES: tuple[dict[str, Any], ...] = (
+    {"id": "R1", "q": "Toplam profil sapması (Fα) nedir?", "docs": ("std_2013", "std_1995", "book")},
+    {"id": "R2", "q": "ISO 99991-1:2013'e göre toplam profil sapması (Fα) nedir?", "docs": ("std_2013",),
+     "page": 2, "section": "4.1"},
+    {"id": "R3", "q": "ISO 99991-1:1995'e göre toplam profil sapması nedir?", "docs": ("std_1995",), "page": 1},
+    {"id": "R4", "q": "Mustermann'a göre profil hatalarının olası üretim nedenleri nelerdir?", "docs": ("book",),
+     "section": "7"},
+    {"id": "R5", "q": "ISO 99992-9'a göre profil sapması nasıl ölçülür?", "docs": (), "note": "kb.source_missing"},
+    {"id": "R6", "q": "ISO 99991-1:2020'ye göre profil sapması nedir?", "docs": (), "note": "kb.edition_missing"},
+    {"id": "R7", "q": "Schultze'ye göre profil sapması nedir?", "docs": (), "note": "kb.source_missing"},
+    {"id": "R8", "q": "Salgı (Fr) nasıl değerlendirilir?", "docs": ()},
+    {"id": "R9", "q": "Toplam profil sapması (Fα) ile profil form sapması (ffα) arasındaki fark nedir?",
+     "docs": ("std_2013", "std_1995", "book")},
 )
-TOP = 3
+MULTI = ("- ISO 99991-1:2013'e göre profil sapması nedir?\n- Mustermann'a göre profil hatalarının nedenleri "
+         "nelerdir?\n- Hangi ölçümler tolerans dışında?")
+DEFAULT_LIBRARY_QUESTIONS = (
+    "ISO 1328-1'e göre Fα ile ffα arasındaki fark nedir?",
+    "Dudley'e göre profil hatalarının olası üretim nedenleri nelerdir?",
+    "ISO/TR 10064-1'e göre profil sapması nasıl ölçülür?",
+    "ISO 14253-1'e göre belirsizlik kararı nasıl etkiler?",
+    "Taşlama sonrası profil form sapması neden artabilir?",
+)
+MEASURES = ("document", "edition", "page", "support", "irrelevant", "junk", "not_found", "independent",
+            "separate", "no_summary", "contradiction")
 
 
-def _build(folder: Path, service_factory: Callable[[Path], Any]) -> tuple[Any, dict[str, str]]:
-    from gearinspect.synthetic.pdf_writer import TextItem, build_pdf
-
-    from . import library
-
-    service = service_factory(folder / "data")
-    keys: dict[str, str] = {}
-    for key, title, lines in DOCUMENTS:
-        path = folder / f"{key}.pdf"
-        path.write_bytes(build_pdf([[TextItem(50, 60 + 18 * i, line) for i, line in enumerate(lines)]]))
-        service.add_library_document(path, library.LibraryImport(
-            title=title, category=library.LibraryCategory.OTHER, authority=library.LibraryAuthority.UNKNOWN,
-            access_status=library.AccessStatus.INTERNAL, imported_by="rag-check", authorized=True))
-        keys[title] = key
-    return service, keys
+def split_questions(text: str) -> list[str]:
+    """Library mode: one question per line."""
+    return [line.strip(" -•\t") for line in (text or "").splitlines() if line.strip(" -•\t")]
 
 
 def run(service: Any, data_root: Path, *, progress: Callable[[str], None] = lambda _line: None,
-        cancel: Callable[[], bool] = lambda: False) -> Path | None:
-    """Run the check with the service's AI settings; writes ``logs/rag_check_*.md`` (and .json) and
-    returns the Markdown path, or None when cancelled."""
+        cancel: Callable[[], bool] = lambda: False, questions: list[str] | None = None) -> Path | None:
+    """``questions``: ask the user's own library instead of the synthetic documents. Writes
+    ``logs/rag_check_*.md`` (and .json); returns the Markdown path, or None when cancelled."""
     from gearinspect.ai.provider import AICancelled
-    from gearinspect.knowledge_base import answer as knowledge_answer
 
+    started = time.perf_counter()
+    try:
+        if questions is not None:
+            report = _library(service, questions, progress, cancel)
+        else:
+            report = _synthetic(service, progress, cancel)
+    except AICancelled:
+        return None
+    if report is None:
+        return None
+    settings = service.ai_settings()
+    report = {"program": __version__, "model": settings.model, "search_model": settings.embedding_model or None,
+              "prompt_version": knowledge_answer.PROMPT_VERSION,
+              "seconds": round(time.perf_counter() - started, 1), **report}
+    return _write(Path(data_root), report)
+
+
+def _ask(service: Any, provider: Any, question: str, tr: Translator, cancel: Callable[[], bool]) -> dict[str, Any]:
+    """One question as the assistant searches it: route, sources, passages and checked statements."""
+    started = time.perf_counter()
+    route = router.route(question)
+    context = service._knowledge_context(question, route=route, cancel=cancel)  # noqa: SLF001
+    row: dict[str, Any] = {
+        "question": question, "intent": route.intent, "requested": route.request.label or None,
+        "notes": [tr.t(key, **dict(values)) for key, values in context.notes],
+        "note_keys": [key for key, _v in context.notes],
+        "passages": [{"k": f"K{n}", "document": p.title, "standard": p.standard, "edition": p.edition,
+                      "page": p.page_index + 1, "section": " ".join(x for x in (p.clause, p.heading) if x),
+                      "problem": quality.problem(p.text, p.kind, p.heading), "text": p.text}
+                     for n, p in enumerate(context.passages, 1)],
+        "search_s": round(time.perf_counter() - started, 2)}
+    if context.named and not context.passages and context.searched:
+        row["notes"].append(tr.t("kb.source_no_passage", name=context.label))
+    if provider is not None and context.passages:
+        started = time.perf_counter()
+        rejected: list[str] = []
+        statements, problem, dropped = knowledge_answer.model_statements(
+            question, context.passages, provider, tr, cancel=cancel, rejected=rejected)
+        row.update(model_s=round(time.perf_counter() - started, 1), dropped=dropped, rejected=rejected,
+                   problem=problem, statements=[{"text": s.text, "source": s.source, "quote": s.quote}
+                                                for s in statements])
+    return row
+
+
+def _library(service: Any, questions: list[str], progress: Callable[[str], None],
+             cancel: Callable[[], bool]) -> dict[str, Any] | None:
+    provider = service.ai_provider() if service.assistant_available() else None
+    tr = Translator("tr")
+    rows = []
+    for message in questions:
+        for question in router.split(message):
+            if cancel():
+                return None
+            progress(question)
+            row = _ask(service, provider, question, tr, cancel)
+            row["id"] = f"K{len(rows) + 1}"
+            row["checks"] = _library_checks(row)
+            rows.append(row)
+    documents = []
+    for d in service.knowledge_documents():
+        ref = standards.of_document(d)
+        documents.append({"title": d["title"], "standard": ref.text if ref else None, "status": d["status"],
+                          "ai": bool(d["ai_enabled"])})
+    return {"mode": "library", "documents": documents, "rows": rows}
+
+
+def _library_checks(row: dict[str, Any]) -> dict[str, bool]:
+    """What can be checked without knowing the right answer."""
+    checks = {"junk": not any(p["problem"] for p in row["passages"])}
+    request = router.requested(row["question"])
+    if request.standards:
+        keys = {r.key[1] for r in request.standards}
+        found = [standards.find(f"{p['standard'] or ''}") or standards.find(p["document"]) for p in row["passages"]]
+        if not request.names:
+            checks["document"] = all(f and f[0].number in keys for f in found)
+        years = {r.year for r in request.standards if r.year}
+        if years:
+            checks["edition"] = all(f and f[0].year in (None, *years) for f in found)
+    return checks
+
+
+def _synthetic(service: Any, progress: Callable[[str], None], cancel: Callable[[], bool]) -> dict[str, Any] | None:
+    from gearinspect.synthetic.generator import render, scenario
+    from gearinspect.synthetic.pdf_writer import TextItem, build_pdf
+
+    from . import library
     from .config import DataPaths
     from .services import AnalysisService, create_context
 
     settings = service.ai_settings()
+    available = service.assistant_available()
     folder = Path(tempfile.mkdtemp(prefix="gearinspect_rag_"))
     contexts: list[Any] = []
-
-    def factory(root: Path) -> AnalysisService:
-        ctx = create_context(DataPaths(root))
+    try:
+        ctx = create_context(DataPaths(folder / "data"))
         contexts.append(ctx)
         sandbox = AnalysisService(ctx.repository, ctx.paths)
         sandbox.ai_settings = lambda: settings  # type: ignore[method-assign] # the user's models, nothing saved
-        return sandbox
-
-    rows: list[dict[str, Any]] = []
-    started = time.perf_counter()
-    try:
-        sandbox, keys = _build(folder, factory)
+        keys: dict[str, str] = {}
+        for key, title, pages in DOCUMENTS:
+            path = folder / f"{key}.pdf"
+            path.write_bytes(build_pdf([[TextItem(50, 60 + 22 * i, line) for i, line in enumerate(lines)]
+                                        for lines in pages]))
+            sandbox.add_library_document(path, library.LibraryImport(
+                title=title, category=library.LibraryCategory.OTHER, authority=library.LibraryAuthority.UNKNOWN,
+                access_status=library.AccessStatus.INTERNAL, imported_by="rag-check", authorized=True))
+            keys[title] = key
         progress("index")
         sandbox.index_library(cancel=cancel)
-        provider = sandbox.ai_provider() if service.assistant_available() else None
+        provider = sandbox.ai_provider() if available else None
         tr = Translator("tr")
-        for qid, question, expected in QUESTIONS:
+        rows = []
+        for case in CASES:
             if cancel():
                 return None
-            progress(f"{qid}: {question}")
-            t0 = time.perf_counter()
-            found = sandbox.find_passages(question, limit=TOP, cancel=cancel)
-            titles = [keys.get(p.title, "?") for p in found.passages]
-            row: dict[str, Any] = {
-                "id": qid, "question": question, "expected": list(expected), "found": titles,
-                "retrieval_ok": (not titles) if not expected else bool(set(expected) & set(titles)),
-                "semantic": found.semantic, "search_s": round(time.perf_counter() - t0, 2)}
-            if provider is not None and found.passages and expected:
-                t1 = time.perf_counter()
-                statements, problem, dropped = knowledge_answer.model_statements(
-                    question, found.passages, provider, tr, cancel=cancel)
-                cited = [keys.get(found.passages[int(s.source[1:]) - 1].title, "?") for s in statements]
-                row.update(model_s=round(time.perf_counter() - t1, 1), accepted=len(statements), dropped=dropped,
-                           problem=problem, cites_expected=bool(set(cited) & set(expected)),
-                           statements=[f"{s.text} [{s.source}]" for s in statements])
+            progress(f"{case['id']}: {case['q']}")
+            row = _ask(sandbox, provider, case["q"], tr, cancel)
+            row["id"], row["expected"] = case["id"], list(case["docs"])
+            row["found"] = [keys.get(p["document"], "?") for p in row["passages"]]
+            row["checks"] = _case_checks(case, row)
             rows.append(row)
-    except AICancelled:
-        return None
+        # an analysis is chosen: an independent question, several questions, and no unasked summaries
+        report = scenario("nok", "tr")
+        target = folder / "SYNTHETIC_RAG_nok.pdf"
+        target.write_bytes(render(report))
+        run_id = str(sandbox.analyze_pdf(target).run.id)
+        for qid, message in (("A1", CASES[1]["q"]), ("A2", MULTI)):
+            if cancel():
+                return None
+            progress(f"{qid}: {message.splitlines()[0]}")
+            answer = sandbox.ask_assistant(message, "tr", scope_run=run_id, cancel=cancel)
+            parts = answer.parts or (answer,)
+            keys_of = [[k for k, _v in p.sections] for p in parts]
+            if qid == "A1":
+                checks = {"independent": "table" not in keys_of[0] and "assessment" not in keys_of[0]
+                          and not any(c.tool == "get_run_summary" for c in answer.calls)}
+            else:
+                checks = {"separate": len(parts) == 3,
+                          "no_summary": len(parts) == 3 and all("table" not in k for k in keys_of[:2])
+                          and "table" in keys_of[2] and all(s.kind == "LIBRARY" for p in parts[:2]
+                                                            for s in p.sources)}
+            rows.append({"id": qid, "question": message, "analysis_selected": True, "checks": checks,
+                         "answer": answer.text, "passages": []})
     finally:
-        for ctx in contexts:
-            ctx.engine.dispose()
+        for c in contexts:
+            c.engine.dispose()
         shutil.rmtree(folder, ignore_errors=True)
-    return _write(Path(data_root), rows, settings, round(time.perf_counter() - started, 1))
+    return {"mode": "synthetic", "rows": rows}
 
 
-def _write(data_root: Path, rows: list[dict[str, Any]], settings: Any, seconds: float) -> Path:
-    asked = [r for r in rows if "accepted" in r]
-    report = {
-        "program": __version__, "model": settings.model, "search_model": settings.embedding_model or None,
-        "seconds": seconds, "rows": rows,
-        "retrieval_passed": sum(r["retrieval_ok"] for r in rows), "retrieval_total": len(rows),
-        "model_asked": len(asked), "model_with_a_checked_statement": sum(r["accepted"] > 0 for r in asked),
-        "model_cited_expected": sum(r["cites_expected"] for r in asked),
-    }
+def _case_checks(case: dict[str, Any], row: dict[str, Any]) -> dict[str, bool]:
+    wanted, found = set(case["docs"]), row["found"]
+    checks = {"junk": "junk" not in found and not any(p["problem"] for p in row["passages"]),
+              "irrelevant": set(found) <= wanted}
+    if wanted:
+        checks["document"] = bool(wanted & set(found))
+    if case["id"] in ("R2", "R3"):
+        checks["edition"] = bool(found) and set(found) == wanted
+    if "page" in case or "section" in case:
+        first = row["passages"][0] if row["passages"] else None
+        checks["page"] = bool(first) and first["page"] == case.get("page", first["page"]) \
+            and first["section"].startswith(case.get("section", ""))
+    if "note" in case:
+        checks["not_found"] = case["note"] in row["note_keys"] and not found
+    if row.get("statements") is not None and not row.get("problem"):
+        texts = {p["k"]: p["text"] for p in row["passages"]}
+        checks["support"] = all(s["source"] in texts for s in row["statements"])
+        checks["contradiction"] = all(
+            knowledge_answer.quoted_in(s["quote"], texts.get(s["source"], "")) for s in row["statements"])
+    return checks
+
+
+def _write(data_root: Path, report: dict[str, Any]) -> Path:
+    rows = report["rows"]
+    measures = {m: [sum(bool(r["checks"][m]) for r in rows if m in r["checks"]),
+                    sum(m in r["checks"] for r in rows)] for m in MEASURES}
+    report["measures"] = {m: v for m, v in measures.items() if v[1]}
     target = data_root / "logs" / f"rag_check_{time.strftime('%Y%m%d_%H%M%S')}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    tr = Translator("tr")
+    synthetic = report["mode"] == "synthetic"
     lines = [f"# Kaynak kullanımı testi (RAG) — {time.strftime('%Y-%m-%d %H:%M')}", "",
-             f"- Program {__version__}; sohbet modeli `{settings.model or '—'}`; arama modeli "
-             f"`{settings.embedding_model or 'yok (kelime araması)'}`; süre {seconds} s",
-             "- Sentetik test belgeleriyle çalışır; kendi belgelerinizin içeriği hakkında bir şey söylemez.", "",
-             f"## Arama başarısı: {report['retrieval_passed']}/{report['retrieval_total']}", "",
-             "| Soru | Beklenen | Bulunan | Sonuç |", "|---|---|---|---|"]
+             f"- Program {report['program']}; sohbet modeli `{report['model'] or '—'}`; arama modeli "
+             f"`{report['search_model'] or 'yok (kelime araması)'}`; süre {report['seconds']} s",
+             "- Sentetik test belgeleriyle çalışır; kendi belgelerinizin içeriği hakkında bir şey söylemez."
+             if synthetic else
+             "- Kendi kütüphanenizle çalışır. Bu dosya belgelerinizden alıntı içerir; bilgisayarınızda kalır.",
+             "- Cümlelerin teknik doğruluğunu bir mühendis değerlendirmelidir.", "",
+             "## Ölçümler (geçen / denetlenen)", "", "| Ölçüm | Sonuç |", "|---|---|"]
+    lines += [f"| {tr.t('rag.measure.' + m)} | {ok}/{total} |" for m, (ok, total) in report["measures"].items()]
     for r in rows:
-        lines.append(f"| {r['id']} {r['question']} | {', '.join(r['expected']) or 'hiçbiri'} | "
-                     f"{', '.join(r['found']) or '—'} | {'tamam' if r['retrieval_ok'] else 'BAŞARISIZ'} |")
-    lines += ["", "## Model cevabı (arama sonucundan ayrı ölçülür)", ""]
-    if not asked:
-        lines.append("Model sorulmadı (yapay zekâ kapalı ya da model seçilmemiş).")
-    else:
-        lines.append(f"Kaynak denetiminden geçen cümle üretilen soru: {report['model_with_a_checked_statement']}/"
-                     f"{len(asked)}; beklenen belgeye atıf: {report['model_cited_expected']}/{len(asked)}. "
-                     "Cümlelerin teknik doğruluğunu bir mühendis değerlendirmelidir.")
-        for r in asked:
-            lines += ["", f"### {r['id']} — {r['question']} ({r['model_s']} s; kabul {r['accepted']}, "
-                      f"elenen {r['dropped']}{'; ' + r['problem'] if r['problem'] else ''})"]
-            lines += [f"- {s}" for s in r["statements"]] or ["- —"]
+        bad = [tr.t("rag.measure." + m) for m, ok in r["checks"].items() if not ok]
+        lines += ["", f"## {r['id']} — {' / '.join(r['question'].splitlines())}", ""]
+        lines.append(f"- Otomatik denetim: {'BAŞARISIZ: ' + ', '.join(bad) if bad else 'tamam'}")
+        if r.get("analysis_selected"):
+            lines += ["- Bir analiz seçiliyken soruldu.", "", "```", r["answer"], "```"]
+            continue
+        lines.append(f"- Soru türü: {r['intent']}; istenen kaynak: {r['requested'] or '—'}")
+        lines += [f"- {note}" for note in r["notes"]]
+        for p in r["passages"]:
+            lines += ["", f"**[{p['k']}] {p['document']}** — sayfa {p['page']}"
+                      + (f", bölüm {p['section']}" if p["section"] else ""), "",
+                      "> " + " ".join(p["text"].split())]
+        if not r["passages"]:
+            lines.append("- Kullanılan bölüm yok.")
+        if "statements" in r:
+            lines += ["", f"Model cümleleri ({r['model_s']} s; elenen {r['dropped']}"
+                      + (f": {', '.join(r['rejected'])}" if r["rejected"] else "")
+                      + (f"; {r['problem']}" if r["problem"] else "") + "):", ""]
+            lines += [f"- {s['text']} [{s['source']}] — alıntı: “{s['quote']}”" for s in r["statements"]] or ["- —"]
     md = target.with_suffix(".md")
     md.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return md

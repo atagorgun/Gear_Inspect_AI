@@ -17,6 +17,8 @@ _HYPHEN_BREAK = re.compile(r"(\w)[-‐]\n(\w)")
 _ID = re.compile(r"(?<![a-z0-9])(f|fh|ff)_(alpha|beta)(?![a-z0-9])")
 _GREEK = {"alpha": "α", "beta": "β"}
 _WORD = re.compile(r"\w+", re.UNICODE)
+# words of almost every gear text: alone they do not make a passage relevant
+GENERIC = frozenset(("GEAR", "MEASUREMENT", "FLANK", "CAUSE", "ERROR", "MANUFACTURING"))
 _STOP = frozenset((
     "ve", "ile", "bir", "bu", "şu", "o", "mi", "mı", "mu", "mü", "ne", "nedir", "neden", "nasıl", "için", "göre",
     "olabilir", "arasındaki", "fark", "farkı", "yüksek", "çıkabilir", "hangi", "mevcut", "var", "daha", "önce",

@@ -134,6 +134,14 @@ class KnowledgeRepository:
         rows = self._rows(f"SELECT * FROM kb_chunks WHERE id IN ({', '.join('?' * len(ids))})", tuple(ids))
         return {int(r["id"]): r for r in rows}
 
+    def neighbours(self, library_id: str, chunk_id: int) -> list[dict[str, Any]]:
+        """The passages just before and after one passage of a document, in reading order."""
+        before = self._rows("SELECT * FROM kb_chunks WHERE library_id = ? AND id < ? ORDER BY id DESC LIMIT 1",
+                            (library_id, chunk_id))
+        after = self._rows("SELECT * FROM kb_chunks WHERE library_id = ? AND id > ? ORDER BY id LIMIT 1",
+                           (library_id, chunk_id))
+        return before + after
+
     def chunk_count(self, library_id: str | None = None) -> int:
         if library_id is None:
             return int(self._rows("SELECT COUNT(*) AS n FROM kb_chunks")[0]["n"])

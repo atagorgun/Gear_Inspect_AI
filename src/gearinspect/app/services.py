@@ -243,6 +243,19 @@ class AnalysisService:
             self.knowledge.save_settings(library_id, meta.imported_by.strip(), {"standard_number": ref[0].text})
         return library_id
 
+    def repair_standard_numbers(self) -> int:
+        """Numbers the old parser stored wrongly ("ISO 1328-1-199") are corrected by a new settings
+        record; typed values and earlier records stay as they are."""
+        originals = {d["id"]: d["title"] for d in self._repo.library_documents()}
+        fixed = 0
+        for doc in self.knowledge.documents():
+            stored = doc["standard_number"]
+            right = stored and standards.corrected(stored, originals.get(doc["id"], ""), doc["title"])
+            if right:
+                self.knowledge.save_settings(doc["id"], "program", {"standard_number": right})
+                fixed += 1
+        return fixed
+
     def knowledge_documents(self, *, include_archived: bool = False) -> list[dict[str, Any]]:
         return self.knowledge.documents(include_archived=include_archived)
 
@@ -277,6 +290,7 @@ class AnalysisService:
         adds missing vectors when an embedding model is set. Can be cancelled and continued later."""
         if self._store is None:
             return []
+        self.repair_standard_numbers()
         statuses = []
         for doc in self.documents_to_index():
             if cancel():
@@ -307,12 +321,13 @@ class AnalysisService:
                                        library_ids=library_ids, ai_only=False, limit=limit, cancel=cancel)
 
     def _knowledge_context(self, question: str, *, run: Any = None, part_code: str | None = None,
-                           commentary: bool = False, cancel: Callable[[], bool] | None = None) -> Any:
+                           commentary: bool = False, cancel: Callable[[], bool] | None = None,
+                           route: Any = None) -> Any:
         try:
             return knowledge_answer.gather(question, knowledge=self.knowledge, repository=self._repo,
                                            parts=self._parts, run=run, part_code=part_code,
                                            embedder=self.embedding_provider(), commentary=commentary,
-                                           cancel=cancel)
+                                           cancel=cancel, route=route)
         except AICancelled:
             raise
         except Exception as exc:  # noqa: BLE001 - the knowledge base never stops an answer or an analysis
@@ -425,27 +440,19 @@ class AnalysisService:
         The tools open their own read-only connection to the database file; the model never
         reaches this service's writable repository. 05K: ``scope_run`` = the analysis the user is
         looking at (its summary is fetched by the program before the model is asked)."""
-        from gearinspect.ai import assistant
-
+        from . import assistant_flow
         from .assistant_data import AssistantData
 
         if self._paths is None:
             raise RuntimeError("data folder not configured")
         provider = self.ai_provider()
         run = self._repo.get_run(scope_run) if scope_run else None
-        context = self._knowledge_context(question.strip(), run=run, part_code=scope_part, cancel=cancel)
         tr = Translator(language)
         with AssistantData(self._paths.database_file, language) as data, self._model_held(provider):
-            if (run is None and scope_part is None and context.passages
-                    and knowledge_answer.is_knowledge_question(question)):
-                return knowledge_answer.answer_from_documents(question.strip(), context, provider=provider, tr=tr,
-                                                              cancel=cancel)
-            answer = assistant.ask(question, scope_part=scope_part, run_tool=data.run, provider=provider,
-                                   tr=tr, cancel=cancel, history=history, scope_run=scope_run)
-            return knowledge_answer.extend(answer, context, question.strip(), provider=provider, tr=tr,
-                                           cancel=cancel)
+            return assistant_flow.reply(
+                question, context_of=self._knowledge_context, run_tool=data.run, provider=provider, tr=tr, run=run,
+                scope_part=scope_part, scope_run=scope_run, history=history, cancel=cancel)
 
-    # -- 05K: stored AI commentary of an analysis ----------------------------------------------
     def run_commentaries(self, run_id: str) -> list[Any]:
         """Every stored comment of this analysis version, oldest first (append-only)."""
         from gearinspect.persistence.commentary_repository import CommentaryRepository

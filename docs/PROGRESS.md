@@ -1776,3 +1776,34 @@ Windows test: `docs/MANUAL_TEST_06C.md`.
 - Source-use check without a model, on its own synthetic documents: search 7/7. It does not measure
   search quality on real books.
 - Gate: BLOCKED until the user's Windows test (real documents, real model).
+
+## 2026-12-25 — 06C.1 RAG accuracy, question routing, assistant page (user's build-85 review)
+Branch `claude/gallant-maxwell-v0pkar`, PR #26. No schema change, no new dependency, same chat model.
+
+Received with the request: only the ai_questions JSON/MD files of 2026-12-24 (an earlier build). No
+build-85 screenshots or RAG reports arrived, so the reported faults were reproduced from the code and the
+user's description.
+
+Done:
+- Routing per question (`knowledge_base/router.py`, `app/assistant_flow.py`): a chosen analysis no longer
+  turns every question into a question about it; several questions in one message are answered apart.
+- Named sources (`scope.py`): only the named standard/edition/book is searched; missing source or edition
+  is said, nothing else takes its place.
+- Standard number/year parser fixed; numbers the old parser stored are corrected by a new settings row
+  (typed values are left alone). No re-upload.
+- Evidence filter at search time (`quality.py`); short passages are completed with their neighbours.
+- A model statement needs a quote that stands in its passage, may not name another source, may not claim
+  absence, and must not speak of a parameter the passage does not mention.
+- Answer shape per question; rows as a table; sources panel closed by default; banner moved to an info
+  button; query log removed; short source names; LaTeX marks shown as symbols.
+- RAG check: eleven separate measures on synthetic documents, and a mode on the user's own library.
+
+Checks: `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`
+→ 1441 passed, 1 skipped (PyInstaller not installed); same with `.venv313` → 1442 passed.
+Search and source checks were measured with synthetic documents and a fake model. **No real chat or
+embedding model and no real book or standard was run.**
+
+Limits: routing and source names are rules (an unusual wording can be routed wrongly; a book is found by
+its title, brand or first two pages). The quote check shows that words stand in the source, not that the
+statement follows from them. The evidence filter is heuristic.
+Gate: **BLOCKED** until the user's test with the real model and library.

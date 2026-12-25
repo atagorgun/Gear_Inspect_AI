@@ -796,3 +796,10 @@ engineer notes), are marked as options, and never become instructions.
   from the quotes and never change a value, limit or verdict.
 - A standard edition that is not printed is not assumed. A library standard never becomes a rule.
 - Embeddings are optional, from a local model the user installs; nothing is downloaded.
+
+## 2026-12-25 — 06C.1 (user request; implementation decisions)
+- Which sources a question may use is decided by program rules, not by the model.
+- A named source that is missing gets no substitute and no model answer.
+- A sourced statement is shown only with a quote found word for word in its passage.
+- Stored standard numbers are corrected only when they equal what the old parser made from the title.
+- A question with no passage and no named source gets the model's general answer, marked unverified.

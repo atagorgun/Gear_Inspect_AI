@@ -1,0 +1,50 @@
+# 06C — Local engineering knowledge base and sourced AI (design and plan)
+
+Offline retrieval over the documents on the "Standards and documents" page. No cloud, no training, no
+new Python dependency. Branch `claude/gallant-maxwell-v0pkar`, stacked on PR #25.
+
+## What exists and is reused
+- `library_documents` / `library_pages` (append-only) with FTS5 page search: stays. Documents already
+  imported are indexed from their stored originals; nothing has to be uploaded again.
+- `DocumentStore`, the offline Tesseract OCR (optional), the PDF viewer (page and region), the Ollama
+  provider, context budgets, the findings-only commentary (04G), the Reference Data Archive and part records.
+
+## Layers
+1. **Ingestion** (`knowledge_base/indexer.py`): background, page by page, progress, cancel, resume from
+   the next page. Page text is appended to `library_pages` once; chunks go to rebuildable index tables.
+2. **Chunking** (`knowledge_base/chunker.py`): by headings, clause numbers, paragraphs and tables; never a
+   fixed cut through a table. Table chunks keep caption, header row and footnotes. Tables and formulas that
+   cannot be read reliably are flagged. No numeric rule is ever derived from a chunk.
+3. **Search** (`knowledge_base/search.py`): FTS5 (BM25) with TR/EN/DE engineering term expansion, plus
+   optional embeddings from a local Ollama embedding model chosen by the user (reciprocal rank fusion).
+   Without an embedding model, or without FTS5, search still works. Vectors are keyed by model and digest;
+   changing the model needs only new vectors, not a new text index. A different chat model changes nothing.
+4. **Retrieval for an analysis** (`knowledge_base/retrieval.py`): the program builds the query from the
+   stored run (brand, parameters outside or near the limit, standard and edition printed on the report or
+   drawing). A year that is not printed is never assumed. Few passages, within the token budget.
+5. **Sources and claims**: the program numbers sources (K1, K2 …) and takes title, edition, page and clause
+   from the index. Quoted passages are verbatim. The model's own text is shown separately as interpretation
+   and is rejected if it states numbers or references that the passages do not contain. No result, limit or
+   verdict can change. Document text is data, never an instruction.
+6. **Past cases** (`knowledge_base/cases.py`): recorded analyses, human dispositions and engineer part notes
+   only; one entry per part (repeat measurements are not independent examples); stored AI commentaries are
+   never fed back.
+
+## Storage (migration 0010, additive)
+- `library_settings` (append-only): the latest row per document holds edited metadata, AI use, archived.
+- `kb_state`, `kb_chunks`, `kb_chunks_fts`, `kb_vectors`: derived and rebuildable; archiving removes a
+  document from them. Originals are kept (nothing the user added is destroyed).
+
+## Models, dependencies, size
+- Embedding model: optional, installed by the user in Ollama (the program downloads nothing). Cosine
+  similarity uses the standard library. No new package; the EXE grows only by program code.
+- Licences of any embedding model are the user's to check, as for chat models.
+
+## Limits of this design
+- Formulas and complex tables are not reconstructed reliably from PDF; they are flagged.
+- Past-case search has no manufacturing method or corrective-action field, because none is recorded.
+- Retrieval quality with a real embedding model can be measured only on the user's computer.
+
+## Order of work
+1 schema, chunking, indexing → 2 search and embeddings → 3 analysis, assistant, cases, citations, Excel →
+4 page and settings → 5 tests, RAG test group, documents, CI, EXE, pull request.

@@ -802,8 +802,9 @@ def _note_title(note_id: str, tr: Translator) -> str:
 # engineering commentary, the checks and the missing-data warning; the program's reasons, the cited
 # records and the engineering notes are in a collapsible part.
 # 06C.1: "kb_direct" / "kb_note" are a document answer's own lines and need no section title
-UNTITLED = ("answer", "status", "kb_direct", "kb_note", "kb_compare")
-MAIN_ORDER = ("status", "answer", "kb_direct", "kb_compare", "kb_note", "table", "assessment", "interpretation", "knowledge_ai", "knowledge_main",
+UNTITLED = ("answer", "status", "kb_direct", "kb_note", "kb_compare", "kb_sources")
+MAIN_ORDER = ("status", "answer", "kb_direct", "kb_compare", "kb_sources", "kb_note",
+              "table", "assessment", "interpretation", "knowledge_ai", "knowledge_main",
               "hypotheses", "checks", "missing", "uncertainties", "knowledge_none", "cases")
 # "knowledge": the quoted library passages (06C), folded away under "Sources used"
 DETAIL_ORDER = ("reasoning", "facts", "kb_causes", "kb_checks", "examples", "notes", "knowledge")

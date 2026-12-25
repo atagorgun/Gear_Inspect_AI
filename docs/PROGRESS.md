@@ -1807,3 +1807,13 @@ Limits: routing and source names are rules (an unusual wording can be routed wro
 its title, brand or first two pages). The quote check shows that words stand in the source, not that the
 statement follows from them. The evidence filter is heuristic.
 Gate: **BLOCKED** until the user's test with the real model and library.
+
+## 2026-12-25 — 06C.1 follow-up: the user's build-85 screenshots and AI report arrived
+The evidence is from build 85 (before 06C.1). Replaying its questions against the new code with invented
+documents showed two faults in build 87, now fixed:
+- "… Kaynak ve sayfa göster." was split off as a second question.
+- A page head ("© ISO …") made the whole passage count as licence text; heads and licence footers are now
+  taken off first.
+Also: a document sentence may not say what the report's reference standard is; more absence wordings are
+dropped; a sourced answer names source and page under it; long file names are cut on the assistant page.
+Checks: 3.12 → 1442 passed, 1 skipped; 3.13 → 1443 passed. No real model or library was run here.

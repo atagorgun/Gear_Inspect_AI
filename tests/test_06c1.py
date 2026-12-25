@@ -154,7 +154,8 @@ def test_with_an_analysis_chosen_questions_get_only_what_they_ask_for(s2_context
     fake.reply = model
     got = service.ask_assistant("Total profile deviation nedir?", "tr", scope_run=run_id)
     assert not got.calls and not got.tables and got.kind == "documents"
-    assert [k for k, _v in got.sections if k != "knowledge"] == ["kb_direct"]
+    assert [k for k, _v in got.sections if k != "knowledge"] == ["kb_direct", "kb_sources"]
+    assert "[K1]: Guide" in got.shown_text and "sayfa 1" in got.shown_text
     listing = service.ask_assistant("Hangi ölçümler tolerans dışında?", "tr", scope_run=run_id)
     assert listing.tables and all(s.kind != "LIBRARY" for s in listing.sources)
     assert "Değerlendirme" not in listing.shown_text and "kontroller" not in listing.shown_text.lower()
@@ -213,3 +214,28 @@ def test_the_assistant_page_keeps_sources_closed_and_shows_rows_as_a_table(windo
 def test_model_maths_is_shown_as_symbols():
     assert answer.math_symbols(r"$f_{H\alpha}$ \leq 4 \mu m and F_ALPHA", "en").startswith("fHα ≤ 4 µ m")
     assert "Fα" in answer.math_symbols("F_ALPHA", "tr")
+
+
+def test_build_85_findings_stay_fixed(s2_context, tmp_path, fake):
+    """From the user's build-85 test, rebuilt with invented content and file numbers."""
+    one = "ISO 99991-1'e göre Fα ile ffα arasındaki fark nedir? Kaynak ve sayfa göster."
+    assert router.split(one) == [one]
+    head = "© ISO ISO 99991-1:1995(E)\n4 Symbols and abbreviations\nF, total profile deviation"
+    assert quality.problem(head) is None and "©" not in quality.clean(head)
+    assert quality.problem("© ISO 1995 All rights reserved. Unless otherwise specified, no part of this "
+                           "publication may be reproduced without permission.") == "LEGAL"
+    assert standards.corrected("TS 99994-4-201", "111222333-DD-CEN-ISO-TS-99994-4-2010") == "ISO/TS 99994-4:2010"
+    p = passage("The total profile deviation is the distance of the measured profile from the design profile.")
+    quote = "distance of the measured profile"
+    assert answer.check_support("Raporun temel referans kaynağı bu standarttır.", quote, p) == "ABOUT_THE_REPORT"
+    assert answer.check_support("Belgede bir sıralama belirtilmemiştir.", quote, p) == "ABSENCE_CLAIM"
+
+    _ctx, service = s2_context
+    add(service, make_pdf(tmp_path / "a.pdf", ["© ISO ISO 99991-1:1995(E)", "1 Total profile deviation",
+                                               "The total profile deviation is a synthetic distance."]),
+        "111222333-ISO-99991-1-1995")
+    use_model(service, fake)
+    fake.reply = reply(("It is a distance.", "K1"))
+    got = service.ask_assistant("ISO 99991-1'e göre total profile deviation nedir? Kaynak ve sayfa göster.", "tr")
+    assert not got.parts and got.sources[0].label.startswith("ISO 99991-1:1995 — ")
+    assert "111222333" not in got.shown_text and "©" not in got.text

@@ -60,6 +60,14 @@ class Turn:
     error: tuple[str, dict[str, Any]] | None = None
 
 
+SHORT_NAME = 44
+
+
+def _short(name: str) -> str:
+    """A long file name is cut; a short one is shown as it is."""
+    return name if len(name) <= SHORT_NAME else name[:SHORT_NAME - 1].rstrip("-_ .") + "…"
+
+
 def _bubble(text: str, name: str) -> QLabel:
     label = QLabel(text)
     label.setObjectName(name)
@@ -249,7 +257,8 @@ class AssistantPage(QWidget):
         self.refresh()
         index = self.scope.findData(RUN_SCOPE + run_id)
         if index < 0:
-            self.scope.insertItem(1, self._tr.t("assistant.scope.run", label=label), RUN_SCOPE + run_id)
+            self.scope.insertItem(1, self._tr.t("assistant.scope.run", label=_short(label)),
+                                  RUN_SCOPE + run_id)
             index = 1
         self.scope.setCurrentIndex(index)
         self.question.setFocus()
@@ -511,7 +520,7 @@ class AssistantPage(QWidget):
 
     def _source_text(self, s: Source) -> str:
         t = self._tr.t
-        parts = [f"[{s.id}]", s.label] if s.kind == LIBRARY else [f"[{s.id}]", t("assistant.source." + s.kind), s.label]
+        parts = [f"[{s.id}]", s.label] if s.kind == LIBRARY else [f"[{s.id}]", t("assistant.source." + s.kind), _short(s.label)]
         if s.date:
             parts.append(s.date[:16].replace("T", " "))
         if s.page is not None and s.kind != LIBRARY:  # a document label names its page

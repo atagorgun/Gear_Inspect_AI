@@ -19,8 +19,29 @@ _LEGAL = re.compile(r"©|\(c\)\s?(?:19|20)\d\d|all rights reserved|licensed to|l
                     re.IGNORECASE)
 
 
+# the running head or foot of a licensed page: it stands above real text and is taken off, not judged
+_HEAD_MARK = re.compile(
+    r"(?:\b(?:ISO|DIN|AGMA)(?:/T[RS])?\s?[\d\-]{3,}(?::\d{4})?\s?(?:\([A-Z]\))?\s+)?"
+    r"©\s?(?:ISO|DIN|AGMA|IEC)\b(?:\s+(?:ISO|DIN|AGMA)(?:/T[RS])?\s?[\d\-]{3,}(?::\d{4})?\s?(?:\([A-Z]\))?"
+    r"|\s+(?:19|20)\d{2})?(?:\s*[-–—]\s*all rights reserved)?", re.IGNORECASE)
+_LICENCE_LINE = re.compile(r"licensed to|no reproduction|single.user licen[cs]e|networking permitted", re.IGNORECASE)
+
+
+def clean(text: str) -> str:
+    """The text without page heads and licence footers."""
+    lines = []
+    for line in text.splitlines():
+        if len(line) < 160 and _LICENCE_LINE.search(line):
+            continue
+        line = _HEAD_MARK.sub(" ", line).strip()
+        if line:
+            lines.append(line)
+    return "\n".join(lines)
+
+
 def problem(text: str, kind: str = "TEXT", heading: str = "") -> str | None:
     """A stable code when the piece is no evidence on its own, else None."""
+    text = clean(text)
     body = " ".join(text.split())
     words = _WORD.findall(body)
     if len(words) < 3 and not (len(words) >= 2 and _SYMBOL.search(body)):

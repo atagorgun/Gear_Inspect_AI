@@ -47,7 +47,10 @@ _SYSTEM = (
     "numbers, formulas, limits or standard names that the passage does not contain. Never judge or approve any "
     "part. If the passages do not answer the question, return an empty list."
 )
-_ABSENCE = re.compile(r"içermez|içermiyor|yer almaz|yer almıyor|bulunmaz|bulunmamaktadır|tanımlanmamış|"
+_REPORT_CLAIM = re.compile(r"(?:\brapor\w*|this report|the report).{0,60}?(?:standar|referans|reference)|"
+                           r"(?:standar\w*|referans|reference).{0,40}?(?:\brapor\w*|the report)", re.IGNORECASE)
+_ABSENCE = re.compile(r"içermez|içermiyor|içermemekte|yer almaz|yer almıyor|bulunmaz|bulunmamaktadır|tanımlanmamış|"
+                      r"belirtilmemiş|\bvermez\b|sadece .{0,60}içerir|"
                       r"(?:prosedür|yöntem|tanım|bilgi)\w*\s+(?:yoktur|yok\b)|does not (?:define|contain|specify|"
                       r"describe|provide|include)|\bno (?:procedure|method|definition)", re.IGNORECASE)
 
@@ -197,6 +200,8 @@ def check_support(text: str, quote: str, p: Passage) -> str | None:
     title = terms.normalize(f"{p.title} {p.standard or ''} {p.text}")
     if any(terms.normalize(name) not in title for name in router.requested(text).names):
         return "OTHER_SOURCE_NAMED"
+    if _REPORT_CLAIM.search(text):  # a library passage says nothing about the user's report
+        return "ABOUT_THE_REPORT"
     if _ABSENCE.search(text) and not _ABSENCE.search(quote):
         return "ABSENCE_CLAIM"
     return None
@@ -376,6 +381,8 @@ def extend(answer: assistant.AssistantAnswer, context: Context, question: str, *
         sections = []
         if statements:
             sections.append(("kb_direct", [f"{s.text} [{s.source}]" for s in statements]))
+            sections.append(("kb_sources", [f"{tr.t('assistant.source.LIBRARY')} [{s.id}]: {s.label}"
+                                            for s in sources_of(context.passages, tr, cited)]))
         elif context.passages:
             sections.append(("answer", [tr.t("kb.answer_quotes_only")]))
     elif statements:

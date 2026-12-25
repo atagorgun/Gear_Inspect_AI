@@ -23,6 +23,9 @@ _MARKER = re.compile(r"^\s*(?:[-•*]|\d{1,2}[.)])\s+")
 _SENTENCE_END = re.compile(r"(?<=\?)\s+(?=\S)")
 _ASKS = re.compile(r"\?\s*$|\b(?:yorumla|açıkla|listele|karşılaştır|göster|özetle|değerlendir|bul|anlat|explain|"
                    r"interpret|compare|list|show|summarise|summarize|describe)\w*\W*$", re.IGNORECASE)
+# how the answer should look, not another question ("show the source and page")
+_INSTRUCTION = re.compile(r"^\W*(?:(?:lütfen|ayrıca|ve)\s+)?(?:kaynak|kaynağ|sayfa|bölüm|kısa|tablo|örnek ver|"
+                          r"show|cite|give (?:the )?(?:source|page)|briefly)", re.IGNORECASE)
 _ABOUT_REPORT = re.compile(
     r"\bbu (?:ölçüm |analiz |dişli |parça )?(?:rapor|ölçüm|parça|analiz|dişli|sonuç)\w*|\brapor(?:u|un|unu|da|daki|uma)\b|"
     r"\bölçümler\w*|\bdeğerlerim\w*|\bthis (?:report|analysis|part|measurement|gear)\w*|\bthe report\b|"
@@ -94,6 +97,10 @@ def split(message: str) -> list[str]:
     out: list[str] = []
     waiting: list[str] = []
     for text, marked in pieces:
+        if out and not waiting and not marked and _INSTRUCTION.match(text) \
+                and not any(c.specific and c.id not in terms.GENERIC for c in terms.concepts(text)):
+            out[-1] += " " + text
+            continue
         waiting.append(text)
         if marked or _ASKS.search(text):
             out.append(" ".join(waiting))

@@ -222,7 +222,9 @@ def search(knowledge: Any, query: str, *, concepts: list[terms.Concept] | None =
             continue
         seen.add((row["library_id"], row["norm"]))
         per_doc[row["library_id"]] = per_doc.get(row["library_id"], 0) + 1
-        row = _with_context(knowledge, row) if ai_only else row
+        if ai_only:
+            row = _with_context(knowledge, row)
+            row = {**row, "text": quality.clean(row["text"])}
         passages.append(_passage(row, docs[row["library_id"]], found.get(chunk_id, []), chunk_id not in found))
         if len(passages) == limit:
             break

@@ -8,7 +8,8 @@ section 0 is newer.
 - **06C.1** (user's build-85 review: routing, named sources, edition parsing, evidence quality, support
   check, assistant page, new RAG test) is on the same branch and PR #26. Details: last entry of
   `docs/PROGRESS.md`; test list `docs/MANUAL_TEST_06C1.md`. Neither PR may be merged without approval.
-  The user's build-85 screenshots and RAG reports did not arrive with the request.
+  The build-85 screenshots and AI report arrived afterwards; two faults they exposed in build 87 are fixed
+  in the following commit.
   Windows CI run 87 (`265df35`): 1424 passed, 18 skipped (3.12 and 3.13); test EXE
   `GearInspect-0.3.0-build87-windows-x64`. Waiting for the user's Windows test.
 - **06C (local knowledge base + sourced AI)** is on branch `claude/gallant-maxwell-v0pkar`, its own PR

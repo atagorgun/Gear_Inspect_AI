@@ -10,6 +10,8 @@ section 0 is newer.
   `docs/PROGRESS.md`; test list `docs/MANUAL_TEST_06C1.md`. Neither PR may be merged without approval.
   The build-85 screenshots and AI report arrived afterwards; two faults they exposed in build 87 are fixed
   in the following commit.
+  Windows CI run 88 (`939fec7`): 1425 passed, 18 skipped (3.12 and 3.13); test EXE
+  `GearInspect-0.3.0-build88-windows-x64`. This is the build to test (it replaces build 87).
   Windows CI run 87 (`265df35`): 1424 passed, 18 skipped (3.12 and 3.13); test EXE
   `GearInspect-0.3.0-build87-windows-x64`. Waiting for the user's Windows test.
 - **06C (local knowledge base + sourced AI)** is on branch `claude/gallant-maxwell-v0pkar`, its own PR

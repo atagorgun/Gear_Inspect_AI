@@ -7,7 +7,9 @@ section 0 is newer.
 ## 0. Current state (2026-12-25) — start here
 - **P5** (Verify all, automatic short commentary, new analysis overview, shorter texts, illustrations,
   new Excel report incl. 05O) is on the same branch and PR #25. Not merged. Test list:
-  `docs/MANUAL_TEST_P5.md`; details: last entry of `docs/PROGRESS.md`. It replaces the "Next: P3"
+  `docs/MANUAL_TEST_P5.md`; details: last entry of `docs/PROGRESS.md`.
+  Windows CI run 83 (`1cea65c`): 1352 passed, 18 skipped (3.12 and 3.13); test EXE
+  `GearInspect-0.3.0-build83-windows-x64` (later commits are docs only). It replaces the "Next: P3"
   line below (05O is done; the 06C infrastructure is not started).
 
 ### Earlier state (2026-12-24)

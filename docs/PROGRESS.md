@@ -1751,3 +1751,10 @@ automatic checks, and may miss other wordings.
 - Limits: no real model here (commentary tested with a fake server); at 125 % on 1366×768 the
   measurement table needs horizontal scrolling beside the PDF pane. Gate: awaiting the user's test
   (`docs/MANUAL_TEST_P5.md`).
+
+### P5 Windows CI (2026-12-25)
+- Run 82 (`2d48d8e`) failed one test: `test_every_page_fits_common_screens[size0]` (library page, 1336 px at
+  1280 px: the header illustration widened the window with Windows fonts). Fixed in `1cea65c` (painted only
+  where there is room). Local: 1369 passed, 1 skipped.
+- Run 83 (`1cea65c`): 1352 passed, 18 skipped (3.12 and 3.13); EXE build passed,
+  `GearInspect-0.3.0-build83-windows-x64`. The user's EXE test is pending.

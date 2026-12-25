@@ -27,6 +27,7 @@ class AISettings:
     endpoint: str = DEFAULT_ENDPOINT
     model: str = ""  # text model for explanations
     vision_model: str = ""  # optional; candidate readings of image regions
+    embedding_model: str = ""  # 06C: optional local embedding model for searching by meaning
     timeout_s: float = 120.0
     keep_alive: str = "0"  # 05K: unload right after each answer (user decision); files keep their own value
     context_tokens: int = 4096  # num_ctx sent with every request (no silent default of the runtime)
@@ -58,7 +59,8 @@ class AISettings:
             settings = replace(settings, context_tokens=cls().context_tokens)
         if settings.threads not in THREAD_CHOICES:
             settings = replace(settings, threads=cls().threads)
-        if not all(isinstance(v, str) for v in (settings.endpoint, settings.model, settings.vision_model)) \
+        if not all(isinstance(v, str) for v in (settings.endpoint, settings.model, settings.vision_model,
+                                                     settings.embedding_model)) \
                 or not isinstance(settings.enabled, bool):
             return cls()
         if not isinstance(settings.auto_commentary, bool):

@@ -422,13 +422,22 @@ def _ai_sheet(s: _Sheet, t: Translator, ctx: ReportContext) -> None:
         ("overview.checks", list(brief.get("brief_checks", [])) + list(sections.get("checks", ()))),
         ("report.ai.causes", list(sections.get("hypotheses", ())) or list(sections.get("uncertainties", ()))),
         ("report.ai.missing", list(sections.get("missing", ()))),
-        ("report.ai.sources", [x.get("label", "") for x in (c.sources if c is not None else ()) if x.get("label")]),
+        ("report.ai.from_sources", list(sections.get("knowledge_ai", ()))),
+        ("report.ai.sources", [x.get("label", "") for x in (c.sources if c is not None else ())
+                               if x.get("label") and x.get("kind") != "LIBRARY"]),
     ]
     for key, lines in parts:
         lines = list(dict.fromkeys(x for x in lines if x))
         if lines:
             row = s.heading(row, t.t(key), PURPLE)
             row = s.lines(row, lines) + 1
+    library = [x for x in (c.sources if c is not None else ()) if x.get("kind") == "LIBRARY"]
+    if library:  # 06C: where the knowledge came from; the documents themselves are never copied
+        row = s.heading(row, t.t("report.ai.library"), PURPLE)
+        row = s.table(row, [t.t("report.col.source"), t.t("report.col.source_name"), t.t("report.col.edition"),
+                            t.t("report.col.page"), t.t("report.col.clause"), t.t("report.col.parameter")],
+                      [[x.get("id"), x.get("title"), x.get("edition") or t.t("kb.edition_unknown"), x.get("page"),
+                        x.get("clause") or "—", x.get("parameter") or "—"] for x in library], fill=PURPLE) + 1
     s.ws.print_area = f"A1:H{row}"
 
 

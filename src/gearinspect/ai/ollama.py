@@ -261,6 +261,23 @@ class OllamaProvider(AIProvider):
             raise AIError("AI_INVALID_RESPONSE", "not an object")
         return parsed
 
+    # -- 06C: text embeddings (knowledge search) -----------------------------------------------
+    def embed(self, texts: list[str], *, timeout: float | None = None,
+              cancel: Callable[[], bool] | None = None) -> list[list[float]]:
+        """One vector per text from the local embedding model ``self.model`` (never a remote one)."""
+        if not self.model:
+            raise AIError("AI_MODEL_NOT_SET")
+        if is_remote_model(self.model):
+            raise AIError("AI_MODEL_REMOTE")
+        reply = self._request("POST", "/api/embed",
+                              {"model": self.model, "input": texts, "truncate": True, "keep_alive": self.keep_alive},
+                              timeout=timeout or self.timeout_s, cancel=cancel)
+        vectors = reply.get("embeddings")
+        if not isinstance(vectors, list) or len(vectors) != len(texts) or not all(
+                isinstance(v, list) and v and all(isinstance(x, int | float) for x in v) for v in vectors):
+            raise AIError("AI_INVALID_RESPONSE", "no embeddings")
+        return vectors
+
     # -- contract -----------------------------------------------------------------------------
     def installed_models(self) -> tuple[ModelInfo, ...]:
         tags = self._request("GET", "/api/tags", None, timeout=HEALTH_TIMEOUT_S)

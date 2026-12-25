@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -21,8 +22,11 @@ from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, Requirem
 from gearinspect.ai import explanation, vision
 from gearinspect.ai.explanation import Explanation
 from gearinspect.ai.ollama import OllamaProvider, parse_endpoint
-from gearinspect.ai.provider import AIError, AIStatus
+from gearinspect.ai.provider import AICancelled, AIError, AIStatus
 from gearinspect.ai.settings import AISettings
+from gearinspect.knowledge_base import answer as knowledge_answer
+from gearinspect.knowledge_base import indexer, standards
+from gearinspect.knowledge_base import search as knowledge_search
 from gearinspect.localization import Translator
 from gearinspect.parsers.reconcile import Reading, ReconcileStatus, reconcile
 from gearinspect.ocr import user_settings
@@ -30,6 +34,7 @@ from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
 from gearinspect.parsers.pdf_text import page_count as pdf_page_count
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
+from gearinspect.persistence.knowledge_repository import KnowledgeRepository
 from gearinspect.persistence.repository import OpenItems, Repository, RunSummary
 from gearinspect.domain.parts import (
     PART_FIELD_BY_KEY,
@@ -75,6 +80,20 @@ from .pipeline import (
     attach_drawing,
     read_drawing,
 )
+
+
+def _stored_sources(sources: tuple[Any, ...], context: Any, tr: Translator) -> list[dict[str, Any]]:
+    """Sources as kept with a commentary; a library source also keeps edition, place and parameters."""
+    out = []
+    for s in sources:
+        entry = {"id": s.id, "kind": s.kind, "object_id": s.object_id, "label": s.label, "page": s.page}
+        if s.kind == "LIBRARY":
+            p = context.passages[int(s.id[1:]) - 1]
+            symbols = [notation.view(c).symbol for c in p.matched if c in notation.BY_NOTATION_ID]
+            entry.update(title=p.title, edition=p.standard if p.standard and ":" in p.standard else p.edition,
+                         clause=p.clause or p.heading[:60], parameter=", ".join(dict.fromkeys(symbols)))
+        out.append(entry)
+    return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +148,7 @@ class AnalysisService:
         self._store = DocumentStore(paths.root) if paths else None
         self._ocr = ocr  # None: OCR disabled (scanned pages -> OCR_UNAVAILABLE)
         self._parts = PartsRepository(repository.engine)
+        self.knowledge = KnowledgeRepository(repository.engine)  # 06C
         self._drawings = DrawingRepository(repository.engine)
         self.reference = ReferenceArchive(repository, self._store, paths.root if paths else None)  # 05G
         if isinstance(ocr, OcrProvider) and paths is not None and ocr.configured_program is None:
@@ -210,6 +230,93 @@ class AnalysisService:
 
     def library_documents(self) -> list[dict[str, Any]]:
         return self._repo.library_documents()
+
+    # -- 06C: knowledge base ---------------------------------------------------------------------
+    def add_library_document(self, path: Path, meta: library.LibraryImport) -> str:
+        """Store a document now; its text is read by ``index_library`` in the background."""
+        if self._store is None:
+            raise RuntimeError("document store not configured")
+        library_id = library.register_document(path, meta, repository=self._repo, store=self._store)
+        ref = standards.find(meta.title)
+        if ref:
+            self.knowledge.save_settings(library_id, meta.imported_by.strip(), {"standard_number": ref[0].text})
+        return library_id
+
+    def knowledge_documents(self, *, include_archived: bool = False) -> list[dict[str, Any]]:
+        return self.knowledge.documents(include_archived=include_archived)
+
+    def update_library_document(self, library_id: str, changes: dict[str, Any]) -> None:
+        """Edited metadata, AI use on/off or archive: a new settings record (earlier ones are kept)."""
+        if "title" in changes and not str(changes["title"]).strip():
+            raise library.LibraryError(library.LibraryErrorCode.TITLE_REQUIRED)
+        self.knowledge.save_settings(library_id, session_author() or "-", changes)
+        if changes.get("archived"):
+            self.knowledge.remove_index(library_id)
+
+    def reindex_library_document(self, library_id: str) -> None:
+        self.knowledge.remove_index(library_id)
+
+    def documents_to_index(self) -> list[dict[str, Any]]:
+        return [d for d in self.knowledge.documents() if indexer.needs_indexing(d)]
+
+    def embedding_provider(self) -> OllamaProvider | None:
+        """The local embedding model for searching by meaning, or None (search then uses terms only)."""
+        settings = self.ai_settings()
+        if not settings.enabled or not settings.embedding_model.strip():
+            return None
+        try:
+            return OllamaProvider(settings.endpoint, settings.embedding_model, timeout_s=settings.timeout_s,
+                                  keep_alive="2m")
+        except AIError:
+            return None
+
+    def index_library(self, *, cancel: Callable[[], bool] = lambda: False,
+                      progress: Callable[[str, int, int], None] = lambda _title, _done, _total: None) -> list[str]:
+        """Read every document that still needs it (call off the UI thread); returns the statuses. Then
+        adds missing vectors when an embedding model is set. Can be cancelled and continued later."""
+        if self._store is None:
+            return []
+        statuses = []
+        for doc in self.documents_to_index():
+            if cancel():
+                break
+            title = doc["title"]
+            try:
+                statuses.append(indexer.index_document(
+                    doc["id"], knowledge=self.knowledge, repository=self._repo, store=self._store, ocr=self._ocr,
+                    cancel=cancel, progress=lambda done, total, t=title: progress(t, done, total)))
+            except Exception as exc:  # noqa: BLE001 - one unreadable document must not stop the others
+                self.knowledge.set_state(doc["id"], status=indexer.FAILED, page_count=doc["page_count"],
+                                         index_version=indexer.INDEX_VERSION, message=type(exc).__name__)
+                statuses.append(indexer.FAILED)
+        embedder = self.embedding_provider()
+        self.embedding_problem = None
+        if embedder is not None and not cancel():
+            try:
+                knowledge_search.embed_missing(self.knowledge, embedder, cancel=cancel,
+                                               progress=lambda n: progress("", n, 0))
+            except AIError as exc:
+                self.embedding_problem = exc.code
+        return statuses
+
+    def find_passages(self, query: str, *, library_ids: list[str] | None = None, limit: int = 20,
+                      cancel: Callable[[], bool] | None = None) -> Any:
+        """Search inside the documents (also those the AI may not use)."""
+        return knowledge_search.search(self.knowledge, query, provider=self.embedding_provider(),
+                                       library_ids=library_ids, ai_only=False, limit=limit, cancel=cancel)
+
+    def _knowledge_context(self, question: str, *, run: Any = None, part_code: str | None = None,
+                           commentary: bool = False, cancel: Callable[[], bool] | None = None) -> Any:
+        try:
+            return knowledge_answer.gather(question, knowledge=self.knowledge, repository=self._repo,
+                                           parts=self._parts, run=run, part_code=part_code,
+                                           embedder=self.embedding_provider(), commentary=commentary,
+                                           cancel=cancel)
+        except AICancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the knowledge base never stops an answer or an analysis
+            logging.getLogger(__name__).warning("knowledge look-up failed: %s", type(exc).__name__)
+            return knowledge_answer.Context()
 
     def search_library(self, query: str, limit: int = 50) -> list[library.LibraryHit]:
         return library.search(query, repository=self._repo, limit=limit)
@@ -324,9 +431,18 @@ class AnalysisService:
         if self._paths is None:
             raise RuntimeError("data folder not configured")
         provider = self.ai_provider()
+        run = self._repo.get_run(scope_run) if scope_run else None
+        context = self._knowledge_context(question.strip(), run=run, part_code=scope_part, cancel=cancel)
+        tr = Translator(language)
         with AssistantData(self._paths.database_file, language) as data, self._model_held(provider):
-            return assistant.ask(question, scope_part=scope_part, run_tool=data.run, provider=provider,
-                                 tr=Translator(language), cancel=cancel, history=history, scope_run=scope_run)
+            if (run is None and scope_part is None and context.passages
+                    and knowledge_answer.is_knowledge_question(question)):
+                return knowledge_answer.answer_from_documents(question.strip(), context, provider=provider, tr=tr,
+                                                              cancel=cancel)
+            answer = assistant.ask(question, scope_part=scope_part, run_tool=data.run, provider=provider,
+                                   tr=tr, cancel=cancel, history=history, scope_run=scope_run)
+            return knowledge_answer.extend(answer, context, question.strip(), provider=provider, tr=tr,
+                                           cancel=cancel)
 
     # -- 05K: stored AI commentary of an analysis ----------------------------------------------
     def run_commentaries(self, run_id: str) -> list[Any]:
@@ -375,9 +491,12 @@ class AnalysisService:
         provider = self.ai_provider()
         tr = Translator(language)
         question = tr.t("commentary.question")
+        context = self._knowledge_context(question, run=self._repo.get_run(run_id), commentary=True, cancel=cancel)
         with AssistantData(self._paths.database_file, language) as data, self._model_held(provider):
             answer = assistant.ask(question, scope_part=None, scope_run=run_id, run_tool=data.run,
                                    provider=provider, tr=tr, cancel=cancel, commentary=True)
+            answer = knowledge_answer.extend(answer, context, question, provider=provider, tr=tr, cancel=cancel,
+                                             commentary=True)
         self.last_commentary_answer = answer  # 05K: the full answer (rejected reply included) for the diagnosis
         digest = None
         if provider is not None:
@@ -394,8 +513,7 @@ class AnalysisService:
             origin=answer.origin, model=getattr(provider, "model", None), model_digest=digest,
             prompt_version=assistant.PROMPT_VERSION, program_version=__version__, question=question,
             text=answer.text, sections=answer.sections,
-            sources=[{"id": s.id, "kind": s.kind, "object_id": s.object_id, "label": s.label, "page": s.page}
-                     for s in answer.sources],
+            sources=_stored_sources(answer.sources, context, tr),
             settings={"context_tokens": settings.context_tokens, "threads": settings.threads,
                       "keep_alive": settings.keep_alive, "timeout_s": settings.timeout_s},
             author=author)

@@ -64,7 +64,7 @@ _SCOPED_RULES = (
     "readings: say in words that the order may change after verification. Possible causes are "
     "possibilities, never a diagnosis. Never write a JSON field name or a code inside a text.\n")
 SOURCE_DETERMINISTIC = "DETERMINISTIC"
-PROMPT_VERSION = "P5-2026-12-25.1"  # stored with every AI commentary; change when the prompt or schema changes
+PROMPT_VERSION = "06C-2026-12-25.1"  # stored with every AI commentary; change when the prompt or schema changes
 
 # 05K: what kind of answer the model gives; only "data" answers state facts about stored records
 KIND_CHAT, KIND_GENERAL, KIND_DATA, KIND_NO_DATA = "chat", "general", "data", "no_data"
@@ -795,8 +795,10 @@ def _note_title(note_id: str, tr: Translator) -> str:
 # P4: the default answer layout. The bubble shows the direct answer, a short measurement table, the
 # engineering commentary, the checks and the missing-data warning; the program's reasons, the cited
 # records and the engineering notes are in a collapsible part.
-MAIN_ORDER = ("status", "answer", "table", "assessment", "interpretation", "hypotheses", "checks", "missing", "uncertainties")
-DETAIL_ORDER = ("reasoning", "facts", "kb_causes", "kb_checks", "examples", "notes")
+MAIN_ORDER = ("status", "answer", "table", "assessment", "interpretation", "knowledge_ai", "knowledge_main",
+              "hypotheses", "checks", "missing", "uncertainties", "knowledge_none", "cases")
+# "knowledge": the quoted library passages (06C), folded away under "Sources used"
+DETAIL_ORDER = ("reasoning", "facts", "kb_causes", "kb_checks", "examples", "notes", "knowledge")
 
 
 def layout(sections: tuple[tuple[str, tuple[str, ...]], ...], tr: Translator,

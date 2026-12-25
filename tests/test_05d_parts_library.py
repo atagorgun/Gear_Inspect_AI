@@ -268,7 +268,7 @@ def test_migration_0007_is_additive_and_downgradable(s2_context):
     part = _part(service, revision="B")
     service.add_part_note(part.id, "n", author=AUTHOR)
     service.verify_part_value(service.set_part_value(part.id, "teeth", "31", author=AUTHOR).id, author=AUTHOR)
-    assert current_revision(ctx.engine) == head_revision() == "0009_ai_commentary"
+    assert current_revision(ctx.engine) == head_revision() == "0010_knowledge_base"
     new = {"part_value_checks", "part_notes"}
     before = {k: v for k, v in db_digest(ctx.paths.database_file).items() if k not in new | LATER | {"alembic_version"}}
     cfg = _alembic_config()

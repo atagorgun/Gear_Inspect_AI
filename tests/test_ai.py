@@ -42,6 +42,8 @@ class FakeOllama:
         self.error = "fail"  # 05K: the runtime's error text with a non-200 status
         self.chat_errors: list = []  # 05K: (status, text) for the next /api/chat requests, in order
         self.model_context: int | None = 32768  # P4: /api/show model_info.<arch>.context_length (None: not given)
+        self.embeds: list[dict] = []  # 06C: /api/embed requests
+        self.embedding = lambda text: [1.0 if "dressing" in text.lower() or "bileme" in text.lower() else 0.0, 1.0]
         self.shows: list[dict] = []  # P4: /api/show requests (kept apart from the chat requests)
         self.select = None  # 04G: reply to a selection request (default: the first two ids offered)
         fake = self
@@ -71,6 +73,10 @@ class FakeOllama:
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/embed":  # 06C: deterministic vectors
+                    fake.embeds.append(body)
+                    self._send({"embeddings": [fake.embedding(t) for t in body["input"]]})
+                    return
                 if self.path == "/api/show":  # P4: model details, as the real runtime gives them
                     fake.shows.append(body)
                     info = {"general.architecture": "qwen3"}

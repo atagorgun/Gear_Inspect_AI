@@ -1940,5 +1940,11 @@
   "library.field.standard_number": "Standard number",
   "library.field.brand": "Device brand (for manuals)",
   "settings.ai.embedding_model": "Search model (optional)",
-  "settings.ai.embedding_tip": "A local embedding model for searching documents by meaning. Left empty, word search is used."
+  "settings.ai.embedding_tip": "A local embedding model for searching documents by meaning. Left empty, word search is used.",
+  "aitest.rag": "Source-use test",
+  "aitest.rag_tip": "Measures search and the model's use of sources on synthetic test documents; your data is not touched.",
+  "aitest.rag_running": "Source-use test running…",
+  "aitest.rag_done": "Source-use test finished: {path}",
+  "aitest.rag_cancelled": "The test was cancelled.",
+  "aitest.rag_failed": "The test could not run: {reason}"
 }

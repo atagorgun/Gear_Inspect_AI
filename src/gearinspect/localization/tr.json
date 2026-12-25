@@ -1940,5 +1940,11 @@
   "library.field.standard_number": "Standart numarası",
   "library.field.brand": "Cihaz markası (kılavuzlar için)",
   "settings.ai.embedding_model": "Arama modeli (isteğe bağlı)",
-  "settings.ai.embedding_tip": "Yerel bir gömme (embedding) modeli; belgelerde anlamca arama sağlar. Boş bırakılırsa kelime araması kullanılır."
+  "settings.ai.embedding_tip": "Yerel bir gömme (embedding) modeli; belgelerde anlamca arama sağlar. Boş bırakılırsa kelime araması kullanılır.",
+  "aitest.rag": "Kaynak kullanımı testi",
+  "aitest.rag_tip": "Sentetik test belgeleriyle aramayı ve modelin kaynak kullanımını ölçer; verilerinize dokunmaz.",
+  "aitest.rag_running": "Kaynak kullanımı testi çalışıyor…",
+  "aitest.rag_done": "Kaynak kullanımı testi bitti: {path}",
+  "aitest.rag_cancelled": "Test iptal edildi.",
+  "aitest.rag_failed": "Test çalıştırılamadı: {reason}"
 }

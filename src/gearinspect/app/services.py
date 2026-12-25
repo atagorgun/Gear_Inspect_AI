@@ -383,7 +383,7 @@ class AnalysisService:
         try:
             provider = OllamaProvider(settings.endpoint, settings.model, timeout_s=settings.timeout_s,
                                       keep_alive=settings.keep_alive, context_tokens=settings.context_tokens,
-                                  threads=settings.threads)
+                                      threads=settings.threads)
         except AIError as exc:
             return AIStatus(False, "ollama", settings.endpoint, reason=exc.code)
         return provider.health()

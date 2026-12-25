@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, Signal
+from PySide6.QtCore import QTimer, QEasingCurve, QPropertyAnimation, Qt, Signal
 from PySide6.QtGui import (
     QCloseEvent,
     QKeySequence,
@@ -301,6 +301,10 @@ class SettingsPage(QWidget):
         ai_form.addRow(self.ai_endpoint_label, self.ai_endpoint)
         ai_form.addRow(self.ai_model_label, self.ai_model)
         ai_form.addRow(self.ai_vision_label, self.ai_vision_model)
+        self.ai_embedding_label, self.ai_embedding = QLabel(), QComboBox()  # 06C: optional, search by meaning
+        self.ai_embedding.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.ai_embedding.setMinimumContentsLength(16)
+        ai_form.addRow(self.ai_embedding_label, self.ai_embedding)
         # 05L: one limit per row (side by side they widened the page beyond small screens)
         ai_form.addRow(self.ai_timeout_label, self.ai_timeout)
         ai_form.addRow(self.ai_unload_label, self.ai_unload)
@@ -317,7 +321,8 @@ class SettingsPage(QWidget):
         ai_layout.addLayout(ai_form)
         ai_layout.addWidget(self.ai_unsaved)
         ai_layout.addLayout(ai_buttons)
-        for combo in (self.ai_model, self.ai_vision_model, self.ai_unload, self.ai_context, self.ai_threads):
+        for combo in (self.ai_model, self.ai_vision_model, self.ai_embedding, self.ai_unload, self.ai_context,
+                      self.ai_threads):
             combo.currentIndexChanged.connect(lambda _i: self._render_ai_unsaved())
         for box in (self.ai_enabled, self.ai_auto):
             box.toggled.connect(lambda _c: self._render_ai_unsaved())
@@ -573,6 +578,7 @@ class SettingsPage(QWidget):
         self.ai_threads.setCurrentIndex(max(self.ai_threads.findData(s.threads), 0))
         self.ai_auto.setChecked(s.auto_commentary)
         self._fill_models(s.model, s.vision_model)
+        self._fill_embedding(s.embedding_model)
         self._render_ai_unsaved()
 
     def _form_ai_settings(self) -> AISettings:
@@ -583,7 +589,8 @@ class SettingsPage(QWidget):
                           keep_alive=str(self.ai_unload.currentData()),
                           context_tokens=int(self.ai_context.currentData()),
                           threads=str(self.ai_threads.currentData()),
-                          auto_commentary=self.ai_auto.isChecked(), auto_commentary_set=True)
+                          auto_commentary=self.ai_auto.isChecked(), auto_commentary_set=True,
+                          embedding_model=str(self.ai_embedding.currentData() or ""))
 
     def ai_unsaved_changes(self) -> bool:
         """05K: the form differs from the saved settings (a change is used only after "Save")."""
@@ -606,6 +613,16 @@ class SettingsPage(QWidget):
             combo.setCurrentIndex(max(combo.findData(chosen), 0))
             combo.blockSignals(False)
         self._render_model_note()
+
+    def _fill_embedding(self, chosen: str) -> None:
+        names = [m.name for m in self._ai_models if not m.remote]
+        self.ai_embedding.blockSignals(True)
+        self.ai_embedding.clear()
+        self.ai_embedding.addItem("—", "")
+        for name in names + ([chosen] if chosen and chosen not in names else []):
+            self.ai_embedding.addItem(name, name)
+        self.ai_embedding.setCurrentIndex(max(self.ai_embedding.findData(chosen), 0))
+        self.ai_embedding.blockSignals(False)
 
     def select_ai_model(self, name: str, *, vision: bool = False) -> bool:
         combo = self.ai_vision_model if vision else self.ai_model
@@ -672,6 +689,7 @@ class SettingsPage(QWidget):
         if status is not None and status.models:
             self._ai_models = status.models
             self._fill_models(str(self.ai_model.currentData() or ""), str(self.ai_vision_model.currentData() or ""))
+            self._fill_embedding(str(self.ai_embedding.currentData() or ""))
         if error is not None or status is None:
             self._set_ai("settings.ai.unavailable", reason=type(error).__name__ if error else "?")
         elif status.available:
@@ -852,6 +870,8 @@ class SettingsPage(QWidget):
         self.ai_endpoint_label.setText(t("settings.ai.endpoint"))
         self.ai_model_label.setText(t("settings.ai.model"))
         self.ai_vision_label.setText(t("settings.ai.vision_model"))
+        self.ai_embedding_label.setText(t("settings.ai.embedding_model"))
+        self.ai_embedding.setToolTip(t("settings.ai.embedding_tip"))
         self.ai_timeout_label.setText(t("settings.ai.timeout"))
         self.ai_timeout.setToolTip(t("settings.ai.timeout_tip"))
         self.ai_unload_label.setText(t("settings.ai.unload"))
@@ -906,6 +926,7 @@ class MainWindow(QMainWindow):
         self.history = HistoryPage(tr, service)
         self.settings = SettingsPage(tr, data_dir, schema_version, service)
         self.library = LibraryPage(tr, service)
+        QTimer.singleShot(0, self.library.start_indexing)  # 06C: documents added earlier are read once
         self.drawings = DrawingsPage(tr, service)
         self.parts = PartsPage(tr, service)
         self.reference = ReferencePage(tr, service)
@@ -1215,6 +1236,8 @@ class MainWindow(QMainWindow):
         self.commentary_queue.wait()
         self.reference.upload.cancel()
         self.reference.upload.wait()
+        self.library.cancel_tasks()
+        self.library.wait_for_tasks()
         if self.settings.ai_test_dialog is not None:
             self.settings.ai_test_dialog.shutdown()
         self.settings.wait_for_tasks()

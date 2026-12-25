@@ -299,7 +299,7 @@ def extend(answer: assistant.AssistantAnswer, context: Context, question: str, *
     cited = sources_of(context.passages, tr)
     main, details = assistant.layout(frozen, tr, assistant._main_also(question))  # noqa: SLF001
     text = assistant.compose([(k, list(v)) for k, v in frozen if k in (*assistant.MAIN_ORDER,
-                                                                          *assistant.DETAIL_ORDER)], tr)
+                                                                       *assistant.DETAIL_ORDER)], tr)
     model = getattr(provider, "model", None)
     origin = f"AI:{model}" if standalone and statements else answer.origin
     return replace(answer, text=text, sections=frozen, main_text=main, details_text=details,

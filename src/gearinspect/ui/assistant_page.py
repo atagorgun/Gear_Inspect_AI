@@ -31,12 +31,13 @@ from PySide6.QtWidgets import (
 
 from gearinspect.ai.assistant import MAX_QUESTION, AssistantAnswer, QuestionError
 from gearinspect.ai.provider import AICancelled
-from gearinspect.ai.tools import DRAWING, PART, RUN, Source
+from gearinspect.ai.tools import DRAWING, LIBRARY, PART, RUN, Source
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 
 from .common import heading
 from .svg_icons import icon
+from .library import document_window
 from .tasks import BackgroundTask
 from .theme import tokens
 from .widgets import StateView
@@ -406,7 +407,7 @@ class AssistantPage(QWidget):
         self.origin.setText(self._origin_text(a))
         for source in a.sources:
             entry = QListWidgetItem(self._source_text(source))
-            entry.setData(Qt.ItemDataRole.UserRole, (source.kind, source.object_id))
+            entry.setData(Qt.ItemDataRole.UserRole, (source.kind, source.object_id, source.page or 1, source.region))
             entry.setToolTip(t("assistant.sources_tip"))
             self.sources.addItem(entry)
         log = ", ".join(f"{c.tool} ({self._call_status(c.status)})" for c in a.calls)
@@ -442,18 +443,21 @@ class AssistantPage(QWidget):
         parts = [f"[{s.id}]", t("assistant.source." + s.kind), s.label]
         if s.date:
             parts.append(s.date[:16].replace("T", " "))
-        if s.page is not None:
+        if s.page is not None and s.kind != LIBRARY:  # a document label names its page
             parts.append(t("assistant.tpl.page", page=s.page))
         return " · ".join(parts)
 
     def _open_source(self, entry: QListWidgetItem) -> None:
-        kind, object_id = entry.data(Qt.ItemDataRole.UserRole)
+        kind, object_id, page, region = entry.data(Qt.ItemDataRole.UserRole)
         if kind == RUN:
             self.open_run_requested.emit(object_id)
         elif kind == PART:
             self.open_part_requested.emit(object_id)
         elif kind == DRAWING:
             self.open_drawing_requested.emit(object_id)
+        elif kind == LIBRARY:  # 06C: the original document at the cited page
+            self.viewer_window = document_window(self, self._tr, self._service, object_id, page, region,
+                                                 entry.text())
 
     def _show(self, key: str, **kwargs: Any) -> None:
         self._message = (key, kwargs)

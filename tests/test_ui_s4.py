@@ -152,6 +152,7 @@ def test_library_page_import_and_search(window, pair):
     assert lib.import_selected() is None and "yetkinizi onaylamanız" in lib.message.text()
     lib.authorized.setChecked(True)
     assert lib.import_selected() is not None and lib.docs_table.rowCount() == 1
+    lib.wait_for_tasks()  # 06C: the text is read in the background
     lib.search_box.setText("GI-SYNTH-RULES-1")
     assert lib.search() == 1 and lib.hits_table.item(0, 2).text() == "1"
     lib.search_box.setText("yokyokyok")

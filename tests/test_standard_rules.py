@@ -11,6 +11,7 @@ import pytest
 from openpyxl import load_workbook
 
 from gearinspect.app import standard_rules as sr
+from gearinspect.app.backup import db_digest
 from gearinspect.app.config import DataPaths
 from gearinspect.app.services import AnalysisService, create_context
 from gearinspect.localization import Translator
@@ -261,3 +262,48 @@ def test_tab_and_rule_manager(nok_run, qapp, tmp_path, monkeypatch):
     panel.calculate.click()
     assert panel.error.isHidden() and panel.table.rowCount() == len(service.standard_checks(run_id)[0].rows) > 0
     assert "Test Engineer" in panel.meta.text()
+
+
+def test_a_data_folder_of_the_previous_version_opens_unchanged(tmp_path):
+    """Revision 0010 (build 88) -> 0011: every stored row stays identical, a backup is made first, and a
+    restored backup holds the same records. No document has to be uploaded again."""
+    from test_05c_drawings_page import _alembic
+
+    paths = DataPaths(tmp_path / "data")
+    ctx = create_context(paths)
+    service = AnalysisService(ctx.repository, paths)
+    (tmp_path / "nok.pdf").write_bytes(render(scenario("nok", "tr")))
+    first = service.analyze_pdf(tmp_path / "nok.pdf").run
+    second = service.correct_value(str(first.id), first.observations[0].id, raw_value="9,6", raw_unit="µm",
+                                   decimal_separator=",", author="Test Engineer", reason="synthetic")
+    part = service.create_part("SYN-0001", author="Test Engineer", name="Synthetic gear")
+    service.link_report(str(second.id), part.id, author="Test Engineer", accept_mismatch=True, reason="test")
+    service.add_part_note(part.id, "synthetic note", author="Test Engineer")
+    service.set_run_labels(str(second.id), ["Line 2"], author="Test Engineer")
+    service.comment_on_run(str(second.id), "tr", trigger="MANUAL", author="Test Engineer")
+    _alembic(ctx.engine, "downgrade", "0010_knowledge_base")
+    ctx.engine.dispose()
+
+    def stored():
+        return {t: d for t, d in db_digest(paths.database_file).items() if t != "alembic_version"}
+
+    before = stored()
+    assert not {"standard_rules", "standard_checks"} & set(before) and before["library_settings"] is not None
+    originals = {f: f.read_bytes() for f in paths.root.rglob("*.pdf")}
+    ctx = create_context(paths)
+    service = AnalysisService(ctx.repository, paths)
+    after = stored()
+    assert {t: after[t] for t in before} == before and originals
+    assert set(after) - set(before) == {"standard_rules", "standard_checks"}
+    assert all(f.read_bytes() == data for f, data in originals.items())
+    assert list(paths.root.rglob("*_before_upgrade_from_0010_knowledge_base.db"))
+    assert ctx.repository.get_run(first.id) == first and ctx.repository.get_run(second.id) == second
+    # new features work on the old records, and a backup of the upgraded folder restores all of it
+    rule = activate(service)
+    service.check_by_standard(str(second.id), rule.sha256, gear_type="SPUR_EXTERNAL", grade=5, inputs=GIVEN,
+                              author="Test Engineer")
+    result = service.create_backup()
+    assert service.verify_backup(result.path).ok
+    service.restore_backup(result.path, tmp_path / "restored")
+    assert db_digest(DataPaths(tmp_path / "restored").database_file) == db_digest(paths.database_file)
+    ctx.engine.dispose()

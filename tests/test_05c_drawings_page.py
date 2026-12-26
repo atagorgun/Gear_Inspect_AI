@@ -14,7 +14,6 @@ from gearinspect.app.pipeline import JobStatus
 from gearinspect.domain.enums import DrawingSection, ValueOrigin, VerificationState
 from gearinspect.domain.gear_data import effective_fields
 from gearinspect.persistence.database import _alembic_config, current_revision, head_revision, open_database
-from gearinspect.persistence.drawing_repository import DrawingRepository
 from gearinspect.persistence.parts_repository import PartRecordError
 from gearinspect.persistence.schema import analysis_runs, drawing_readings, drawing_reviews
 from test_04c_drawing_reader import SPUR_ROWS, drawing_pdf

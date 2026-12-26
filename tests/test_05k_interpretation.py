@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from decimal import Decimal
 
 import pytest
 from sqlalchemy.exc import DBAPIError

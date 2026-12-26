@@ -423,4 +423,3 @@ def test_start_analysis_does_not_link_a_report_of_another_part(s2_context, qapp)
     finally:
         window.wait_for_tasks()
         window.close()
-

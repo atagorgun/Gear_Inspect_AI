@@ -13,7 +13,7 @@ import pytest
 
 from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import DeviceVerdict, Flank, ReasonCode, Verdict, VerificationState
-from gearinspect.domain.models import NOMINAL_ONLY_POLICY, CoverageSpec
+from gearinspect.domain.models import NOMINAL_ONLY_POLICY
 from gearinspect.domain.quantities import Quantity, QuantityError, parse_decimal
 from gearinspect.parsers.base import UnsupportedCode, UnsupportedDocument
 from gearinspect.parsers.blocked_vendor import (

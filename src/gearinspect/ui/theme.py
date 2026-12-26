@@ -13,7 +13,7 @@ without a parent used to take the dark system palette). Only a light theme exist
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import Qt

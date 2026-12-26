@@ -317,6 +317,7 @@ archive_records = Table(
     Index("ix_archive_records_object", "object_type", "object_id"),
 )
 
+
 def _ref_table(name: str, *columns: object) -> Table:  # 0008 (05G)
     return Table(name, metadata, Column("id", String(36), primary_key=True),
                  Column("created_at", String(40), nullable=False), *columns)

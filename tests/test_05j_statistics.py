@@ -4,7 +4,6 @@ kept apart (T25, T26). SYNTHETIC only."""
 from __future__ import annotations
 
 import os
-from dataclasses import replace
 from decimal import Decimal
 
 import pytest

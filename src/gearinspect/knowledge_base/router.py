@@ -144,8 +144,8 @@ _ONE_ANALYSIS = re.compile(  # asks about one report without saying which
     r"kritik\s+(?:\d+\s+)?(?:ölçüm|değer|sonuç)|critical\s+(?:\d+\s+)?(?:measurement|value|result)|hangi diş\w*|"
     r"which (?:tooth|teeth)|\bbu (?:rapor|parça|ölçüm|analiz)\w*\W+(?:\w+\W+){0,3}(?:neden|niye|niçin)|"
     r"why (?:is|was) this (?:part|report|gear)", re.IGNORECASE)
-_SEVERAL = re.compile(r"hangi (?:parça|rapor|analiz)|analizler|raporlar\b|raporları|parçalar|\bkaç\b|bütün|tüm|which (?:part|report|"
-                      r"analys)|analyses|reports|parts|how many|\ball\b", re.IGNORECASE)
+_SEVERAL = re.compile(r"hangi (?:parça|rapor|analiz)|analizler|raporlar\b|raporları|parçalar|\bkaç\b|bütün|tüm|"
+                      r"which (?:part|report|analys)|analyses|reports|parts|how many|\ball\b", re.IGNORECASE)
 _NAMES_ONE = re.compile(r"\.pdf\b|\b(?=[\w\-./]*\d)(?=[\w\-./]*[A-Za-zÇĞİÖŞÜçğıöşü\-])[\w\-./]{4,}", re.IGNORECASE)
 
 

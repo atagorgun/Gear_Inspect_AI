@@ -1300,5 +1300,3 @@ class PartsPage(QWidget):
         self._render_list()
         if self._selected:
             self._render_card()
-
-

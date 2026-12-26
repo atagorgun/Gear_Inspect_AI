@@ -9,7 +9,6 @@ not installed. All documents are SYNTHETIC.
 from __future__ import annotations
 
 import sys
-import uuid
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path

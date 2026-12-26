@@ -258,6 +258,54 @@ def _checks(report: Report, data_dir: Path) -> None:
         mode = "FTS5" if service.library_uses_fts() else "LIKE fallback"
         return f"{len(hits)} hit(s), page {hits[0].page_index + 1}, {mode}"
 
+    def standard_rules() -> str:
+        """The rule engine with the invented example rule (no rule of a real standard is shipped)."""
+        from . import standard_rules as sr
+
+        service = state["service"]
+        run = next(r for r in state["runs"] if r.scoped_verdict.verdict.value == "NOK")
+        added = service.standard_rules.import_file(sr.template(), author="self-test")
+        service.standard_rules.approve(added.rule.sha256, author="self-test", confirmed=True)
+        check = service.check_by_standard(str(run.id), added.rule.sha256, gear_type="SPUR_EXTERNAL", grade=5,
+                                          inputs={"mn": "2.5", "d": "100"}, author="self-test")
+        if check.verdict != "NOK" or not check.rows:
+            raise AssertionError(f"unexpected standard check {check.verdict}")
+        return f"synthetic rule approved and used, {len(check.rows)} rows"
+
+    def ai_servers() -> str:
+        """Every server protocol loads, certificates are checked, the key store works. No server is contacted:
+        the only address is a closed port of this computer, which must end as "not reachable"."""
+        from dataclasses import replace
+
+        from gearinspect.ai import profiles, remote
+        from gearinspect.ai.http_client import tls_context
+        from gearinspect.ai.provider import AIError
+
+        from . import secret_store
+
+        if not tls_context().check_hostname:
+            raise AssertionError("certificates are not checked")
+        name = f"selftest/{os.getpid()}"
+        try:
+            kept = secret_store.save(name, "self-test-value", host="127.0.0.1")
+            key = secret_store.load(name, host="127.0.0.1")
+        finally:
+            secret_store.delete(name)
+        if key != "self-test-value" or secret_store.exists(name):
+            raise AssertionError("key store does not give back or delete a key")
+        for kind in profiles.KINDS:
+            profile = profiles.check(replace(profiles.new_profile(kind, "self-test"), model="none", timeout_s=5.0,
+                                             place=profiles.LOCAL, base_url="http://127.0.0.1:9"))
+            try:
+                remote.build(profile, key).generate_json("s", "q", {"type": "object", "properties": {}})
+            except AIError as exc:
+                if exc.code != "AI_UNREACHABLE":
+                    raise
+            else:
+                raise AssertionError(f"{kind}: an answer without a server")
+        return (f"{len(profiles.KINDS)} server types, {len(profiles.PROTOCOLS)} protocols; "
+                f"key store: {'Windows Credential Manager' if kept else 'this session only'}")
+
     def gui() -> str:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6.QtWidgets import QApplication
@@ -288,7 +336,7 @@ def _checks(report: Report, data_dir: Path) -> None:
     for name, fn in (("resources", resources), ("database", database), ("examples", examples),
                      ("page_rendering", rendering), ("correction", correction), ("excel_export", excel),
                      ("ocr", ocr), ("explanation", explanation), ("drawings", drawings), ("library", library),
-                     ("gui", gui)):
+                     ("standard_rules", standard_rules), ("ai_servers", ai_servers), ("gui", gui)):
         if not _run(report, name, fn) and name in ("database",):
             break
     if "ctx" in state:

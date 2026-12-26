@@ -24,7 +24,7 @@ from gearinspect.domain.enums import (
     VerificationState,
     Verdict,
 )
-from gearinspect.parsers.base import UnsupportedCode, UnsupportedDocument
+from gearinspect.parsers.base import UnsupportedCode
 from gearinspect.parsers.klingelnberg import KlingelnbergAdapter
 from gearinspect.parsers.pdf_text import extract_text
 from gearinspect.parsers.registry import detect

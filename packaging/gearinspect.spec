@@ -73,6 +73,13 @@ hiddenimports = [
     "gearinspect.ai.assistant",
     "gearinspect.app.assistant_data",
     "gearinspect.app.selftest",
+    "gearinspect.app.assistant_flow",
+    "gearinspect.app.run_comparison",
+    "gearinspect.app.secret_store",
+    "gearinspect.app.standard_rules",
+    "gearinspect.ai.http_client",
+    "gearinspect.ai.remote",
+    "gearinspect.reporting.report_sheets",
     # SVG icons (Lucide) are rendered with QtSvg
     "PySide6.QtSvg",
 ]

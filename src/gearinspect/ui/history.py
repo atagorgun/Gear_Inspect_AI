@@ -52,7 +52,7 @@ from .art_widgets import EmptyOverlay
 from . import param_display
 from .common import FINAL_TONE, NUMERIC_TONE, device_info_text, distance_text, drawing_summary_text, \
     final_tooltip, heading, item, layer_counts_text, layer_verdict_text, layers_text, limits_text, \
-    feedback_text, numeric_summary_text, percent, requirement_text, tone_item
+    method_text, feedback_text, numeric_summary_text, percent, requirement_text, tone_item
 from .gear_view import (
     GEAR_COLUMNS,
     NO_VALUE as _NO_VALUE,
@@ -963,7 +963,7 @@ class HistoryPage(QWidget):
         bbox = ev.bbox
         region = f"{bbox.x0}, {bbox.y0} – {bbox.x1}, {bbox.y1}" if bbox else "—"
         self.evidence_text.setText(t("evidence.gear", page=ev.page_index + 1, region=region,
-                                     text=ev.original_text, method=ev.extraction_method,
+                                     text=ev.original_text, method=method_text(self._tr, ev.extraction_method),
                                      readings=readings, origin=t("origin." + f.origin.value),
                                      state=t("state." + f.verification_state.value)))
         if not self._show_evidence(evidence_dict(ev)):
@@ -1032,8 +1032,8 @@ class HistoryPage(QWidget):
         bbox = ev.get("bbox")
         region = (f"{bbox['x0']}, {bbox['y0']} – {bbox['x1']}, {bbox['y1']}" if bbox else "—")
         self.evidence_text.setText(t("evidence.info", page=ev["page_index"] + 1, region=region,
-                                     text=ev["original_text"], method=ev["extraction_method"],
-                                     state=o["verification_state"]))
+                                     text=ev["original_text"], method=method_text(self._tr, ev["extraction_method"]),
+                                     state=t("state." + o["verification_state"])))
         if not self._show_evidence(ev):
             self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))
 
@@ -1046,7 +1046,7 @@ class HistoryPage(QWidget):
         bbox = ev.get("bbox")
         region = (f"{bbox['x0']}, {bbox['y0']} – {bbox['x1']}, {bbox['y1']}" if bbox else "—")
         self.evidence_text.setText(t("evidence.requirement", page=ev["page_index"] + 1, region=region,
-                                     text=ev["original_text"], method=ev["extraction_method"],
+                                     text=ev["original_text"], method=method_text(self._tr, ev["extraction_method"]),
                                      state=t("state." + req["verification_state"])))
         if not self._show_evidence(ev):
             self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))

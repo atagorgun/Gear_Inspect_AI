@@ -821,3 +821,13 @@ engineer notes), are marked as options, and never become instructions.
   comment must name the model that wrote it.
 - An internal address does not prove that data stays in the company. The program says so and does not
   claim it.
+
+## 2026-12-26 — Final round: further implementation decisions
+- **Standard rules are data.** The user allowed only accessible, permitted and verified rules. None was
+  available, so none is included; the entry, the check with examples and the approval are the deliverable.
+- A standard calculation is a separate fifth result, bound to one analysis version.
+- A search (embedding) model never runs at an external service; image reading stays on this computer.
+- Automatic comments are not sent to a server whose profile asks for approval.
+- The program never picks an analysis for the user; it asks.
+- Version 0.4.0, not 1.0: independent validation (S7) is open.
+- Tesseract stays outside the package. Windows CI installs it in a separate job to test the readers with it.

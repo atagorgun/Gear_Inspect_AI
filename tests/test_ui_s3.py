@@ -60,7 +60,9 @@ def test_ocr_status_is_read_in_background(qapp, s2_context, tmp_path, engine):
         if engine:
             assert "5.3.4-fake" in text and "deu, eng, tur" in text
         else:
-            assert "OCR_ENGINE_NOT_FOUND" in text and "Metin katmanlı PDF'ler normal" in text
+            assert "Tesseract bulunamadı" in text and "OCR_ENGINE" not in text
+            assert page.ocr_status.toolTip() == "OCR_ENGINE_NOT_FOUND"
+            assert "Metin katmanlı PDF'ler normal" in text
     finally:
         w.close()
 

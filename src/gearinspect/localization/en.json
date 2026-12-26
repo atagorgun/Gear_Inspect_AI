@@ -2318,5 +2318,16 @@
   "aisend.place.LOCAL": "A model on this computer.",
   "assistant.which.lead": "Which analysis do you mean? Choose it in the Scope list above and ask again, or type the file name.",
   "assistant.which.none": "There is no stored analysis yet. Analyse a report first.",
-  "assistant.section.recent_runs": "Newest analyses"
+  "assistant.section.recent_runs": "Newest analyses",
+  "evidence.method.text": "PDF text",
+  "evidence.method.ocr": "OCR",
+  "evidence.method.fixture": "synthetic demo",
+  "ocr.reason.OCR_ENGINE_NOT_FOUND": "Tesseract was not found",
+  "ocr.reason.OCR_NOT_CONFIGURED": "OCR is off in this installation",
+  "ocr.reason.OCR_LANGUAGE_MISSING": "a language file is missing",
+  "ocr.reason.OCR_CONFIGURED_PROGRAM_NOT_FOUND": "the chosen tesseract.exe is not there",
+  "ocr.reason.OCR_ENGINE_NOT_STARTED": "Tesseract could not be started",
+  "ocr.reason.OCR_ENGINE_FAILED": "Tesseract reported an error",
+  "ocr.reason.OCR_TIMEOUT": "Tesseract did not answer in time",
+  "ocr.reason.other": "an unexpected error"
 }

@@ -51,7 +51,7 @@ from gearinspect.persistence.parts_repository import PartRecordError
 from .art_widgets import EmptyOverlay
 from . import param_display
 from .analysis_filters import ArchiveDialog
-from .common import heading, item, requirement_text
+from .common import heading, item, method_text, requirement_text
 from .dialogs import GearValueDialog, ReviewDialog
 from .gear_view import (
     GEAR_COLUMNS,
@@ -645,12 +645,12 @@ class DrawingsPage(QWidget):
         state = (gear or req).verification_state.value  # type: ignore[union-attr]
         if gear is not None:
             self.evidence_text.setText(t("evidence.gear", page=ev.page_index + 1, region=region,
-                                         text=ev.original_text, method=ev.extraction_method,
+                                         text=ev.original_text, method=method_text(self._tr, ev.extraction_method),
                                          readings=" | ".join(gear.readings) if gear.readings else "—",
                                          origin=t("origin." + gear.origin.value), state=t("state." + state)))
         else:
             self.evidence_text.setText(t("evidence.requirement", page=ev.page_index + 1, region=region,
-                                         text=ev.original_text, method=ev.extraction_method,
+                                         text=ev.original_text, method=method_text(self._tr, ev.extraction_method),
                                          state=t("state." + state)))
         d = evidence_dict(ev)
         if not self._show_page(d["document_id"], d["page_index"], d.get("bbox"), d.get("rotation", 0)):

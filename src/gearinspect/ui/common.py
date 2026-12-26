@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QLabel, QTableWidgetItem
 
 from gearinspect.domain import notation
 from gearinspect.domain.quantities import Quantity
-from gearinspect.localization import unit_numbers
+from gearinspect.localization import Translator, unit_numbers
 
 
 # 05L: Turkish screens show decimal numbers with a comma (decision 2026-12-22). This is display
@@ -47,6 +47,19 @@ def num_units(text: str) -> str:
 def percent(value: object, language: str | None = None) -> str:
     """"%85" in Turkish, "85%" in English."""
     return f"%{value}" if (language or _number_language) == "tr" else f"{value}%"
+
+
+def method_text(tr: Translator, method: str) -> str:
+    """How a value was read, in words (the stored method name is for the records)."""
+    for prefix, key in (("PDF_TEXT", "text"), ("OCR", "ocr"), ("SYNTHETIC", "fixture")):
+        if method.startswith(prefix):
+            return tr.t("evidence.method." + key)
+    return method
+
+
+def ocr_reason(tr: Translator, code: str) -> str:
+    key = f"ocr.reason.{code}"
+    return tr.t(key if tr.has(key) else "ocr.reason.other")
 
 
 def heading(label: QLabel) -> QLabel:

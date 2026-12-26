@@ -142,3 +142,11 @@ Inserted after 04F, before P3, which still waits (`tasks/04g_analysis_verificati
 - the Gleason assessment.
 
 Same branch and PR (#25). The commits are labelled "P4"; this is not the package P4 in the table above.
+
+## Final round, version 0.4.0 (user request 2026-12-26)
+Done: AI providers and company servers, 06C.2, answer shapes, standard rules as data, workbook and screen review,
+upgrade and backup check, user guide. S7 remains open: independent validation of the readers, engineer sign-off,
+test on a clean company computer, code signing, licence notices for a bundled Tesseract.
+
+After this round, on the user's request only: bug fixes, new report layouts from real samples (04D-2/3/4), rules
+entered by an engineer, adapters for Bedrock or Entra ID if the company needs them.

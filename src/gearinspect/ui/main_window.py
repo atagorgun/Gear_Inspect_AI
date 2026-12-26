@@ -70,7 +70,7 @@ from gearinspect.parsers.klingelnberg import PARSER_VERSION as KLINGELNBERG_READ
 
 from .ai_profiles import Approver, ProfileDialog
 from .branding import CREDITS
-from .common import heading, set_number_language
+from .common import heading, ocr_reason, set_number_language
 from .history import HistoryPage
 from .home_page import HomePage
 from .svg_icons import icon
@@ -586,21 +586,24 @@ class SettingsPage(QWidget):
         self.ocr_auto.setEnabled(program is not None)
 
     def _ocr_done(self, status: Any, error: Any) -> None:
+        code = type(error).__name__ if error is not None else "OCR_NOT_CONFIGURED" if status is None else \
+            "; ".join(filter(None, (status.reason, status.configured_unusable)))
+        self.ocr_status.setToolTip(code)  # the exact code, for a support question
         if error is not None or status is None:
-            self._set_ocr("settings.ocr.unavailable", reason=type(error).__name__ if error else "OCR_NOT_CONFIGURED")
+            self._set_ocr("settings.ocr.unavailable", reason=ocr_reason(self._tr, code))
         elif status.available:
             self._set_ocr("settings.ocr.available", version=status.version or "?",
                           languages=", ".join(status.languages), program=str(status.program))
             if status.configured_unusable:
                 self._set_ocr("settings.ocr.available_fallback", version=status.version or "?",
                               languages=", ".join(status.languages), program=str(status.program),
-                              reason=status.configured_unusable)
+                              reason=ocr_reason(self._tr, status.configured_unusable))
         else:
-            reason = status.reason or "?"
+            reason = ocr_reason(self._tr, status.reason or "")
             if status.missing_languages:
                 reason += " (" + ", ".join(status.missing_languages) + ")"
             if status.configured_unusable:
-                reason += "; " + status.configured_unusable
+                reason += "; " + ocr_reason(self._tr, status.configured_unusable)
             self._set_ocr("settings.ocr.unavailable", reason=reason)
 
     def _set_ocr(self, key: str, **kw: str) -> None:

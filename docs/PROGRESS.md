@@ -1817,3 +1817,27 @@ documents showed two faults in build 87, now fixed:
 Also: a document sentence may not say what the report's reference standard is; more absence wordings are
 dropped; a sourced answer names source and page under it; long file names are cut on the assistant page.
 Checks: 3.12 → 1442 passed, 1 skipped; 3.13 → 1443 passed. No real model or library was run here.
+
+## 2026-12-26 — Final round, version 0.4.0
+Branch `claude/gallant-maxwell-v0pkar`, PR #26. Schema 0011 (additive). No new dependency. Content: `CHANGELOG.md`;
+limits: `docs/KNOWN_LIMITATIONS.md`; decisions: `docs/DECISIONS.md` (2026-12-26).
+
+Checks (development computer, Linux):
+- `QT_QPA_PLATFORM=offscreen <python> -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`, run as four
+  parallel parts: 3.12 → 1607 passed, 2 skipped; 3.13 → 1608 passed, 1 skipped (PyInstaller, Windows-only parts).
+- Authorised public samples read again: identical to the recorded results; no wrong value, no false OK.
+- A data folder written by build 88 with its own code was opened: every row and file identical, backup made,
+  search, Excel, backup and restore work.
+- 2400-row report: analysis 3.8 s, opening 1.9 s, Excel 4.5–4.9 s; 30 re-openings without memory growth.
+- Screens viewed at 1280×720, 1366×768, 1920×1080 (dark) and 150 % scaling; workbook viewed page by page.
+
+**Mock only:** Claude, OpenAI, compatible servers, gateway, proxy, certificate. **Not run at all:** a real chat or
+embedding model, a real book or standard, a real standard rule. The `rag_check` file the user attached did not
+arrive.
+
+Windows CI run 89 (commit 06b4e20): the new OCR job failed in two tests. One test expected no Tesseract on the
+computer and is now isolated from the installed one. In the other, Tesseract 5.5.3 does not read a coloured digit
+of the synthetic P65 sheet: the cell is flagged and stays empty, which is the safe result. The test still
+demands that no wrong value appears, and marks the missing reading as an expected failure on Windows only.
+
+Gate: **BLOCKED** until the user's Windows test with the real model and library. S7 (validation) is open.

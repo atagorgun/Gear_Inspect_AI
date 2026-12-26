@@ -331,6 +331,8 @@ def test_discovery_order_prefers_env_then_bundled(tmp_path, monkeypatch):
 def test_missing_engine_is_reported(tmp_path, monkeypatch):
     monkeypatch.setenv(ENV_VAR, str(tmp_path / "nope.exe"))
     monkeypatch.setenv("PATH", str(tmp_path))
+    for var in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):  # Windows: a really installed Tesseract
+        monkeypatch.setenv(var, str(tmp_path))
     status = OcrProvider(install_dir=tmp_path).status()
     assert not status.available and status.reason == "OCR_ENGINE_NOT_FOUND"
 

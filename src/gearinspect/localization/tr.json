@@ -2318,5 +2318,16 @@
   "aisend.place.LOCAL": "Bu bilgisayardaki bir model.",
   "assistant.which.lead": "Hangi analizi kastediyorsunuz? Üstteki Kapsam listesinden seçip sorunuzu yeniden sorun ya da dosya adını yazın.",
   "assistant.which.none": "Henüz kayıtlı bir analiz yok. Önce bir rapor analiz edin.",
-  "assistant.section.recent_runs": "Son analizler"
+  "assistant.section.recent_runs": "Son analizler",
+  "evidence.method.text": "PDF metni",
+  "evidence.method.ocr": "OCR",
+  "evidence.method.fixture": "sentetik demo",
+  "ocr.reason.OCR_ENGINE_NOT_FOUND": "Tesseract bulunamadı",
+  "ocr.reason.OCR_NOT_CONFIGURED": "OCR bu kurulumda kapalı",
+  "ocr.reason.OCR_LANGUAGE_MISSING": "dil dosyası eksik",
+  "ocr.reason.OCR_CONFIGURED_PROGRAM_NOT_FOUND": "seçilen tesseract.exe yerinde yok",
+  "ocr.reason.OCR_ENGINE_NOT_STARTED": "Tesseract başlatılamadı",
+  "ocr.reason.OCR_ENGINE_FAILED": "Tesseract hata verdi",
+  "ocr.reason.OCR_TIMEOUT": "Tesseract zamanında yanıt vermedi",
+  "ocr.reason.other": "beklenmeyen bir hata"
 }

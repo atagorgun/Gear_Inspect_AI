@@ -405,7 +405,9 @@ class AssistantPage(QWidget):
     def _add_answer(self, a: AssistantAnswer, title: str) -> None:
         t = self._tr.t
         # only an answer the model did not give says so under it; the rest is in the sources panel
-        caption = "" if a.origin.startswith("AI:") or a.kind in ("documents", "definition", "previous") else self._origin_text(a)
+        said = a.origin.startswith("AI:") or a.kind in ("documents", "definition", "previous") \
+            or any(key == "status" for key, _text in a.sections)  # the answer itself opens with the reason
+        caption = "" if said else self._origin_text(a)
         tables = {key: (header, rows) for key, header, rows in a.tables}
         if tables and a.main_text:
             column = self._add_table_bubble(a, tables, title, caption)

@@ -78,3 +78,19 @@ out or shortened.
   no evidence. Applied at search time, so existing indexes need no rebuild.
 - `answer.check_support`: quote in passage, no other source named, no absence claim, parameters in passage.
 - `app/rag_check.py`: eleven measures (synthetic) and the library mode; reports in `logs/`, never uploaded.
+
+## 06C.2 — reading and quotes (2026-12-26)
+- Index version 2, built again from the stored files in the background; no new upload.
+- Two-column pages are read column by column; repeated heads and page numbers are removed; clauses are split at
+  their numbers and keep their parent; formula and table passages are kept whole and flagged.
+- The program numbers the sentences of a passage. The model cites a number and the program fetches the quote, so a
+  quote cannot be invented. One retry, then the source text itself is shown.
+- A national adoption (for example a DIN EN ISO number) is a candidate for the named standard and is called so.
+- Pages without text can be read again. Possible duplicates are shown, never deleted.
+- The source check counts an empty result as a failure.
+
+## Answer shapes (2026-12-26)
+Definition, comparison of two parameters, reasons of a verdict, top measurements, flanks, teeth, production
+checks, comparison with the previous analysis of the part, detailed comment. The program writes numbers and
+tables from the records; the model selects findings or, if allowed, adds a checked assessment of its own.
+A question about "the report" without a chosen analysis is answered with a question.

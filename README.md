@@ -1,13 +1,28 @@
-# GearInspect AI | Dişli ölçüm asistanı
+# GearInspect AI | Dişli ölçüm denetim asistanı
 
-This repository contains the design specifications, implementation tasks and the code of **S1 (foundation), S2 (PDF import, evidence, report-limit verdict, Excel export), S3 (offline OCR fallback, scoped TR/EN/DE vocabulary, optional local AI on localhost) and S4 (drawing requirements as a separate scope, rule registry with an isolated synthetic rule set, achieved grade, local reference library with full-text search)** in `src/gearinspect`. Only the invented SYNTHETIC test format GI-SYNTH-1 can be read; real Klingelnberg/Gleason PDFs are detected and rejected as unsupported (`VENDOR_TEMPLATE_NOT_VALIDATED`) until authorized samples validate a reader. No real standard rule is implemented (the validated rule registry is empty until licensed, edition-specific, engineer-validated sources exist); only the invented SYNTHETIC drawing format GI-SYNTH-DRW-1 can be read. Version: design baseline 0.1, code 0.3.0 (`gearinspect.__version__`). Working name is provisional. Documentation is in English for the coding agent; the application is Turkish/English. No actual measurement reports, model weights or standards are bundled; `examples/` holds only SYNTHETIC PDFs (reports, scanned reports, drawings). The Windows program (`GearInspect.exe`) is built by GitHub Actions and is never committed.
+Windows-first desktop program that reads gear measurement reports, compares the measured values with the printed
+limits, shows the source of every value and exports the result to Excel. Turkish and English. Decision support only:
+it never releases a part, and the device's, the program's and the person's verdict stay separate.
 
-## Start here (Türkçe)
-1. ZIP dosyasını boş bir klasöre çıkar. `GearInspectAI` klasörünü aç.
-2. Claude Code'un kurulu ve yetkili olduğu geliştirme bilgisayarında bu klasörde terminal aç. `claude` komutuyla oturumu başlat (kurulum ve erişim henüz yoksa önce kendi ortamında kur).
-3. `START_PROMPT_TR.md` içindeki metni Claude Code'a gönder. İlk görev yalnızca temel altyapıdır.
-4. Claude Code'un rapor ettiği testleri ve çalıştırma talimatını kontrol et. Ardından `tasks/02_pdf_and_verdict.md` görevini açıkça başlat. Gerçek örnek PDF elde edilince okuyucu doğrulama kapısı tamamlanır.
-5. Her görev sonunda `docs/PROGRESS.md` güncellensin. Sorun yaşarsan çıktı ve hata mesajlarıyla dön; şirket belgelerini harici AI sistemlerine yükleme.
+**Version 0.4.0, test version.** The report and drawing readers are candidates without independent validation; read
+[`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) before using a result.
+
+| | State |
+|---|---|
+| Klingelnberg (DIN 3962 cylindrical, DIN 3965 bevel, one P65 layout), Gleason GAMA | read, candidate |
+| Höfler, Wenzel | no reader; real samples needed |
+| Drawings | gear data table and requirements, candidate |
+| Standards | calculation with a rule the company enters and approves; **no rule of a real standard included** |
+| AI (optional) | Ollama, LM Studio, llama.cpp; Claude API, OpenAI API and company servers after setup (mock-tested only) |
+| Network | none by default; only an AI server the user configures and confirms |
+
+No measurement report, standard, model weight or key is in this repository. `examples/` holds synthetic PDFs only.
+
+## Belgeler (Türkçe)
+- **Kullanım kılavuzu:** [PDF](docs/kilavuz/GearInspect_Kullanim_Kilavuzu.pdf) · [Markdown](docs/kilavuz/KULLANIM_KILAVUZU.md)
+- **IT biriminden istenecek bilgiler:** [`docs/IT_BILGI_LISTESI.md`](docs/IT_BILGI_LISTESI.md)
+- **Sürüm notları:** [`CHANGELOG.md`](CHANGELOG.md)
+- **Projeyi devralan geliştirici veya yapay zekâ:** önce [`HANDOVER.md`](HANDOVER.md), sonra [`CLAUDE.md`](CLAUDE.md)
 
 ## Windows programı (EXE) — Python gerekmez (Türkçe)
 Her `main` güncellemesinde ve her pull request'te GitHub Actions Windows paketini otomatik oluşturur, test eder ve indirilebilir ZIP olarak saklar (90 gün).
@@ -19,11 +34,11 @@ Her `main` güncellemesinde ve her pull request'te GitHub Actions Windows paketi
 4. ZIP'i örneğin `C:\Programlar\GearInspect` gibi bir klasöre **tamamen çıkarın** (ZIP içinden çalıştırmayın).
 
 **Çalıştırma**
-- `GearInspect.exe` dosyasına çift tıklayın. Konsol penceresi açılmaz, Python kurulu olması gerekmez, internet kullanılmaz.
+- `GearInspect.exe` dosyasına çift tıklayın. Konsol penceresi açılmaz, Python kurulu olması gerekmez. Program, siz bir yapay zekâ sunucusu tanımlamadıkça internete bağlanmaz.
 - İmzasız program olduğu için Windows SmartScreen "Windows bilgisayarınızı korudu" diyebilir: **Ek bilgi → Yine de çalıştır**.
-- Sürüm; pencere başlığında, alt durum çubuğunda ve **Ayarlar** sayfasında görünür (ör. `0.3.0 (build 12, 4fda762, 2026-12-17)`).
+- Sürüm; pencere başlığında, alt durum çubuğunda ve **Ayarlar** sayfasında görünür (ör. `0.4.0 (build 90, 1a2b3c4, 2026-12-26)`).
 - Örnek PDF'ler `examples\` klasöründedir: OK, NOK, INSUFFICIENT_DATA, REVIEW_REQUIRED × TR/EN/DE; `examples\scanned\` taranmış örnekler; `examples\drawings\` teknik resim + rapor çiftleri. Hepsi SENTETİKTİR, gerçek veri değildir. "Ölçüm PDF'i seç" penceresi ilk açılışta bu klasörü gösterir. Beklenen sonuçlar `examples\README.md` dosyasındadır.
-- İsteğe bağlı otomatik kontrol (PowerShell, program klasöründe): `.\GearInspect.exe --self-test --report selftest.json`. 11 denetim yapılır (Tesseract yoksa OCR denetimi bunu not eder, hata saymaz) ve sonuç `selftest.json` dosyasına yazılır. Bu denetim kayıtlı verilerinize dokunmaz.
+- İsteğe bağlı otomatik kontrol (PowerShell, program klasöründe): `.\GearInspect.exe --self-test --report selftest.json`. 13 denetim yapılır (Tesseract yoksa OCR denetimi bunu not eder, hata saymaz) ve sonuç `selftest.json` dosyasına yazılır. Bu denetim kayıtlı verilerinize dokunmaz.
 
 **Veriler ve güncelleme**
 - Kayıtlar program klasöründe değil, `%LOCALAPPDATA%\GearInspectAI\GearInspectAI_Data` klasöründedir: veritabanı, saklanan PDF'ler, `logs\gearinspect.log` ve `backups\`.
@@ -52,62 +67,22 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m gearinspect
 ```
 - Daha önce farklı sürümle oluşturulmuş bir `.venv` klasörü varsa önce silin (`Remove-Item -Recurse -Force .venv`), sonra yeniden oluşturun.
-- `pip install` adımı yalnızca geliştirme kurulumunda internetten paket indirir (PySide6-Essentials, SQLAlchemy, Alembic, pdfplumber, pypdfium2, openpyxl, pytest). Uygulamanın kendisi çalışırken ağ kullanmaz. Her sürüm güncellemesinden sonra (ör. 0.2.0 → 0.3.0) `pip install -e ".[dev]"` komutunu yeniden çalıştırın; böylece sürüm bilgisi ve paketler güncellenir. S4 yeni paket eklemez.
+- `pip install` adımı yalnızca geliştirme kurulumunda internetten paket indirir (PySide6-Essentials, SQLAlchemy, Alembic, pdfplumber, pypdfium2, openpyxl, pytest). Uygulamanın kendisi çalışırken ağ kullanmaz. Her sürüm güncellemesinden sonra `pip install -e ".[dev]"` komutunu yeniden çalıştırın; böylece sürüm bilgisi ve paketler güncellenir.
 - Seçenekler: `--lang en` (İngilizce açılış), `--data-dir D:\GearData` (veri klasörü), `--smoke-test` (pencereyi oluşturup hemen kapanır), `--self-test --report dosya.json`, `--version`.
 - Varsayılan veri klasörü: `%LOCALAPPDATA%\GearInspectAI\GearInspectAI_Data` (veya `GEARINSPECT_DATA_DIR` ortam değişkeni).
 - "Sentetik demo analizini çalıştır" düğmesi yalnızca belgelerdeki örnek test değerlerini kullanır; sonuçlar SENTETİK olarak işaretlenir.
 
-### S2: PDF analizi (yalnızca SENTETİK test biçimi)
-Hazır örnekler `examples/` klasöründedir. Ayrıca kendiniz sentetik test PDF'i üretebilirsiniz (gerçek veri değildir; var olan dosyanın üzerine yazmaz):
-```powershell
-.\.venv\Scripts\python.exe -m gearinspect.synthetic sentetik_nok_tr.pdf --scenario nok --language tr
-```
-Senaryolar: `ok`, `nok`, `disagreement` (cihaz ile program farklı), `missing` (zorunlu parametre eksik); diller: `tr`, `de`, `en`.
-- **Yeni analiz**: Önce ölçüm cihazı markasını seçin (Klingelnberg, Gleason, Höfler, Wenzel; varsayılan yok). Rapor yalnızca seçilen markanın okuyucusuyla okunur; başka bir markanın düzenindeki rapor `BRAND_MISMATCH` ile durur. Höfler ve Wenzel için henüz okuyucu yoktur (gerçek örnek görülmedi): analiz başlatılamaz, raporlar Referans Veri Arşivi'ne eklenebilir. Sonra "Ölçüm PDF'i seç" veya PDF'i sürükleyip bırakın, "Analizi başlat". İşlem arka planda çalışır; aşama gösterilir, "İptal" ile durdurulabilir (iptalde analiz kaydedilmez).
-- **Analizler**: Bir analiz ve satır seçin. Sağda kaynak kanıtı (sayfa, bölge, ham metin) ve PDF sayfasında kırmızı çerçeveli bölge görünür. "Değeri onayla…" / "Değeri düzelt…" yeni bir analiz sürümü oluşturur; önceki analiz değişmez. Ad beyana dayalıdır.
-- **Excel'e aktar…**: Rapor dilini (TR/EN) seçip XLSX kaydedin. Dosya kaydedildikten sonra karar kodları analizle karşılaştırılarak doğrulanır.
-- Desteklenmeyen dosyalar açık bir neden ile reddedilir: bilinmeyen biçim, yalnızca üretici adının geçtiği belgeler (makale, katalog), OCR ile de okunamayan veya OCR kurulu değilken taranmış PDF (`OCR kullanılamıyor`), şifreli/bozuk PDF.
-- Gerçek Klingelnberg sayfaları (04A) ve Gleason GAMA raporları (04B) düzenlerinden tanınır; bu okuyucular **aday** durumdadır (üretimde doğrulanmadı), sonuçlar her zaman incelemeye kalır. Aynı sayfadaki birden fazla GAMA raporu ayrı tutulur.
-- Sentetik PDF'ler Türkçe harfleri (ğ, ş, ı, İ) doğru çizen gömülü bir yazı tipi (Liberation Sans, SIL OFL 1.1) kullanır.
+### Örnekler ve komut satırı
+- `examples/`: sentetik raporlar (OK, NOK, eksik veri, inceleme × TR/EN/DE), `scanned/` taranmış raporlar, `drawings/` resim ve rapor çiftleri. Beklenen sonuçlar `examples/README.md` dosyasındadır.
+- Yeni sentetik rapor: `python -m gearinspect.synthetic rapor.pdf --scenario nok --language tr`
+- Yeni sentetik resim: `python -m gearinspect.synthetic.drawing_generator resim.pdf --scenario stricter --language tr`
+- Yerel model karşılaştırması: `python -m gearinspect.ai.evaluate --model <model> --report sonuc.json`
+- Tesseract'ı pakete katmak: `packaging\build.py --tesseract-dir "C:\Program Files\Tesseract-OCR"`. Dil veya lisans dosyası eksikse paketleme durur. DLL lisans bildirimleri dağıtımdan önce toplanmalıdır (`docs/DEPENDENCIES.md`).
 
-### S3: Taranmış PDF (OCR) ve isteğe bağlı yerel yapay zekâ
-**OCR (Tesseract 5, çevrimdışı)**
-- Metin katmanı olan sayfalar her zaman doğrudan okunur; OCR yalnızca **metni olmayan sayfalarda** çalışır.
-- Tesseract kurulu değilse program normal çalışır; taranmış PDF "OCR kullanılamıyor" nedeniyle reddedilir. Durum **Ayarlar → Taranmış PDF okuma** bölümünde görünür.
-- Windows kurulumu (geliştirme bilgisayarı): UB Mannheim Tesseract 5 yükleyicisi ile kurun ve kurulumda **Turkish, German** dil verilerini seçin (English varsayılan). Program `C:\Program Files\Tesseract-OCR` klasörünü, `PATH`'i veya `GEARINSPECT_TESSERACT` ortam değişkeninde verilen `tesseract.exe` yolunu kendisi bulur.
-- **Yönetici yetkisi veya PATH değişikliği gerekmez:** Tesseract başka bir klasördeyse (ör. kullanıcı klasörüne kurulduysa) **Ayarlar → Taranmış PDF okuma → "tesseract.exe konumunu seç…"** ile dosyayı seçin. Seçim veri klasöründeki `settings\ocr.json` dosyasında kalıcı olarak saklanır ve her açılışta önce bu konum denenir. Seçilen dosya kullanılamazsa (silinmiş, dil verisi eksik vb.) neden gösterilir ve otomatik tespit devam eder. **"Otomatik tespite dön"** seçimi kaldırır. Dil verisi (`tessdata`) seçilen programın yanındaki `tessdata` klasöründen alınır.
-- Paketlenmiş programda kullanıcının ayrıca kurulum yapması gerekmez: `packaging\build.py --tesseract-dir "C:\Program Files\Tesseract-OCR"` klasörü `GearInspect\ocr\tesseract\` içine kopyalar (eng/deu/tur dil dosyaları ve lisans dosyası yoksa paketleme durur).
-- OCR ile okunan **her değer aday (CANDIDATE)** kabul edilir; insan onayı olmadan hiçbir zaman OK kararına temel olmaz. Rapor kapsamı da doğrulanmamış sayılır. Orijinal OCR çıktısı (TSV), güven skoru ve PDF üzerindeki konum saklanır; aynı belge yeniden analiz edildiğinde OCR tekrar çalışmaz.
-- Örnek taranmış PDF'ler: `examples/scanned/` (SENTETİK; beklenen sonuç REVIEW_REQUIRED).
-
-**Yerel yapay zekâ (varsayılan KAPALI)**
-- Yalnızca bu bilgisayardaki Ollama (`http://127.0.0.1:11434`) kullanılabilir; uzak adresler ve bulut modelleri reddedilir. Program hiçbir model indirmez.
-- Kurulum (isteğe bağlı): Ollama'yı kurun, modeli kendiniz indirin (ör. `ollama pull <model>`), sonra **Ayarlar → Yerel yapay zekâ**: kutuyu işaretleyin, model adını yazın, **Kaydet**, **Bağlantıyı test et**.
-- **Analizler → Açıklama**: seçili analiz için açıklama. Yapay zekâ kapalıysa veya cevabı denetimi geçemezse sabit şablonlu açıklama gösterilir. Açıklama kaydedilmez; değer, limit veya karar değiştirmez.
-- **Yerel modelle kontrol et** (görüntü modeli ayarlıysa): seçili değerin bölgesini yeniden okur ve AYNI/FARKLI sonucunu yalnızca bilgi olarak gösterir; hiçbir şey kaydetmez.
-- Model karşılaştırması (kendi bilgisayarınızda, sentetik örneklerle): `python -m gearinspect.ai.evaluate --model <model> [--vision-model <model>] --report sonuc.json`.
-
-### S4: Teknik resim gereksinimleri, sınıf ve referans kütüphanesi (yalnızca SENTETİK test biçimi)
-**Teknik resim**
-- **Yeni analiz → "Teknik resim PDF'i ekle (isteğe bağlı)"**: ölçüm raporuyla birlikte bir teknik resim PDF'i seçin. Bu sürümde yalnızca uydurulmuş SENTETİK test resmi biçimi `GI-SYNTH-DRW-1` okunur; gerçek teknik resim şablonu yoktur. Tanınmayan resim analizi durdurur ve **hiçbir sonuç kaydedilmez** (sessizce yalnızca rapor değerlendirmesine düşmez).
-- Rapor limitleri ile resim gereksinimleri **ayrı kapsamlar** olarak saklanır ve gösterilir: "Rapor limitleri kararı", "Teknik resim kararı" ve ikisinin en ağırı olan "Genel karar". Resim, raporun NOK sonucunu asla kurtarmaz; cihaz/rapor OK dese de resim her zaman ayrıca değerlendirilir.
-- **Analizler → "Teknik resim gereksinimleri" sekmesi**: her satırda resimde okunan gereksinim (ham metin), resim limiti, gereksinimin doğrulama durumu, ölçülen değer, rapor limiti, karar ve nedenler. Bir satır seçildiğinde resmin ilgili sayfası ve bölgesi kırmızı çerçeveyle gösterilir (kaynak kanıtı: belge, sayfa, bölge, ham metin).
-- Uyuşmazlıklar açıkça listelenir: parça no ve revizyon (resim / rapor), rapor ile resim limitinin farklı olduğu satırlar, resimde istenip raporda ölçümü olmayan karakteristikler, yöntem farkı, aynı karakteristik için çelişen iki gereksinim (daha gevşek olan **seçilmez**, inceleme gerekir). Revizyon bilinmiyorsa "en son revizyon" varsayılmaz.
-- Doğrulanmamış (ADAY) gereksinim OK kararına temel olmaz. **"Gereksinimi onayla"** yalnızca ADAY gereksinimler için açılır; yeni bir analiz sürümü oluşturur, önceki analiz değişmez. Onay yalnızca aynı resim dosyası ve aynı gereksinim satırı için geçerlidir; parça kabulü veya serbest bırakma değildir.
-- **"Resim ekle…"** (Analizler): seçili analize sonradan resim ekler; yeni analiz sürümü oluşturur.
-- **Sınıf (kalite sınıfı)**: Resimde tolerans esası (standart | baskı | sınıf) yazıyorsa, yalnızca kayıtlı ve doğrulanmış bir kural varsa hesaplanır. Doğrulanmış gerçek kural **yoktur**; ör. `ISO 1328-1 | 2013 | 6` "DESTEKLENMİYOR" olarak gösterilir ve hiçbir limit hesaplanmaz. Geliştirme/test için uydurulmuş `GI-SYNTH-RULES-1` kuralı yalnızca hem rapor hem resim SENTETİK ise kullanılır; sonuçta "[SENTETİK TEST KURALI – gerçek standart değil]" yazar. Ulaşılan sınıf ile resimdeki hedef sınıf ayrı gösterilir.
-- Excel: resimli analizlerde Özet (resim/genel karar, parça/revizyon eşleşmesi, sınıf), Ölçümler (resim satırları kendi kimlik ve karar koduyla, gereksinim kaynağı sütunlarıyla), Uygunsuzluklar, Referanslar ve İnsan İncelemesi sayfaları doldurulur. Resimsiz analizlerin Excel çıktısı önceki sürümle aynıdır.
-- Örnekler: `examples/drawings/` (her senaryo için `_DRAWING.pdf` + `_REPORT.pdf`; beklenen sonuçlar `examples/README.md` dosyasında). Kendi sentetik resminizi üretmek için: `python -m gearinspect.synthetic.drawing_generator resim.pdf --scenario stricter --language tr`.
-
-**Standartlar ve Dokümanlar (eski adı: Kütüphane)**
-- Yalnızca bu bilgisayarda saklama yetkiniz olan belgeleri (lisanslı standart kopyanız, şirket/müşteri şartnamesi, kamuya açık belge) içe aktarın; yetki onay kutusu işaretlenmeden hiçbir şey kaydedilmez. Başlık, baskı (belgede yazdığı gibi), tür, bağlayıcılık ve erişim durumu beyana dayalı olarak saklanır.
-- Arama SQLite FTS5 tam metin dizini ile yapılır (yoksa basit metin eşleştirme); sonuçlar belge, sayfa ve alıntı olarak gösterilir. Taranmış sayfalar OCR ile okunur ve "OCR" olarak işaretlenir.
-- **İçe aktarılan belge kural değildir**: hiçbir limit veya formül buradan otomatik alınmaz. Gömülü vektör arama (embedding) bu sürümde yoktur (onaylanmış yerel model yok).
-
-Development may use Claude Code with public/synthetic data; deployed GearInspect AI must run without internet. Claude Code is NOT the inference provider of the delivered software. No assumption that the coding service is free. Runtime components should be free of mandatory fees; standards may require licenses.
+Development may use Claude Code with public/synthetic data; deployed GearInspect AI must run fully without internet. An external or company AI server is used only when the user configures and confirms one. No assumption that the coding service is free. Runtime components should be free of mandatory fees; standards may require licenses.
 
 ## Architecture in one paragraph
-Vendor-specific readers -> provenance-aware normalized observations -> deterministic engineering rules -> scoped verdicts -> optional local AI explanations -> SQLite archive and Excel. Drawing requirements and standards are evaluated independently; all original verdicts retained. Later CMM uses the same common observations/requirements architecture.
+Vendor-specific readers -> provenance-aware normalized observations -> deterministic engineering rules -> scoped verdicts -> optional AI explanations (read-only) -> SQLite archive and Excel. Drawing requirements and standards are evaluated independently; all original verdicts retained. Later CMM uses the same common observations/requirements architecture.
 
 ## Scope
 First runnable slice: desktop shell, one PDF flow, deterministic limits, source evidence, Excel. Full gear pilot: two vendors, straight/helical external/internal and involute splines, TR/EN UI and TR/EN/DE documents, offline AI, drawing PDF, quality grade, archive, batch, chat and corrections. DWG, CMM and intranet server later. See roadmap for explicit gates.
@@ -127,6 +102,11 @@ First runnable slice: desktop shell, one PDF flow, deterministic limits, source 
 | docs/UI_DESIGN.md | Screen behavior and localization |
 | docs/EXCEL_EXPORT.md | Workbook specification |
 | docs/SECURITY.md | Offline and distribution requirements |
+| docs/STANDARD_RULES.md | How a company enters a rule of a standard |
+| docs/AI_PROVIDER_CONFIGURATION.md, docs/ENTERPRISE_AI_SETUP.md | AI servers: fields, examples, company policy |
+| docs/RAG_DESIGN.md | Document library, search and sourced answers |
+| docs/REPORT_TEMPLATES.md | Adding a report layout from real samples |
+| docs/KNOWN_LIMITATIONS.md | What the program cannot do or was not tested |
 | docs/TEST_PLAN.md | Test fixtures and acceptance gates |
 | docs/ROADMAP.md | Development sequence |
 | docs/DECISIONS.md | Decisions, assumptions and blockers |

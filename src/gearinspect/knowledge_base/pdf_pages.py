@@ -8,15 +8,15 @@ from collections.abc import Iterator
 from gearinspect.parsers import pdf_text
 from gearinspect.parsers.pdf_text import PageText, Word
 
+from . import columns
 from .chunker import PageLine, PageTable
 
 MAX_LIBRARY_PAGES = 3000
 
 
-def page_lines(page: PageText) -> list[PageLine]:
-    return [PageLine(line.text, float(line.top), float(max(w.bottom for w in line.words)),
-                     float(min(w.x0 for w in line.words)), float(max(w.x1 for w in line.words)))
-            for line in page.lines() if line.words]
+def page_lines(page: PageText, tables: list[PageTable] | None = None) -> list[PageLine]:
+    """Lines in reading order; the two columns of a page are never mixed."""
+    return columns.ordered_lines(page.lines(), float(page.width), tables or [])
 
 
 def count_pages(data: bytes) -> int:

@@ -49,8 +49,8 @@ DOC_COLUMNS = ("library.col.title", "library.col.standard", "library.col.categor
                "library.col.pages", "library.col.status", "library.col.ai", "library.col.added")
 HIT_COLUMNS = ("library.col.title", "library.col.edition", "library.col.page", "library.col.clause",
                "library.col.snippet")
-ACTIONS = ("view", "search_in", "edit", "toggle_ai", "reindex", "archive")
-MENU_ACTIONS = ("reindex", "archive")  # behind "More": six buttons do not fit a 1280 px Windows screen
+ACTIONS = ("view", "search_in", "edit", "toggle_ai", "retry_pages", "reindex", "archive")
+MENU_ACTIONS = ("retry_pages", "reindex", "archive")  # behind "More": six buttons do not fit a 1280 px Windows screen
 
 
 def document_window(owner: QWidget, tr: Translator, service: AnalysisService, document_id: str, page: int,
@@ -213,6 +213,11 @@ class LibraryPage(QWidget):
         dl.setContentsMargins(0, 0, 0, 0)
         dl.addWidget(self.docs_title)
         dl.addWidget(self.docs_table, 1)
+        self.state_label = QLabel()  # 06C.2: what was read of the selected document
+        self.state_label.setObjectName("muted")
+        self.state_label.setWordWrap(True)
+        self.state_label.setVisible(False)
+        dl.addWidget(self.state_label)
         dl.addLayout(action_row)
         hl = QVBoxLayout(hits_box)
         hl.setContentsMargins(0, 0, 0, 0)
@@ -411,6 +416,53 @@ class LibraryPage(QWidget):
         if doc is not None:
             self._update(doc["id"], {"ai_enabled": 0 if doc["ai_enabled"] else 1})
 
+    def state_text(self, doc: dict[str, Any]) -> str:
+        """Pages, OCR, passages, search vectors, last reading, reasons and possible duplicates."""
+        t = self._tr.t
+        s = self._service.library_document_state(doc["id"])
+        if s is None:
+            return ""
+        parts = [t("library.state.pages", read=s.read, total=s.pages)]
+        if s.ocr:
+            parts.append(t("library.state.ocr", n=s.ocr))
+        parts.append(t("library.state.passages", n=s.passages))
+        if s.vectors is not None:
+            parts.append(t("library.state.vectors", n=s.vectors, total=s.passages))
+        if s.updated_at:
+            parts.append(t("library.state.updated", date=s.updated_at[:16].replace("T", " ")))
+        lines = [" · ".join(parts)]
+        for reason in s.reasons:
+            key = "library.state.reason." + reason
+            shown = ", ".join(map(str, s.unread[:12])) + (" …" if len(s.unread) > 12 else "")
+            lines.append(t(key, pages=shown) if self._tr.has(key) else t("library.state.reason.OTHER", code=reason))
+        if s.duplicates:
+            lines.append(t("library.state.duplicate", titles="; ".join(s.duplicates[:3])))
+        return "\n".join(lines)
+
+    def retry_pages_selected(self) -> BackgroundTask | None:
+        """Read the pages without text again (after OCR was installed); the others stay as they are."""
+        doc = self.selected_document()
+        if doc is None or self._task is not None:
+            return None
+        holder: list[BackgroundTask] = []
+        task = BackgroundTask(lambda: self._service.retry_unread_pages(
+            doc["id"], cancel=lambda: holder[0].cancelled,
+            progress=lambda done, total: self.progressed.emit(doc["title"], done, total)), self)
+        holder.append(task)
+
+        def finished(result: Any, error: BaseException | None) -> None:
+            self._set_message(self._tr.t("library.retry.done", n=result or 0) if error is None
+                              else self._tr.t("library.failed", detail=type(error).__name__))
+            self._indexed(result, None)
+
+        task.done.connect(finished)
+        self._task = task
+        self.progress_bar.setRange(0, 0)
+        self.progress_button.setText(self._tr.t("library.indexing.stop"))
+        self.progress_row.setVisible(True)
+        task.start()
+        return task
+
     def reindex_selected(self) -> None:
         doc = self.selected_document()
         if doc is not None:
@@ -545,6 +597,10 @@ class LibraryPage(QWidget):
                 key = "toggle_ai_on"
             button.setText(self._tr.t("library.action." + key))
             button.setEnabled(doc is not None)
+        text = self.state_text(doc) if doc is not None and self._task is None else ""
+        self.state_label.setText(text)
+        self.state_label.setVisible(bool(text))
+        self.actions["retry_pages"].setEnabled(doc is not None and doc["status"] == "PARTIAL" and self._task is None)
 
     def _set_message(self, text: str) -> None:
         self._message = text

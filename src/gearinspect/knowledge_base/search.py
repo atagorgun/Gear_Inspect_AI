@@ -205,6 +205,9 @@ def search(knowledge: Any, query: str, *, concepts: list[terms.Concept] | None =
         head = terms.matched(concepts, terms.normalize(row["heading"]))
         if specific & set(head):
             score[chunk_id] += 0.5 / RRF_K  # the section is about what was asked
+        full = terms.normalize(query.strip(" ?.!"))
+        if len(full) > 8 and full in row["norm"]:
+            score[chunk_id] += 0.5 / RRF_K  # the words exactly as asked
         if docs[row["library_id"]]["authority"] == "NORMATIVE":
             score[chunk_id] += 0.1 / RRF_K
         if row["confidence"] is not None and float(row["confidence"]) < LOW_CONFIDENCE:
@@ -216,14 +219,18 @@ def search(knowledge: Any, query: str, *, concepts: list[terms.Concept] | None =
     order_by_score = list(dict.fromkeys([*(i for i in first if i is not None), *order_by_score]))
     passages: list[Passage] = []
     per_doc: dict[str, int] = {}
-    seen: set[tuple[str, str]] = set()
+    seen: list[tuple[Any, frozenset[str]]] = []
     for chunk_id in order_by_score:
         row = rows.get(chunk_id)
         if row is None or per_doc.get(row["library_id"], 0) >= PER_DOCUMENT:
             continue
-        if (row["library_id"], row["norm"]) in seen:
+        # the same text again: in this document, or in a second copy of the same standard and edition
+        ref = standards.of_document(docs[row["library_id"]])
+        origin = (ref.key, ref.year) if ref else ()
+        words = frozenset(row["norm"].split())
+        if any(o == origin and len(words & w) > 0.9 * max(len(words | w), 1) for o, w in seen):
             continue
-        seen.add((row["library_id"], row["norm"]))
+        seen.append((origin, words))
         per_doc[row["library_id"]] = per_doc.get(row["library_id"], 0) + 1
         if ai_only:
             row = _with_context(knowledge, row)

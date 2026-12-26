@@ -73,6 +73,7 @@ def test_a_server_is_added_tested_and_used_without_leaving_the_program(window, s
     assert page.save_ai_settings() and asked == ["INTERNAL"] and not page.ai_unsaved_changes()
     assert "model-b" in page.ai_active.text() and w.offline_label.text() == "Kurum sunucusu: Kurum"
     assert page.check_ai().wait(15000) and "Bağlantı başarılı: Kurum" in page.ai_status.text()
+    w.approver._show = lambda item: True  # noqa: SLF001 - the user presses "send"
     service.ai_provider().generate_json("s", "q", {"type": "object", "properties": {}})
     page._render_provider()  # noqa: SLF001
     assert "120 token" in page.ai_active.text() and "30 token" in page.ai_active.text()

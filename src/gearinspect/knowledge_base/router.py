@@ -115,7 +115,7 @@ def split(message: str) -> list[str]:
 
 
 def requested(question: str) -> Request:
-    refs = tuple(standards.find(question))
+    refs = tuple(standards.find(question) or standards.find_bare(question))
     names: dict[str, None] = {}
     for pattern in _NAMED:
         for m in pattern.finditer(question):
@@ -132,6 +132,9 @@ def _lookup(question: str, request: Request) -> tuple[terms.Concept, ...]:
         text = re.sub(re.escape(name) + r"\w*(?:['’]\w+)?", " ", text)
     for ref in standards._STANDARD.finditer(question):  # noqa: SLF001 - the number is a filter, not a word
         text = text.replace(ref.group(0), " ")
+    for bare in request.standards:
+        if not bare.body:
+            text = text.replace(bare.number, " ")
     return tuple(c for c in terms.concepts(text) if c.id not in ("göre", "according", "kitabina", "kitabinda"))
 
 

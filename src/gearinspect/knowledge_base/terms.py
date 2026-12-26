@@ -46,8 +46,13 @@ class Concept:
 
 
 @lru_cache(maxsize=1)
+def _raw() -> dict:
+    return json.loads(resources.files(__package__).joinpath("glossary.json").read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
 def glossary() -> tuple[Concept, ...]:
-    raw = json.loads(resources.files(__package__).joinpath("glossary.json").read_text(encoding="utf-8"))
+    raw = _raw()
     out = []
     for group in raw["groups"]:
         words = [*group["symbols"], *group["tr"], *group["en"], *group["de"]]
@@ -57,6 +62,33 @@ def glossary() -> tuple[Concept, ...]:
         phrases = dict.fromkeys(normalize(w).replace("-", " ").replace("_", " ") for w in words if w)
         out.append(Concept(group["id"], tuple(phrases), True))
     return tuple(out)
+
+
+def translations(text: str, language: str, limit: int = 12) -> list[tuple[str, str]]:
+    """(word in the text, its usual word in ``language``) for the glossary terms of a source text, so that a
+    model does not translate them word by word."""
+    if language not in ("tr", "en"):
+        return []
+    raw = _raw()
+    hay = " ".join(normalize(text).replace("-", " ").split())
+    out = []
+    for group in raw["groups"]:
+        if group["id"] in GENERIC or not group[language]:
+            continue
+        for other in ("en", "de", "tr"):
+            hit = next((w for w in group[other] if other != language
+                        and _has(hay, normalize(w).replace("-", " "))), None)
+            if hit:
+                out.append((hit, group[language][0]))
+                break
+    return out[:limit]
+
+
+def corrected_words(text: str, language: str) -> str:
+    """Known mistranslations replaced by the technical term."""
+    for wrong, right in _raw().get("wrong", {}).get(language, {}).items():
+        text = re.sub(re.escape(wrong), right, text, flags=re.IGNORECASE)
+    return text
 
 
 def _has(haystack: str, phrase: str) -> bool:

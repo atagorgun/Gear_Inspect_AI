@@ -28,7 +28,7 @@ from gearinspect.ai.outgoing import Anonymizer, Approve, Gate, Unavailable
 from gearinspect.ai.provider import AICancelled, AIError, AIProvider, AIStatus
 from gearinspect.ai.settings import AISettings
 from gearinspect.knowledge_base import answer as knowledge_answer
-from gearinspect.knowledge_base import indexer, standards
+from gearinspect.knowledge_base import indexer, library_state, standards
 from gearinspect.knowledge_base import search as knowledge_search
 from gearinspect.localization import Translator
 from gearinspect.parsers.reconcile import Reading, ReconcileStatus, reconcile
@@ -278,6 +278,19 @@ class AnalysisService:
 
     def reindex_library_document(self, library_id: str) -> None:
         self.knowledge.remove_index(library_id)
+
+    def library_document_state(self, library_id: str) -> Any:
+        """Pages read, OCR, unread pages, passages, vectors, reasons and possible duplicates."""
+        doc = self.knowledge.document(library_id)
+        return library_state.state(self.knowledge, doc, self.embedding_provider()) if doc else None
+
+    def retry_unread_pages(self, library_id: str, *, cancel: Callable[[], bool] = lambda: False,
+                           progress: Callable[[int, int], None] = lambda _done, _total: None) -> int:
+        """Read again only the pages without text (call off the UI thread); how many can be read now."""
+        if self._store is None:
+            return 0
+        return indexer.retry_unread(library_id, knowledge=self.knowledge, repository=self._repo, store=self._store,
+                                    ocr=self._ocr, cancel=cancel, progress=progress)
 
     def documents_to_index(self) -> list[dict[str, Any]]:
         self.repair_standard_numbers()  # also for documents that are already indexed

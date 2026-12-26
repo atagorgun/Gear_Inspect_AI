@@ -66,7 +66,7 @@ DEFAULT_LIBRARY_QUESTIONS = (
     "ISO 14253-1'e göre belirsizlik kararı nasıl etkiler?",
     "Taşlama sonrası profil form sapması neden artabilir?",
 )
-MEASURES = ("document", "edition", "page", "support", "irrelevant", "junk", "not_found", "independent",
+MEASURES = ("found", "answered", "document", "edition", "page", "support", "irrelevant", "junk", "not_found", "independent",
             "separate", "no_summary", "contradiction")
 
 
@@ -91,8 +91,8 @@ def run(service: Any, data_root: Path, *, progress: Callable[[str], None] = lamb
         return None
     if report is None:
         return None
-    settings = service.ai_settings()
-    report = {"program": __version__, "model": settings.model, "search_model": settings.embedding_model or None,
+    report = {"program": __version__, "model": service.ai_label()[2],
+              "search_model": getattr(service.embedding_provider(), "model", None),
               "prompt_version": knowledge_answer.PROMPT_VERSION,
               "seconds": round(time.perf_counter() - started, 1), **report}
     return _write(Path(data_root), report)
@@ -120,7 +120,8 @@ def _ask(service: Any, provider: Any, question: str, tr: Translator, cancel: Cal
         statements, problem, dropped = knowledge_answer.model_statements(
             question, context.passages, provider, tr, cancel=cancel, rejected=rejected)
         row.update(model_s=round(time.perf_counter() - started, 1), dropped=dropped, rejected=rejected,
-                   problem=problem, statements=[{"text": s.text, "source": s.source, "quote": s.quote}
+                   problem=problem, statements=[{"text": s.text, "source": s.source, "quote": s.quote,
+                                                 "sentences": list(s.sentences)}
                                                 for s in statements])
     return row
 
@@ -149,8 +150,17 @@ def _library(service: Any, questions: list[str], progress: Callable[[str], None]
 
 def _library_checks(row: dict[str, Any]) -> dict[str, bool]:
     """What can be checked without knowing the right answer."""
-    checks = {"junk": not any(p["problem"] for p in row["passages"])}
     request = router.requested(row["question"])
+    missing = any(k in ("kb.source_missing", "kb.source_disabled", "kb.edition_missing") for k in row["note_keys"])
+    if missing:  # the source asked for is not in the library: saying so is the right answer
+        return {"not_found": not row["passages"]}
+    # 06C.2: an empty result is a failure, never a success
+    checks = {"found": bool(row["passages"])}
+    if "statements" in row:
+        checks["answered"] = bool(row["statements"])
+    if not row["passages"]:
+        return checks
+    checks["junk"] = not any(p["problem"] for p in row["passages"])
     if request.standards:
         keys = {r.key[1] for r in request.standards}
         found = [standards.find(f"{p['standard'] or ''}") or standards.find(p["document"]) for p in row["passages"]]
@@ -238,7 +248,10 @@ def _case_checks(case: dict[str, Any], row: dict[str, Any]) -> dict[str, bool]:
     checks = {"junk": "junk" not in found and not any(p["problem"] for p in row["passages"]),
               "irrelevant": set(found) <= wanted}
     if wanted:
+        checks["found"] = bool(found)
         checks["document"] = bool(wanted & set(found))
+        if row.get("statements") is not None:
+            checks["answered"] = bool(row["statements"])
     if case["id"] in ("R2", "R3"):
         checks["edition"] = bool(found) and set(found) == wanted
     if "page" in case or "section" in case:
@@ -249,7 +262,7 @@ def _case_checks(case: dict[str, Any], row: dict[str, Any]) -> dict[str, bool]:
         checks["not_found"] = case["note"] in row["note_keys"] and not found
     if row.get("statements") is not None and not row.get("problem"):
         texts = {p["k"]: p["text"] for p in row["passages"]}
-        checks["support"] = all(s["source"] in texts for s in row["statements"])
+        checks["support"] = bool(row["statements"]) and all(s["source"] in texts for s in row["statements"])
         checks["contradiction"] = all(
             knowledge_answer.quoted_in(s["quote"], texts.get(s["source"], "")) for s in row["statements"])
     return checks
@@ -273,6 +286,9 @@ def _write(data_root: Path, report: dict[str, Any]) -> Path:
              "- Kendi kütüphanenizle çalışır. Bu dosya belgelerinizden alıntı içerir; bilgisayarınızda kalır.",
              "- Cümlelerin teknik doğruluğunu bir mühendis değerlendirmelidir.", "",
              "## Ölçümler (geçen / denetlenen)", "", "| Ölçüm | Sonuç |", "|---|---|"]
+    failed = [r["id"] for r in rows if not all(r["checks"].values())]
+    lines[-2:-2] = [f"**Sonuç: {len(rows) - len(failed)}/{len(rows)} soru denetimleri geçti."
+                    + (f" Geçemeyenler: {', '.join(failed)}." if failed else "") + "**", ""]
     lines += [f"| {tr.t('rag.measure.' + m)} | {ok}/{total} |" for m, (ok, total) in report["measures"].items()]
     for r in rows:
         bad = [tr.t("rag.measure." + m) for m, ok in r["checks"].items() if not ok]

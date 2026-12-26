@@ -49,8 +49,11 @@ def resolve(knowledge: Any, request: Request) -> Scope:
     notes: list[tuple[str, tuple[tuple[str, str], ...]]] = []
     refs = {d["id"]: standards.of_document(d) for d in docs}
     for wanted in request.standards:
-        same = [d for d in docs if refs[d["id"]] is not None and refs[d["id"]].key == wanted.key]
-        same = same or [d for d in docs if refs[d["id"]] is not None and "/" not in wanted.body
+        numbered = [d for d in docs if refs[d["id"]] is not None and (
+            refs[d["id"]].key == wanted.key if wanted.body else refs[d["id"]].key[1] == wanted.number)]
+        # the document of the body asked for comes first; an adoption or another type is only a candidate
+        same = [d for d in numbered if refs[d["id"]].body == wanted.body] or numbered
+        same = same or [d for d in docs if refs[d["id"]] is not None and wanted.body and "/" not in wanted.body
                         and _family(refs[d["id"]].key) == _family(wanted.key)]
         if not same:
             notes.append(_note("kb.source_missing", name=wanted.text))
@@ -72,6 +75,10 @@ def resolve(knowledge: Any, request: Request) -> Scope:
             chosen = exact
         elif len({refs[d["id"]].year for d in chosen}) > 1:
             notes.append(_note("kb.editions_several"))
+        other = sorted({refs[d["id"]].text for d in chosen if refs[d["id"]].body.replace("ANSI/", "")
+                        != wanted.body.replace("ANSI/", "")})
+        if other:
+            notes.append(_note("kb.source_candidate", wanted=wanted.text.strip(), have=", ".join(other)))
         ids.update(d["id"] for d in chosen)
     for name in request.names:
         same = [d for d in docs if _named(knowledge, d, name)]

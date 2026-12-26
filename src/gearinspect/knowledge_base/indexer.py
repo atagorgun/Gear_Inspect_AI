@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -11,16 +12,38 @@ from gearinspect.parsers.ocr_fallback import OCR_METHOD, apply_ocr, pages_needin
 from gearinspect.parsers.pdf_text import TEXT_LAYER, PdfText
 
 from . import terms
-from .chunker import TABLE_UNRELIABLE, Chunk, PageLine, Position, chunk_page
+from .chunker import _FOOT_NUMBER, TABLE_UNRELIABLE, Chunk, PageLine, Position, chunk_page
 from .pdf_pages import iter_pages, page_lines
 
-INDEX_VERSION = 1  # raise when chunking or normalisation changes: documents are then indexed again
+INDEX_VERSION = 2  # raise when chunking or normalisation changes: documents are then indexed again
+# 1: 06C  2: two-column reading order, parent clauses, running heads left out
 LOW_OCR_CONFIDENCE = 0.70
 
 PENDING, PROCESSING, PAUSED = "PENDING", "PROCESSING", "PAUSED"
 READY, PARTIAL, REVIEW, FAILED = "READY", "PARTIAL", "REVIEW", "FAILED"
 USABLE = (READY, PARTIAL, REVIEW)
 FINISHED = (*USABLE, FAILED)
+
+
+class RunningHeads:
+    """Leaves out the title or licence line that stands at the top or foot of page after page."""
+
+    def __init__(self) -> None:
+        self._seen: dict[str, int] = {}
+
+    def strip(self, lines: list[PageLine], height: float) -> list[PageLine]:
+        kept = []
+        for line in lines:
+            text = " ".join(line.text.split())
+            edge = height and (line.bottom < height * 0.09 or line.top > height * 0.91)
+            if not edge or len(text) < 8:
+                kept.append(line)
+                continue
+            key = re.sub(r"\d+|\W+", " ", text).strip().casefold()
+            self._seen[key] = self._seen.get(key, 0) + 1
+            if self._seen[key] <= 2 or not key or _FOOT_NUMBER.match(text):  # the printed page number is read first
+                kept.append(line)
+        return kept
 
 
 def needs_indexing(doc: dict[str, Any]) -> bool:
@@ -44,7 +67,7 @@ def index_document(library_id: str, *, knowledge: Any, repository: Any, store: A
     failed = flagged = 0
     if state and state["index_version"] == INDEX_VERSION and state["status"] in (PROCESSING, PAUSED):
         start = int(state["pages_done"])
-        position = Position(state["clause"], state["heading"])
+        position = Position(state["clause"], state["heading"], knowledge.outline(library_id))
         failed, flagged = int(state["failed_pages"]), int(state["flagged"])
     else:
         knowledge.remove_index(library_id)
@@ -62,6 +85,7 @@ def index_document(library_id: str, *, knowledge: Any, repository: Any, store: A
     if ocr is not None:
         status = ocr.status()
         engine = ocr.engine() if status.available else None
+    heads = RunningHeads()
     try:
         for page, tables in iter_pages(data, start):
             if cancel():
@@ -81,7 +105,7 @@ def index_document(library_id: str, *, knowledge: Any, repository: Any, store: A
                     method = page.source
                     confidence = str(record.mean_confidence) if record and record.mean_confidence is not None else None
             if page.words:
-                lines = page_lines(page)
+                lines = heads.strip(page_lines(page, tables), float(page.height))
             elif index in stored:  # text read at import time (for example OCR) without positions
                 method, text = stored[index]
                 lines = [PageLine(t, i * 12.0, i * 12.0 + 10.0) for i, t in enumerate(text.splitlines()) if t.strip()]
@@ -102,6 +126,13 @@ def index_document(library_id: str, *, knowledge: Any, repository: Any, store: A
     except MemoryError:
         knowledge.set_state(library_id, status=PAUSED, message="LOW_MEMORY")
         return PAUSED
+    return _finish(knowledge, library_id)
+
+
+def _finish(knowledge: Any, library_id: str) -> str:
+    """The document's final status, with the reason."""
+    state = knowledge.state(library_id)
+    failed, flagged = int(state["failed_pages"]), int(state["flagged"])
     chunks = knowledge.chunk_count(library_id)
     if not chunks:
         final, message = FAILED, "NO_TEXT"
@@ -133,6 +164,64 @@ def _ocr_page(data: bytes, page: Any, engine: Any, version: str, ocr: OcrProvide
 
 def _row(chunk: Chunk, printed: str, method: str, confidence: str | None) -> dict[str, Any]:
     return {"printed_page": printed, "clause": chunk.clause, "heading": chunk.heading, "kind": chunk.kind,
-            "text": chunk.text, "norm": terms.normalize(f"{chunk.heading}\n{chunk.text}"),
+            "text": chunk.text, "norm": terms.normalize("\n".join(x for x in (chunk.parents, chunk.heading, chunk.text) if x)),
             "bbox": json.dumps([round(v, 2) for v in chunk.bbox]) if chunk.bbox else None,
             "method": method, "confidence": confidence, "flags": json.dumps(sorted(chunk.flags))}
+
+
+def unread_pages(knowledge: Any, doc: dict[str, Any]) -> list[int]:
+    """Page indexes with no text (scanned without OCR, a picture, or a broken page)."""
+    read = knowledge.index_summary(doc["id"])["pages"]
+    return [i for i in range(int(doc["page_count"])) if i not in read]
+
+
+def retry_unread(library_id: str, *, knowledge: Any, repository: Any, store: Any, ocr: OcrProvider | None = None,
+                 cancel: Callable[[], bool] = lambda: False,
+                 progress: Callable[[int, int], None] = lambda _done, _total: None) -> int:
+    """Read only the pages that could not be read before (for example after OCR was installed); the passages
+    of the other pages stay as they are. Returns how many pages now have text."""
+    doc = knowledge.document(library_id)
+    if doc is None or doc["archived"] or doc["status"] not in FINISHED:
+        return 0
+    wanted = unread_pages(knowledge, doc)
+    if not wanted or ocr is None:
+        return 0
+    status = ocr.status()
+    engine = ocr.engine() if status.available else None
+    if engine is None:
+        return 0
+    data = store.read(repository.get_document(doc["document_id"])["stored_path"])
+    done = flagged = 0
+    outline = knowledge.outline(library_id)
+    for n, index in enumerate(wanted, 1):
+        if cancel():
+            break
+        page, tables = next(iter_pages(data, index))
+        try:
+            outcome = _ocr_page(data, page, engine, status.version, ocr, cancel)
+        except Exception:  # noqa: BLE001 - this page stays unread
+            outcome = None
+        progress(n, len(wanted))
+        if outcome is None:
+            continue
+        page, record = outcome
+        confidence = str(record.mean_confidence) if record and record.mean_confidence is not None else None
+        lines = page_lines(page, tables)
+        if not lines:
+            continue
+        before = knowledge.last_position(library_id, index)
+        result = chunk_page(lines, tables, Position(*before, outline=outline), height=float(page.height),
+                            ocr=page.source == OCR_METHOD)
+        knowledge.add_page_text(library_id, index, page.source, "\n".join(x.text for x in lines))
+        if confidence is not None and float(confidence) < LOW_OCR_CONFIDENCE:
+            flagged += len(result.chunks)
+        done += 1
+        state = knowledge.state(library_id)
+        knowledge.add_page_chunks(library_id, index, [_row(c, result.printed_page, page.source, confidence)
+                                                      for c in result.chunks],
+                                  {"failed_pages": max(0, int(state["failed_pages"]) - 1),
+                                   "flagged": int(state["flagged"]) + flagged})
+        flagged = 0
+    if done:
+        _finish(knowledge, library_id)
+    return done

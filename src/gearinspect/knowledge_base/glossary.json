@@ -1,497 +1,94 @@
 {
- "version": "2026-12-25.2",
- "note": "Terminology used only to widen searches (TR/EN/DE). No values or rules. Draft until reviewed by an engineer.",
- "groups": [
-  {
-   "id": "F_ALPHA",
-   "symbols": [
-    "Fα",
-    "F_ALPHA"
-   ],
-   "tr": [
-    "toplam profil sapması"
-   ],
-   "en": [
-    "total profile deviation"
-   ],
-   "de": [
-    "Profil-Gesamtabweichung",
-    "Gesamtprofilabweichung"
-   ]
-  },
-  {
-   "id": "FH_ALPHA",
-   "symbols": [
-    "fHα",
-    "FH_ALPHA"
-   ],
-   "tr": [
-    "profil eğim sapması",
-    "profil açı sapması"
-   ],
-   "en": [
-    "profile slope deviation",
-    "profile angle deviation"
-   ],
-   "de": [
-    "Profil-Winkelabweichung",
-    "Profilwinkelabweichung"
-   ]
-  },
-  {
-   "id": "FF_ALPHA",
-   "symbols": [
-    "ffα",
-    "FF_ALPHA"
-   ],
-   "tr": [
-    "profil biçim sapması",
-    "profil form sapması"
-   ],
-   "en": [
-    "profile form deviation"
-   ],
-   "de": [
-    "Profil-Formabweichung",
-    "Profilformabweichung"
-   ]
-  },
-  {
-   "id": "F_BETA",
-   "symbols": [
-    "Fβ",
-    "F_BETA"
-   ],
-   "tr": [
-    "toplam helis sapması",
-    "toplam yanak çizgisi sapması"
-   ],
-   "en": [
-    "total helix deviation",
-    "total lead deviation"
-   ],
-   "de": [
-    "Flankenlinien-Gesamtabweichung",
-    "Flankenliniengesamtabweichung"
-   ]
-  },
-  {
-   "id": "FH_BETA",
-   "symbols": [
-    "fHβ",
-    "FH_BETA"
-   ],
-   "tr": [
-    "helis eğim sapması",
-    "helis açı sapması"
-   ],
-   "en": [
-    "helix slope deviation",
-    "helix angle deviation",
-    "lead angle deviation"
-   ],
-   "de": [
-    "Flankenlinien-Winkelabweichung",
-    "Flankenlinienwinkelabweichung"
-   ]
-  },
-  {
-   "id": "FF_BETA",
-   "symbols": [
-    "ffβ",
-    "FF_BETA"
-   ],
-   "tr": [
-    "helis biçim sapması",
-    "helis form sapması"
-   ],
-   "en": [
-    "helix form deviation"
-   ],
-   "de": [
-    "Flankenlinien-Formabweichung",
-    "Flankenlinienformabweichung"
-   ]
-  },
-  {
-   "id": "C_ALPHA",
-   "symbols": [
-    "Cα"
-   ],
-   "tr": [
-    "profil bombesi"
-   ],
-   "en": [
-    "profile crowning",
-    "profile barrelling"
-   ],
-   "de": [
-    "Höhenballigkeit",
-    "Profilballigkeit"
-   ]
-  },
-  {
-   "id": "C_BETA",
-   "symbols": [
-    "Cβ"
-   ],
-   "tr": [
-    "helis bombesi",
-    "boyuna bombe"
-   ],
-   "en": [
-    "helix crowning",
-    "lead crowning"
-   ],
-   "de": [
-    "Breitenballigkeit"
-   ]
-  },
-  {
-   "id": "FP_TOTAL",
-   "symbols": [
-    "Fp",
-    "FP_TOTAL"
-   ],
-   "tr": [
-    "toplam birikimli hatve sapması",
-    "toplam hatve sapması"
-   ],
-   "en": [
-    "total cumulative pitch deviation",
-    "cumulative pitch deviation",
-    "total index deviation"
-   ],
-   "de": [
-    "Teilungs-Gesamtabweichung",
-    "Summenteilungsabweichung"
-   ]
-  },
-  {
-   "id": "FP_MAX",
-   "symbols": [
-    "fp",
-    "FP_MAX"
-   ],
-   "tr": [
-    "tekil hatve sapması"
-   ],
-   "en": [
-    "single pitch deviation"
-   ],
-   "de": [
-    "Teilungs-Einzelabweichung",
-    "Einzelteilungsabweichung"
-   ]
-  },
-  {
-   "id": "FU_MAX",
-   "symbols": [
-    "fu",
-    "FU_MAX"
-   ],
-   "tr": [
-    "komşu hatve farkı"
-   ],
-   "en": [
-    "adjacent pitch difference"
-   ],
-   "de": [
-    "Teilungssprung"
-   ]
-  },
-  {
-   "id": "FR",
-   "symbols": [
-    "Fr"
-   ],
-   "tr": [
-    "salgı",
-    "radyal salgı"
-   ],
-   "en": [
-    "runout",
-    "radial runout"
-   ],
-   "de": [
-    "Rundlauf",
-    "Rundlaufabweichung"
-   ]
-  },
-  {
-   "id": "RS",
-   "symbols": [
-    "Rs"
-   ],
-   "tr": [
-    "diş kalınlığı değişimi"
-   ],
-   "en": [
-    "variation of tooth thickness"
-   ],
-   "de": [
-    "Zahndickenschwankung"
-   ]
-  },
-  {
-   "id": "PROFILE",
-   "symbols": [],
-   "tr": [
-    "profil sapması",
-    "diş profili"
-   ],
-   "en": [
-    "profile deviation",
-    "tooth profile",
-    "involute"
-   ],
-   "de": [
-    "Profilabweichung",
-    "Zahnprofil",
-    "Evolvente"
-   ]
-  },
-  {
-   "id": "HELIX",
-   "symbols": [],
-   "tr": [
-    "helis sapması",
-    "yanak çizgisi"
-   ],
-   "en": [
-    "helix deviation",
-    "lead deviation",
-    "tooth trace"
-   ],
-   "de": [
-    "Flankenlinienabweichung",
-    "Flankenlinie"
-   ]
-  },
-  {
-   "id": "PITCH",
-   "symbols": [],
-   "tr": [
-    "hatve sapması"
-   ],
-   "en": [
-    "pitch deviation",
-    "index deviation"
-   ],
-   "de": [
-    "Teilungsabweichung"
-   ]
-  },
-  {
-   "id": "TOOTH_THICKNESS",
-   "symbols": [],
-   "tr": [
-    "diş kalınlığı"
-   ],
-   "en": [
-    "tooth thickness"
-   ],
-   "de": [
-    "Zahndicke"
-   ]
-  },
-  {
-   "id": "GRINDING",
-   "symbols": [],
-   "tr": [
-    "taşlama"
-   ],
-   "en": [
-    "grinding",
-    "gear grinding"
-   ],
-   "de": [
-    "Schleifen",
-    "Zahnradschleifen",
-    "Verzahnungsschleifen"
-   ]
-  },
-  {
-   "id": "HOBBING",
-   "symbols": [],
-   "tr": [
-    "azdırma"
-   ],
-   "en": [
-    "hobbing",
-    "hob cutter"
-   ],
-   "de": [
-    "Wälzfräsen"
-   ]
-  },
-  {
-   "id": "SHAVING_HONING",
-   "symbols": [],
-   "tr": [
-    "raspalama",
-    "honlama"
-   ],
-   "en": [
-    "shaving",
-    "honing"
-   ],
-   "de": [
-    "Schaben",
-    "Honen"
-   ]
-  },
-  {
-   "id": "HEAT_TREATMENT",
-   "symbols": [],
-   "tr": [
-    "ısıl işlem",
-    "çarpılma"
-   ],
-   "en": [
-    "heat treatment",
-    "distortion",
-    "case hardening"
-   ],
-   "de": [
-    "Wärmebehandlung",
-    "Verzug",
-    "Einsatzhärten"
-   ]
-  },
-  {
-   "id": "DRESSING",
-   "symbols": [],
-   "tr": [
-    "bileme",
-    "taş düzeltme"
-   ],
-   "en": [
-    "dressing",
-    "wheel dressing"
-   ],
-   "de": [
-    "Abrichten"
-   ]
-  },
-  {
-   "id": "WEAR",
-   "symbols": [],
-   "tr": [
-    "takım aşınması"
-   ],
-   "en": [
-    "tool wear"
-   ],
-   "de": [
-    "Werkzeugverschleiß"
-   ]
-  },
-  {
-   "id": "CLAMPING",
-   "symbols": [],
-   "tr": [
-    "bağlama",
-    "eksen kaçıklığı"
-   ],
-   "en": [
-    "clamping",
-    "eccentricity",
-    "alignment"
-   ],
-   "de": [
-    "Aufspannung",
-    "Exzentrizität"
-   ]
-  },
-  {
-   "id": "EVALUATION_RANGE",
-   "symbols": [],
-   "tr": [
-    "değerlendirme aralığı"
-   ],
-   "en": [
-    "evaluation range",
-    "evaluation length"
-   ],
-   "de": [
-    "Auswertebereich",
-    "Messstrecke"
-   ]
-  },
-  {
-   "id": "MEASUREMENT",
-   "symbols": [],
-   "tr": [
-    "ölçüm",
-    "prob",
-    "ölçüm cihazı"
-   ],
-   "en": [
-    "measurement",
-    "probe",
-    "measuring instrument"
-   ],
-   "de": [
-    "Messung",
-    "Taster",
-    "Messgerät"
-   ]
-  },
-  {
-   "id": "GEAR",
-   "symbols": [],
-   "tr": [
-    "dişli"
-   ],
-   "en": [
-    "gear"
-   ],
-   "de": [
-    "Zahnrad",
-    "Verzahnung"
-   ]
-  },
-  {
-   "id": "FLANK",
-   "symbols": [],
-   "tr": [
-    "yanak"
-   ],
-   "en": [
-    "flank"
-   ],
-   "de": [
-    "Flanke"
-   ]
-  },
-  {
-   "id": "TOLERANCE_CLASS",
-   "symbols": [],
-   "tr": [
-    "kalite sınıfı",
-    "tolerans sınıfı"
-   ],
-   "en": [
-    "tolerance class",
-    "accuracy grade",
-    "flank tolerance class"
-   ],
-   "de": [
-    "Verzahnungsqualität",
-    "Toleranzklasse"
-   ]
-  },
-  {
-   "id": "REPORT_MARK",
-   "symbols": [],
-   "tr": ["işaret", "işaretleme"],
-   "en": ["marking", "mark symbol", "flag symbol"],
-   "de": ["Markierung", "Kennzeichnung", "Kennzeichen"]
-  },
-  {"id": "CAUSE", "symbols": [], "tr": ["neden", "sebep", "kaynaklanır"], "en": ["cause", "causes", "due to"], "de": ["Ursache", "Ursachen"]},
-  {"id": "ERROR", "symbols": [], "tr": ["hata", "hatası", "hataları", "kusur"], "en": ["error", "errors", "defect"], "de": ["Fehler"]},
-  {"id": "MANUFACTURING", "symbols": [], "tr": ["üretim", "imalat"], "en": ["manufacturing", "production"], "de": ["Fertigung", "Herstellung"]},
-  {"id": "UNCERTAINTY", "symbols": [], "tr": ["belirsizlik", "ölçüm belirsizliği"], "en": ["uncertainty", "measurement uncertainty"], "de": ["Messunsicherheit", "Unsicherheit"]}
- ]
+  "version": "2026-12-26.1",
+  "note": "Terminology used only to widen searches (TR/EN/DE). No values or rules. Draft until reviewed by an engineer.",
+  "wrong": {"tr": {"yüzey bitkisi": "yüzey kalitesi", "yüzey bitişi": "yüzey kalitesi", "yüzey bitirme kalitesi": "yüzey kalitesi", "taşlama yanması": "taşlama yanığı"}},
+  "groups": [
+    {"id": "F_ALPHA", "symbols": ["Fα", "F_ALPHA"], "tr": ["toplam profil sapması"], "en": ["total profile deviation"], "de": ["Profil-Gesamtabweichung", "Gesamtprofilabweichung"]},
+    {"id": "FH_ALPHA", "symbols": ["fHα", "FH_ALPHA"], "tr": ["profil eğim sapması", "profil açı sapması"], "en": ["profile slope deviation", "profile angle deviation"], "de": ["Profil-Winkelabweichung", "Profilwinkelabweichung"]},
+    {"id": "FF_ALPHA", "symbols": ["ffα", "FF_ALPHA"], "tr": ["profil biçim sapması", "profil form sapması"], "en": ["profile form deviation"], "de": ["Profil-Formabweichung", "Profilformabweichung"]},
+    {"id": "F_BETA", "symbols": ["Fβ", "F_BETA"], "tr": ["toplam helis sapması", "toplam yanak çizgisi sapması"], "en": ["total helix deviation", "total lead deviation"], "de": ["Flankenlinien-Gesamtabweichung", "Flankenliniengesamtabweichung"]},
+    {"id": "FH_BETA", "symbols": ["fHβ", "FH_BETA"], "tr": ["helis eğim sapması", "helis açı sapması"], "en": ["helix slope deviation", "helix angle deviation", "lead angle deviation"], "de": ["Flankenlinien-Winkelabweichung", "Flankenlinienwinkelabweichung"]},
+    {"id": "FF_BETA", "symbols": ["ffβ", "FF_BETA"], "tr": ["helis biçim sapması", "helis form sapması"], "en": ["helix form deviation"], "de": ["Flankenlinien-Formabweichung", "Flankenlinienformabweichung"]},
+    {"id": "C_ALPHA", "symbols": ["Cα"], "tr": ["profil bombesi"], "en": ["profile crowning", "profile barrelling"], "de": ["Höhenballigkeit", "Profilballigkeit"]},
+    {"id": "C_BETA", "symbols": ["Cβ"], "tr": ["helis bombesi", "boyuna bombe"], "en": ["helix crowning", "lead crowning"], "de": ["Breitenballigkeit"]},
+    {"id": "FP_TOTAL", "symbols": ["Fp", "FP_TOTAL"], "tr": ["toplam birikimli hatve sapması", "toplam hatve sapması"], "en": ["total cumulative pitch deviation", "cumulative pitch deviation", "total index deviation"], "de": ["Teilungs-Gesamtabweichung", "Summenteilungsabweichung"]},
+    {"id": "FP_MAX", "symbols": ["fp", "FP_MAX"], "tr": ["tekil hatve sapması"], "en": ["single pitch deviation"], "de": ["Teilungs-Einzelabweichung", "Einzelteilungsabweichung"]},
+    {"id": "FU_MAX", "symbols": ["fu", "FU_MAX"], "tr": ["komşu hatve farkı"], "en": ["adjacent pitch difference"], "de": ["Teilungssprung"]},
+    {"id": "FR", "symbols": ["Fr"], "tr": ["salgı", "radyal salgı"], "en": ["runout", "radial runout"], "de": ["Rundlauf", "Rundlaufabweichung"]},
+    {"id": "RS", "symbols": ["Rs"], "tr": ["diş kalınlığı değişimi"], "en": ["variation of tooth thickness"], "de": ["Zahndickenschwankung"]},
+    {"id": "PROFILE", "symbols": [], "tr": ["profil sapması", "diş profili"], "en": ["profile deviation", "tooth profile", "involute"], "de": ["Profilabweichung", "Zahnprofil", "Evolvente"]},
+    {"id": "HELIX", "symbols": [], "tr": ["helis sapması", "yanak çizgisi"], "en": ["helix deviation", "lead deviation", "tooth trace"], "de": ["Flankenlinienabweichung", "Flankenlinie"]},
+    {"id": "PITCH", "symbols": [], "tr": ["hatve sapması"], "en": ["pitch deviation", "index deviation"], "de": ["Teilungsabweichung"]},
+    {"id": "TOOTH_THICKNESS", "symbols": [], "tr": ["diş kalınlığı"], "en": ["tooth thickness"], "de": ["Zahndicke"]},
+    {"id": "GRINDING", "symbols": [], "tr": ["taşlama"], "en": ["grinding", "gear grinding"], "de": ["Schleifen", "Zahnradschleifen", "Verzahnungsschleifen"]},
+    {"id": "HOBBING", "symbols": [], "tr": ["azdırma", "azdırma çakısı", "azdırma freze"], "en": ["hobbing", "hob cutter", "hob wear", "hob runout"], "de": ["Wälzfräsen", "Wälzfräser"]},
+    {"id": "SHAVING_HONING", "symbols": [], "tr": ["raspalama", "honlama"], "en": ["shaving", "honing"], "de": ["Schaben", "Honen"]},
+    {"id": "HEAT_TREATMENT", "symbols": [], "tr": ["ısıl işlem", "çarpılma"], "en": ["heat treatment", "distortion", "case hardening"], "de": ["Wärmebehandlung", "Verzug", "Einsatzhärten"]},
+    {"id": "DRESSING", "symbols": [], "tr": ["bileme", "taş düzeltme", "taş bileme", "taş profilleme", "düzeltme elması"], "en": ["dressing", "wheel dressing", "dressing tool", "dresser"], "de": ["Abrichten", "Abrichtwerkzeug", "Abrichtrolle"]},
+    {"id": "WEAR", "symbols": [], "tr": ["takım aşınması"], "en": ["tool wear"], "de": ["Werkzeugverschleiß"]},
+    {"id": "CLAMPING", "symbols": [], "tr": ["bağlama", "eksen kaçıklığı", "bağlama aparatı", "merkezleme", "salgılı bağlama"], "en": ["clamping", "eccentricity", "alignment", "fixture", "workholding", "mounting error"], "de": ["Aufspannung", "Exzentrizität", "Spannvorrichtung", "Aufspannfehler"]},
+    {"id": "EVALUATION_RANGE", "symbols": [], "tr": ["değerlendirme aralığı"], "en": ["evaluation range", "evaluation length"], "de": ["Auswertebereich", "Messstrecke"]},
+    {"id": "MEASUREMENT", "symbols": [], "tr": ["ölçüm", "prob", "ölçüm cihazı"], "en": ["measurement", "probe", "measuring instrument"], "de": ["Messung", "Taster", "Messgerät"]},
+    {"id": "GEAR", "symbols": [], "tr": ["dişli"], "en": ["gear"], "de": ["Zahnrad", "Verzahnung"]},
+    {"id": "FLANK", "symbols": [], "tr": ["yanak"], "en": ["flank"], "de": ["Flanke"]},
+    {"id": "TOLERANCE_CLASS", "symbols": [], "tr": ["kalite sınıfı", "tolerans sınıfı"], "en": ["tolerance class", "accuracy grade", "flank tolerance class"], "de": ["Verzahnungsqualität", "Toleranzklasse"]},
+    {"id": "REPORT_MARK", "symbols": [], "tr": ["işaret", "işaretleme"], "en": ["marking", "mark symbol", "flag symbol"], "de": ["Markierung", "Kennzeichnung", "Kennzeichen"]},
+    {"id": "CAUSE", "symbols": [], "tr": ["neden", "sebep", "kaynaklanır"], "en": ["cause", "causes", "due to"], "de": ["Ursache", "Ursachen"]},
+    {"id": "ERROR", "symbols": [], "tr": ["hata", "hatası", "hataları", "kusur"], "en": ["error", "errors", "defect"], "de": ["Fehler"]},
+    {"id": "MANUFACTURING", "symbols": [], "tr": ["üretim", "imalat"], "en": ["manufacturing", "production"], "de": ["Fertigung", "Herstellung"]},
+    {"id": "UNCERTAINTY", "symbols": [], "tr": ["belirsizlik", "ölçüm belirsizliği"], "en": ["uncertainty", "measurement uncertainty"], "de": ["Messunsicherheit", "Unsicherheit"]},
+    {"id": "SURFACE_FINISH", "symbols": [], "tr": ["yüzey kalitesi", "yüzey pürüzlülüğü", "yüzey işleme kalitesi"], "en": ["surface finish", "surface roughness", "surface quality"], "de": ["Oberflächengüte", "Oberflächenrauheit", "Oberflächenbeschaffenheit"]},
+    {"id": "WAVINESS", "symbols": [], "tr": ["dalgalılık", "ondülasyon"], "en": ["waviness", "undulation", "ripple"], "de": ["Welligkeit"]},
+    {"id": "GRINDING_BURN", "symbols": [], "tr": ["taşlama yanığı"], "en": ["grinding burn", "grinding damage", "thermal damage"], "de": ["Schleifbrand"]},
+    {"id": "GENERATING_GRINDING", "symbols": [], "tr": ["yuvarlanma taşlaması", "sonsuz vida taşlama", "sürekli taşlama"], "en": ["generating grinding", "threaded wheel grinding", "worm grinding", "continuous generating"], "de": ["Wälzschleifen"]},
+    {"id": "FORM_GRINDING", "symbols": [], "tr": ["form taşlama", "profil taşlama"], "en": ["form grinding", "profile grinding"], "de": ["Profilschleifen", "Formschleifen"]},
+    {"id": "GRINDING_WHEEL", "symbols": [], "tr": ["taşlama taşı", "zımpara taşı"], "en": ["grinding wheel", "wheel wear"], "de": ["Schleifscheibe", "Schleifschnecke"]},
+    {"id": "GRINDING_ALLOWANCE", "symbols": [], "tr": ["taşlama payı", "talaş payı"], "en": ["grinding allowance", "grinding stock", "stock removal", "stock allowance"], "de": ["Schleifaufmaß", "Aufmaß"]},
+    {"id": "FEED_MARKS", "symbols": [], "tr": ["ilerleme izi", "ilerleme izleri"], "en": ["feed marks", "feed scallops"], "de": ["Vorschubmarkierungen"]},
+    {"id": "CUTTING_PARAMETERS", "symbols": [], "tr": ["ilerleme", "kesme hızı", "devir sayısı"], "en": ["feed rate", "cutting speed", "cutting parameters"], "de": ["Vorschub", "Schnittgeschwindigkeit"]},
+    {"id": "SHAPING", "symbols": [], "tr": ["fellow", "dişli vargelleme", "azdırma vargelleme"], "en": ["gear shaping", "shaper cutter"], "de": ["Wälzstoßen", "Schneidrad"]},
+    {"id": "MILLING", "symbols": [], "tr": ["frezeleme"], "en": ["milling"], "de": ["Fräsen"]},
+    {"id": "BROACHING", "symbols": [], "tr": ["broşlama", "tığ çekme"], "en": ["broaching"], "de": ["Räumen"]},
+    {"id": "SKIVING", "symbols": [], "tr": ["dişli kazıma", "power skiving"], "en": ["power skiving", "gear skiving"], "de": ["Wälzschälen"]},
+    {"id": "VIBRATION", "symbols": [], "tr": ["titreşim", "tırlama"], "en": ["vibration", "chatter"], "de": ["Schwingung", "Rattern"]},
+    {"id": "MACHINE_SETTING", "symbols": [], "tr": ["tezgâh ayarı", "tezgah ayarı", "makine ayarı"], "en": ["machine setting", "machine settings", "machine setup"], "de": ["Maschineneinstellung"]},
+    {"id": "PRESSURE_ANGLE", "symbols": ["αn"], "tr": ["kavrama açısı", "basınç açısı"], "en": ["pressure angle"], "de": ["Eingriffswinkel"]},
+    {"id": "HELIX_ANGLE", "symbols": ["β"], "tr": ["helis açısı"], "en": ["helix angle"], "de": ["Schrägungswinkel"]},
+    {"id": "MODULE", "symbols": ["mn"], "tr": ["normal modül", "modül"], "en": ["normal module", "module"], "de": ["Normalmodul", "Modul"]},
+    {"id": "TOOTH_COUNT", "symbols": [], "tr": ["diş sayısı"], "en": ["number of teeth", "tooth count"], "de": ["Zähnezahl"]},
+    {"id": "REFERENCE_DIAMETER", "symbols": [], "tr": ["bölüm dairesi", "taksimat dairesi", "referans çapı", "bölüm çapı"], "en": ["reference diameter", "pitch diameter", "reference circle"], "de": ["Teilkreis", "Teilkreisdurchmesser"]},
+    {"id": "BASE_CIRCLE", "symbols": [], "tr": ["temel daire"], "en": ["base circle", "base diameter"], "de": ["Grundkreis"]},
+    {"id": "TIP_ROOT_DIAMETER", "symbols": [], "tr": ["diş üstü çapı", "diş dibi çapı", "baş dairesi", "dip dairesi"], "en": ["tip diameter", "root diameter", "tip circle", "root circle"], "de": ["Kopfkreis", "Fußkreis"]},
+    {"id": "FACE_WIDTH", "symbols": [], "tr": ["diş genişliği", "yüz genişliği"], "en": ["face width", "facewidth"], "de": ["Zahnbreite"]},
+    {"id": "PROFILE_SHIFT", "symbols": [], "tr": ["profil kaydırma"], "en": ["profile shift", "addendum modification"], "de": ["Profilverschiebung"]},
+    {"id": "BACKLASH", "symbols": [], "tr": ["diş boşluğu", "yan boşluk"], "en": ["backlash"], "de": ["Zahnspiel", "Flankenspiel", "Verdrehflankenspiel"]},
+    {"id": "DIMENSION_OVER_BALLS", "symbols": [], "tr": ["bilya üstü ölçü", "makara üstü ölçü", "bilye üstü ölçü"], "en": ["dimension over balls", "dimension over pins", "measurement over balls", "over pins"], "de": ["Kugelmaß", "Rollenmaß", "diametrales Zweikugelmaß"]},
+    {"id": "SPAN", "symbols": ["Wk"], "tr": ["diş üstü ölçüsü", "açıklık ölçüsü"], "en": ["span measurement", "span width", "base tangent length"], "de": ["Zahnweite"]},
+    {"id": "TIP_RELIEF", "symbols": [], "tr": ["uç rahatlatma", "kafa boşaltma", "uç boşaltma"], "en": ["tip relief"], "de": ["Kopfrücknahme"]},
+    {"id": "ROOT_RELIEF", "symbols": [], "tr": ["dip rahatlatma", "dip boşaltma"], "en": ["root relief"], "de": ["Fußrücknahme"]},
+    {"id": "END_RELIEF", "symbols": [], "tr": ["kenar rahatlatma", "uç kenar boşaltma"], "en": ["end relief"], "de": ["Endrücknahme"]},
+    {"id": "CROWNING", "symbols": [], "tr": ["bombe", "bombeleme", "balıklık"], "en": ["crowning", "barrelling"], "de": ["Balligkeit"]},
+    {"id": "FLANK_TWIST", "symbols": [], "tr": ["yanak burulması", "bias", "diş burulması"], "en": ["flank twist", "bias", "twist"], "de": ["Verschränkung"]},
+    {"id": "CHAMFER", "symbols": [], "tr": ["pah", "pah kırma", "çapak"], "en": ["chamfer", "deburring", "burr"], "de": ["Fase", "Entgraten", "Grat"]},
+    {"id": "SCUFFING_PITTING", "symbols": [], "tr": ["çukurcuk", "yapışma aşınması", "oyuklanma", "sıyrılma"], "en": ["pitting", "scuffing", "micropitting", "spalling"], "de": ["Grübchen", "Fressen", "Graufleckigkeit"]},
+    {"id": "CONTACT_PATTERN", "symbols": [], "tr": ["temas izi", "temas deseni"], "en": ["contact pattern", "tooth contact", "bearing pattern"], "de": ["Tragbild", "Zahnkontakt"]},
+    {"id": "TRANSMISSION_ERROR", "symbols": [], "tr": ["iletim hatası", "hareket iletim hatası", "tek yanak", "çift yanak"], "en": ["transmission error", "single flank", "double flank", "composite deviation"], "de": ["Drehfehler", "Einflankenwälzprüfung", "Zweiflankenwälzprüfung"]},
+    {"id": "NOISE", "symbols": [], "tr": ["gürültü", "dişli sesi"], "en": ["gear noise", "noise", "whine"], "de": ["Geräusch", "Verzahnungsgeräusch"]},
+    {"id": "CMM", "symbols": [], "tr": ["koordinat ölçme", "koordinat ölçüm"], "en": ["coordinate measuring", "gear measuring machine"], "de": ["Koordinatenmessgerät", "Verzahnungsmessgerät"]},
+    {"id": "CALIBRATION", "symbols": [], "tr": ["kalibrasyon", "izlenebilirlik", "usta dişli"], "en": ["calibration", "traceability", "master gear", "gear artefact"], "de": ["Kalibrierung", "Rückführbarkeit", "Lehrzahnrad"]},
+    {"id": "FILTER", "symbols": [], "tr": ["filtre", "kesim dalga boyu"], "en": ["filter", "cutoff", "cut off wavelength"], "de": ["Filterung", "Grenzwellenlänge"]},
+    {"id": "MEAN_LINE", "symbols": [], "tr": ["ortalama çizgi", "regresyon doğrusu", "en küçük kareler"], "en": ["mean profile line", "mean helix line", "least squares", "mean line"], "de": ["mittlere Profillinie", "Ausgleichsgerade"]},
+    {"id": "DATUM_AXIS", "symbols": [], "tr": ["referans ekseni", "datum ekseni", "dayama yüzeyi"], "en": ["datum axis", "datum surface", "reference axis", "mounting surface"], "de": ["Bezugsachse", "Bezugsfläche", "Führungsachse"]},
+    {"id": "CONFORMITY_RULE", "symbols": [], "tr": ["karar kuralı", "uygunluk kararı", "koruma bandı"], "en": ["decision rule", "conformity", "nonconformity", "guard band"], "de": ["Entscheidungsregel", "Konformität"]},
+    {"id": "REPEATABILITY", "symbols": [], "tr": ["tekrarlanabilirlik", "yeniden üretilebilirlik", "ölçüm sistemi analizi"], "en": ["repeatability", "reproducibility", "gauge capability"], "de": ["Wiederholpräzision", "Messmittelfähigkeit"]},
+    {"id": "MATERIAL_HARDNESS", "symbols": [], "tr": ["sertlik", "sementasyon", "nitrürasyon", "su verme"], "en": ["hardness", "carburizing", "nitriding", "quenching"], "de": ["Härte", "Einsatzhärten", "Nitrieren", "Abschrecken"]},
+    {"id": "RESIDUAL_STRESS", "symbols": [], "tr": ["artık gerilme"], "en": ["residual stress"], "de": ["Eigenspannung"]},
+    {"id": "RACK_CUTTER", "symbols": [], "tr": ["kremayer"], "en": ["rack", "basic rack"], "de": ["Zahnstange", "Bezugsprofil"]},
+    {"id": "INTERNAL_GEAR", "symbols": [], "tr": ["iç dişli"], "en": ["internal gear", "ring gear"], "de": ["Innenverzahnung", "Hohlrad"]},
+    {"id": "PLANET_SUN", "symbols": [], "tr": ["güneş dişli", "planet dişli", "planet taşıyıcı"], "en": ["sun gear", "planet gear", "planet carrier"], "de": ["Sonnenrad", "Planetenrad", "Planetenträger"]},
+    {"id": "SPUR_HELICAL", "symbols": [], "tr": ["düz dişli", "helisel dişli"], "en": ["spur gear", "helical gear"], "de": ["Geradverzahnung", "Schrägverzahnung"]},
+    {"id": "BEVEL_GEAR", "symbols": [], "tr": ["konik dişli"], "en": ["bevel gear", "hypoid"], "de": ["Kegelrad", "Kegelradverzahnung"]},
+    {"id": "MODIFICATION", "symbols": [], "tr": ["mikrogeometri", "diş düzeltme", "profil düzeltme", "yanak düzeltme"], "en": ["microgeometry", "flank modification", "profile modification", "helix modification"], "de": ["Flankenmodifikation", "Mikrogeometrie"]},
+    {"id": "SECTOR_PITCH", "symbols": ["Fpk"], "tr": ["kısmi birikimli hatve sapması", "sektör hatve sapması"], "en": ["sector pitch deviation", "cumulative pitch deviation over"], "de": ["Teilungs-Summenabweichung"]}
+  ]
 }

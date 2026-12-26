@@ -225,14 +225,13 @@ def test_symbols_split_by_pdf_extraction_are_joined():
 
 
 # -- sources and claims --------------------------------------------------------------------------
-def quote_of(body, source):
-    """The first words of the passage the model was given under ``source``."""
-    found = re.search(rf"\[{source}\][^\n]*\n<<<(.*?)>>>", body["messages"][1]["content"], re.DOTALL)
-    return " ".join(found.group(1).split()[:6]) if found else "nothing"
+def sentence_ids(body, source):
+    """The ids of the first sentences the model was given under ``source`` (06C.2: ids, no copied quotes)."""
+    return re.findall(rf"^(?:<<<)?({source}\.\d+):", body["messages"][1]["content"], re.MULTILINE)[:2] or [source + ".99"]
 
 
 def reply(*statements):
-    return lambda body: json.dumps({"statements": [{"text": t, "source": s, "quote": quote_of(body, s)}
+    return lambda body: json.dumps({"statements": [{"text": t, "sentences": sentence_ids(body, s)}
                                                    for t, s in statements]})
 
 

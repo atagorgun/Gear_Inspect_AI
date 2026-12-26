@@ -134,6 +134,38 @@ class KnowledgeRepository:
         rows = self._rows(f"SELECT * FROM kb_chunks WHERE id IN ({', '.join('?' * len(ids))})", tuple(ids))
         return {int(r["id"]): r for r in rows}
 
+    def outline(self, library_id: str) -> dict[str, str]:
+        """Clause number -> title as read so far (to continue an interrupted document)."""
+        rows = self._rows("SELECT clause, heading FROM kb_chunks WHERE library_id = ? AND clause <> '' "
+                          "GROUP BY clause ORDER BY MIN(id)", (library_id,))
+        return {r["clause"]: r["heading"] for r in rows}
+
+    def last_position(self, library_id: str, page_index: int) -> tuple[str, str]:
+        """(clause, heading) in force where ``page_index`` begins."""
+        rows = self._rows("SELECT clause, heading FROM kb_chunks WHERE library_id = ? AND page_index < ? "
+                          "ORDER BY page_index DESC, seq DESC LIMIT 1", (library_id, page_index))
+        return (rows[0]["clause"], rows[0]["heading"]) if rows else ("", "")
+
+    def index_summary(self, library_id: str, provider: str | None = None) -> dict[str, Any]:
+        """What was read of one document: pages by method, unread pages, passages and vectors."""
+        pages = {int(r["page_index"]): r["source"] for r in self._rows(
+            "SELECT page_index, source FROM library_pages WHERE library_id = ?", (library_id,))}
+        chunks = self._rows("SELECT page_index, method, COUNT(*) AS n FROM kb_chunks WHERE library_id = ? "
+                            "GROUP BY page_index, method", (library_id,))
+        pages.update({int(r["page_index"]): r["method"] for r in chunks})
+        vectors = 0
+        if provider:
+            vectors = int(self._rows("SELECT COUNT(*) AS n FROM kb_vectors AS v JOIN kb_chunks AS c ON "
+                                     "c.id = v.chunk_id WHERE c.library_id = ? AND v.provider = ?",
+                                     (library_id, provider))[0]["n"])
+        return {"pages": pages, "chunks": sum(int(r["n"]) for r in chunks), "vectors": vectors}
+
+    def fingerprint(self, library_id: str) -> tuple[str, ...]:
+        """The passages' normalised text (to find two files with the same content)."""
+        return tuple(r["norm"] for r in self._rows(
+            "SELECT norm FROM kb_chunks WHERE library_id = ? AND LENGTH(norm) > 60 ORDER BY id LIMIT 400",
+            (library_id,)))
+
     def neighbours(self, library_id: str, chunk_id: int) -> list[dict[str, Any]]:
         """The passages just before and after one passage of a document, in reading order."""
         before = self._rows("SELECT * FROM kb_chunks WHERE library_id = ? AND id < ? ORDER BY id DESC LIMIT 1",

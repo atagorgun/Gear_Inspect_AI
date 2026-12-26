@@ -400,7 +400,7 @@ class AssistantPage(QWidget):
     def _add_answer(self, a: AssistantAnswer, title: str) -> None:
         t = self._tr.t
         # only an answer the model did not give says so under it; the rest is in the sources panel
-        caption = "" if a.origin.startswith("AI:") or a.kind == "documents" else self._origin_text(a)
+        caption = "" if a.origin.startswith("AI:") or a.kind in ("documents", "definition", "previous") else self._origin_text(a)
         tables = {key: (header, rows) for key, header, rows in a.tables}
         if tables and a.main_text:
             column = self._add_table_bubble(a, tables, title, caption)
@@ -504,6 +504,10 @@ class AssistantPage(QWidget):
         """05K: what the answer rests on - checked records, words only, or the program's own text."""
         t = self._tr.t
         if not a.origin.startswith("AI:"):
+            if a.kind == "definition":
+                return t("assistant.origin.definition")
+            if a.kind == "previous":
+                return t("assistant.origin.records")
             if a.kind == "chat":  # the model's reply was not used and no records were asked for
                 return t("assistant.origin.not_answered", reason=reasons.text(self._tr, a.fallback_reason, detail=False))
             return t("assistant.origin.template", reason=reasons.text(self._tr, a.fallback_reason, detail=False))

@@ -626,7 +626,33 @@ class AnalysisService:
         with AssistantData(self._paths.database_file, language) as data, self._model_held(provider):
             return assistant_flow.reply(
                 question, context_of=self._knowledge_context, run_tool=data.run, provider=provider, tr=tr, run=run,
-                scope_part=scope_part, scope_run=scope_run, history=history, cancel=cancel)
+                scope_part=scope_part, scope_run=scope_run, history=history, cancel=cancel,
+                previous_of=self.previous_comparison)
+
+    def previous_comparison(self, run_id: str) -> Any:
+        """The analysis against the previous one of its part: a RunComparison, "NO_PART" or None (nothing earlier)."""
+        from gearinspect.knowledge_base.cases import protected_documents
+
+        from . import run_comparison
+
+        def printed(row: Any) -> str | None:
+            run = self._repo.get_run(row.id)
+            return run.report_info.part_number_raw if run is not None and run.report_info is not None else None
+
+        held_back = protected_documents(self._repo)
+
+        def blocked(row: Any) -> bool:
+            run = self._repo.get_run(row.id)
+            return run is not None and str(run.document_id) in held_back
+
+        rows = self.analysis_index()
+        mine = next((r for r in rows if r.id == str(run_id)), None)
+        if mine is None or (mine.part_id is None and not printed(mine)):
+            return "NO_PART"
+        before = run_comparison.previous_row(rows, mine.id, printed, blocked)
+        if before is None:
+            return None
+        return run_comparison.compare(mine, before, self.measurement_views(mine.id), self.measurement_views(before.id))
 
     def run_commentaries(self, run_id: str) -> list[Any]:
         """Every stored comment of this analysis version, oldest first (append-only)."""

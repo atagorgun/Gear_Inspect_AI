@@ -14,7 +14,8 @@ Nothing here names a cause, a defect or an acceptance rule: comparisons of the p
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from gearinspect.domain import notation
@@ -22,7 +23,7 @@ from gearinspect.localization import Translator
 
 from . import focus as fc
 
-MAX_SHOWN = 6  # findings shown in one answer
+MAX_SHOWN = 8  # findings shown in one answer
 MAX_NAMED = 3  # measurements or parameters named in one sentence
 
 
@@ -63,7 +64,7 @@ def _groups(tol: dict[str, Any], tr: Translator) -> list[Finding]:
     text = tr.t(f"finding.groups.{key}", profile_max=p, profile_mean=profile["mean_limit_used_percent"],
                 helix_max=h, helix_mean=helix["mean_limit_used_percent"], profile_count=profile["measurements"],
                 helix_count=helix["measurements"])
-    return [Finding("groups", text, frozenset({fc.GROUP, fc.INTERPRET}), True)]
+    return [Finding("groups", text, frozenset({fc.GROUP, fc.INTERPRET, fc.PRODUCTION}), True)]
 
 
 def _parameters(tol: dict[str, Any], tr: Translator) -> list[Finding]:
@@ -97,7 +98,7 @@ def _flanks(tol: dict[str, Any], tr: Translator) -> list[Finding]:
     none = tr.t("finding.none")
     out = [Finding("flank_sides", tr.t("finding.flank_sides", left=", ".join(left) or none,
                                        right=", ".join(right) or none),
-                   frozenset({fc.FLANK, fc.INTERPRET}), True)]
+                   frozenset({fc.FLANK, fc.INTERPRET, fc.PRODUCTION}), True)]
     gap = max(pairs, key=lambda f: abs(f["left_max_limit_used_percent"] - f["right_max_limit_used_percent"]))
     if gap["left_max_limit_used_percent"] != gap["right_max_limit_used_percent"]:
         out.append(Finding("flank_gap", tr.t("finding.flank_gap", symbol=symbol(gap["parameter"]),
@@ -133,8 +134,78 @@ def _ranking(tol: dict[str, Any], count: int, tr: Translator) -> list[Finding]:
         out.append(Finding("tooth", tr.t("finding.tooth_top", tooth=best["tooth"], percent=best["limit_used_percent"],
                                          where=symbol(best["parameter"]),
                                          flank=_flank_word(tr, best.get("flank")), count=len(known)),
-                           frozenset({fc.INTERPRET}), False))
+                           frozenset({fc.INTERPRET, fc.TOOTH}), False))
     return out
+
+
+def _number(text: Any) -> Decimal | None:
+    try:
+        return Decimal(str(text).split()[0])
+    except (InvalidOperation, IndexError):
+        return None
+
+
+MIN_TEETH = 3  # fewer teeth say nothing about a pattern
+_SIGNED = ("FH_ALPHA", "FH_BETA", "G_FH_ALPHA")
+
+
+def _teeth(tol: dict[str, Any], tr: Translator) -> list[Finding]:
+    """Does a deviation repeat on every measured tooth, or does it differ? Said as an observation with what it
+    may mean; the sign and the range are read from the records and no threshold is used."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for r in tol.get("ranking", []):
+        if r.get("tooth") is not None and r.get("flank") in ("LEFT", "RIGHT"):
+            groups.setdefault((r["parameter"], r["flank"]), []).append(r)
+    out: list[Finding] = []
+    topics = frozenset({fc.TOOTH, fc.INTERPRET, fc.PRODUCTION})
+    same, mixed = [], []
+    for (parameter, flank), rows in groups.items():
+        if parameter not in _SIGNED or len({r["tooth"] for r in rows}) < MIN_TEETH:
+            continue
+        values = [v for r in rows if (v := _number(r.get("value"))) is not None]
+        name = f"{symbol(parameter)} {_flank_word(tr, flank)}"
+        if len(values) == len(rows) and (all(v > 0 for v in values) or all(v < 0 for v in values)):
+            same.append(f"{name} ({'+' if values[0] > 0 else '−'})")
+        elif any(v > 0 for v in values) and any(v < 0 for v in values):
+            mixed.append(name)
+    if same:
+        out.append(Finding("same_direction", tr.t("finding.same_direction", items=", ".join(same)), topics, True))
+    if mixed:
+        out.append(Finding("mixed_direction", tr.t("finding.mixed_direction", items=", ".join(mixed)), topics, True))
+    spread = [(max(p) - min(p), parameter, flank, rows) for (parameter, flank), rows in groups.items()
+              if len({r["tooth"] for r in rows}) >= MIN_TEETH
+              and len(p := [r["limit_used_percent"] for r in rows if r.get("limit_used_percent") is not None]) >= MIN_TEETH]
+    if spread:
+        gap, parameter, flank, rows = max(spread, key=lambda x: x[0])
+        if gap:
+            used = sorted((r for r in rows if r.get("limit_used_percent") is not None),
+                          key=lambda r: r["limit_used_percent"])
+            out.append(Finding("tooth_spread", tr.t(
+                "finding.tooth_spread", symbol=symbol(parameter), flank=_flank_word(tr, flank),
+                low=used[0]["limit_used_percent"], low_tooth=used[0]["tooth"], high=used[-1]["limit_used_percent"],
+                high_tooth=used[-1]["tooth"]), topics, True))
+    return out
+
+
+def _distribution(tol: dict[str, Any], tr: Translator) -> list[Finding]:
+    used = [r["limit_used_percent"] for r in tol.get("ranking", []) if r.get("limit_used_percent") is not None]
+    if len(used) < 5:
+        return []
+    text = tr.t("finding.distribution", total=len(used), low=sum(1 for u in used if u <= 50),
+                middle=sum(1 for u in used if 50 < u <= 80), high=sum(1 for u in used if 80 < u <= 100),
+                over=sum(1 for u in used if u > 100))
+    return [Finding("distribution", text, frozenset({fc.INTERPRET, fc.NEAR}), False)]
+
+
+def _drawing(summary: dict[str, Any], tr: Translator) -> list[Finding]:
+    """The report's limits and the drawing lead to different results: always said, never resolved here."""
+    run = summary.get("run") or {}
+    drawing, program = run.get("drawing_verdict"), run.get("program_verdict")
+    if not drawing or not program or drawing == program or not tr.has(f"verdict.{drawing}"):
+        return []
+    return [Finding("drawing_differs", tr.t("finding.drawing_differs", program=tr.t(f"verdict.{program}"),
+                                            drawing=tr.t(f"verdict.{drawing}")),
+                    frozenset({fc.INTERPRET, fc.WHY}), True)]
 
 
 def findings(summary: dict[str, Any], count: int, tr: Translator) -> list[Finding]:
@@ -142,13 +213,16 @@ def findings(summary: dict[str, Any], count: int, tr: Translator) -> list[Findin
     tol = summary.get("tolerance") or {}
     if not tol:
         return []
-    return [*_groups(tol, tr), *_parameters(tol, tr), *_flanks(tol, tr), *_ranking(tol, count, tr)]
+    return [*_drawing(summary, tr), *_groups(tol, tr), *_parameters(tol, tr), *_flanks(tol, tr),
+            *_teeth(tol, tr), *_ranking(tol, count, tr), *_distribution(tol, tr)]
 
 
 def relevant(items: list[Finding], focus: set[str]) -> list[Finding]:
     """The findings a question can use: all of them for an interpretation or an unclear question, and also
     for a question (why, causes, what to verify) that no finding answers on its own."""
     mine = [f for f in items if f.topics & focus] if focus and fc.INTERPRET not in focus else []
+    if fc.TOOTH in focus:  # the table names the teeth; only what else is known about them belongs here
+        return [replace(f, core=True) for f in mine]
     return mine or [f for f in items if fc.INTERPRET in f.topics]
 
 

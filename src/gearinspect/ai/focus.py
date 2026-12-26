@@ -15,8 +15,9 @@ from typing import Any
 from gearinspect.domain import notation
 from gearinspect.localization import Translator
 
-NEAR, OUTSIDE, FLANK, PARAM, GROUP, VERIFY, WHY, INTERPRET, CAUSES, CHECKS = (
-    "near", "outside", "flank", "param", "group", "verify", "why", "interpret", "causes", "checks")
+NEAR, OUTSIDE, FLANK, PARAM, GROUP, VERIFY, WHY, INTERPRET, CAUSES, CHECKS, TOOTH, PRODUCTION = (
+    "near", "outside", "flank", "param", "group", "verify", "why", "interpret", "causes", "checks", "tooth",
+    "production")
 
 _FOCUS = {
     NEAR: r"sınır\w* (?:en )?yakın|en yakın|yakın|near|close to|closest|marj|margin|kullanım|usage|sırala|rank",
@@ -30,6 +31,15 @@ _FOCUS = {
     CAUSES: r"olası neden|nedenler|sebep|kaynakl|cause|origin|üretim|manufactur|hata kayna",
     CHECKS: r"kontrol|\bchecks?\b|ne yapmal|next step|sonraki|öneri|suggest|recommend",
 }
+# "which teeth", never "dişli" (gear), "diş kalınlığı" or a question that only names one tooth
+_WHICH_TEETH = re.compile(r"hangi diş(?:ler\w*|te|in|e)?\b|dişler\w*|\bwhich (?:tooth|teeth)\b|\bteeth\b|diş diş|"
+                          r"diş bazında", re.IGNORECASE)
+_PRODUCTION = re.compile(r"üretim|imalat|tezg[aâ]h|taşlama|takım|process|production|manufactur|machine|grinding|tool\b",
+                         re.IGNORECASE)
+_WHAT_TO_CHECK = re.compile(r"kontrol|bak(?:ma|ay)|incele|ayar|parametre|check|look|adjust|setting|parameter", re.IGNORECASE)
+# "the 5 most critical measurements" asks for measurements, not for parameters
+_CRITICAL_ROWS = re.compile(r"kritik\s+(?:\d+\s+)?(?:ölçüm|değer|sonuç)|critical\s+(?:\d+\s+)?(?:measurement|value|result)|"
+                            r"en kritik \d+(?!\s*parametre)|\d+ most critical(?! param)", re.IGNORECASE)
 _COUNT = re.compile(r"\b(\d{1,2})\b")
 DEFAULT_COUNT = 5
 MAX_COUNT = 20
@@ -44,6 +54,12 @@ def focus(question: str) -> set[str]:
     found = {k for k, pattern in _FOCUS.items() if re.search(pattern, q)}
     if WHY in found and "neden" in q and re.search(r"olası neden|nedenler", q):
         found.add(CAUSES)
+    if _CRITICAL_ROWS.search(q):
+        found = (found - {PARAM}) | {NEAR}
+    if _PRODUCTION.search(q) and _WHAT_TO_CHECK.search(q):
+        return {PRODUCTION}
+    if _WHICH_TEETH.search(q) and not found & {INTERPRET, VERIFY}:
+        return {TOOTH}
     return found
 
 
@@ -94,6 +110,12 @@ def model_package(summary: dict[str, Any], f: set[str], count: int) -> dict[str,
             out["top_per_group"] = per
     if tol and (FLANK in f or everything):
         out["flanks"] = tol.get("flanks", [])
+    if tol and TOOTH in f:
+        out["by_tooth"] = tol.get("by_tooth", [])
+    if tol and PRODUCTION in f:
+        out["by_parameter"] = tol.get("by_parameter", [])
+        out["flanks"] = tol.get("flanks", [])
+        out["ranking_top"] = tol.get("ranking", [])[:DEFAULT_COUNT]
     if tol and VERIFY in f:
         out["to_verify"] = tol.get("to_verify", [])
     if f & {WHY, PARAM, OUTSIDE, CAUSES, CHECKS} or everything:
@@ -159,6 +181,37 @@ def _verify_line(v: dict[str, Any], tr: Translator) -> str:
     return f"{where}: {v.get('value') or '—'} — {states or '—'}"
 
 
+def tooth_rows(tol: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any] | None]]:
+    """(tooth statistics, its measurement with the highest usage), most measurements out of tolerance first."""
+    ranking = {r["rank"]: r for r in tol.get("ranking", [])}
+    rows = [(s, ranking.get(s.get("rank_of_max"))) for s in tol.get("by_tooth", [])]
+    return sorted(rows, key=lambda x: (-x[0]["outside"], -(x[0].get("max_limit_used_percent") or -1), int(x[0]["tooth"])))
+
+
+def _tooth_lead(tol: dict[str, Any], tr: Translator) -> str:
+    rows = tooth_rows(tol)
+    missing = (tol.get("counts") or {}).get("tooth_number_missing", 0)
+    note = " " + tr.t("assistant.lead.tooth_missing", count=missing) if missing else ""
+    if not rows:
+        return tr.t("assistant.lead.tooth_none_known")
+    bad = [s for s, _r in rows if s["outside"]]
+    if bad:
+        named = ", ".join(tr.t("assistant.tooth.item", tooth=s["tooth"], count=s["outside"]) for s in bad)
+        return tr.t("assistant.lead.tooth_outside", teeth=named) + note
+    top = max((s for s, _r in rows), key=lambda s: s.get("max_limit_used_percent") or -1)
+    if top.get("max_limit_used_percent") is None:
+        return tr.t("assistant.lead.tooth_within", count=len(rows)) + note
+    return (tr.t("assistant.lead.tooth_within", count=len(rows)) + " "
+            + tr.t("assistant.lead.tooth_closest", tooth=top["tooth"], percent=top["max_limit_used_percent"]) + note)
+
+
+def _tooth_cells(s: dict[str, Any], r: dict[str, Any] | None, tr: Translator) -> tuple[str, ...]:
+    flank = tr.t(f"finding.flank.{r['flank']}") if r and r.get("flank") in ("LEFT", "RIGHT") else ""
+    top = ", ".join(x for x in (_sym(r["parameter"], tr), flank) if x) if r else "—"
+    used = s.get("max_limit_used_percent")
+    return s["tooth"], f"{s['outside']} / {s['measurements']}", f"%{used}" if used is not None else "—", top
+
+
 def lead(summary: dict[str, Any], f: set[str], count: int, tr: Translator) -> str:
     """The direct answer the program can give itself (deterministic answer; first line)."""
     t = tr.t
@@ -167,6 +220,13 @@ def lead(summary: dict[str, Any], f: set[str], count: int, tr: Translator) -> st
     if not tol:
         return t("assistant.deterministic.lead")
     ranking = tol.get("ranking", [])
+    if TOOTH in f:
+        return _tooth_lead(tol, tr)
+    if PRODUCTION in f:
+        used = [r for r in ranking if r.get("limit_used_percent") is not None]
+        symbols = list(dict.fromkeys(_sym(r["parameter"], tr) for r in used))[:3]
+        return t("assistant.lead.production", items=", ".join(symbols)) if symbols else \
+            t("assistant.lead.production_none")
     if NEAR in f and not (f & {OUTSIDE, VERIFY}):
         return t("assistant.lead.near", count=min(count, len(ranking)), comparable=c["comparable"])
     if OUTSIDE in f:
@@ -184,6 +244,13 @@ def lead(summary: dict[str, Any], f: set[str], count: int, tr: Translator) -> st
     if GROUP in f:
         return t("assistant.lead.group")
     run = summary.get("run") or {}
+    if WHY in f and run.get("program_verdict") == "NOK" and tol.get("outside_tolerance"):
+        rows = tol["outside_tolerance"]
+        named = ", ".join(dict.fromkeys(_sym(r["parameter"], tr) for r in rows))
+        text = t("assistant.lead.why_nok", count=len(rows), items=named)
+        device = run.get("device_verdict")
+        return text + " " + (t("assistant.lead.device", verdict=t(f"verdict.{device}")) if device in ("OK", "NOK")
+                             else t("assistant.lead.device_unknown"))
     top = ranking[0] if ranking else None
     text = t("assistant.lead.summary", total=c["measurements"], within=c["within"], outside=c["outside"],
              not_comparable=c["not_comparable"], pending=c["awaiting_verification"],
@@ -198,12 +265,24 @@ def lead(summary: dict[str, Any], f: set[str], count: int, tr: Translator) -> st
     return text
 
 
+def t_line(tr: Translator, **values: str) -> str:
+    return tr.t("assistant.tooth.line", **values)
+
+
 def table_lines(summary: dict[str, Any], f: set[str], count: int, tr: Translator) -> list[str]:
     """A short table of the measurements the question is about (program text)."""
     tol = summary.get("tolerance") or {}
     if not tol:
         return []
     group_name = lambda g: tr.t(f"param.group.{g}") if tr.has(f"param.group.{g}") else g  # noqa: E731
+    if PRODUCTION in f:
+        return []
+    if TOOTH in f:
+        lines = []
+        for s, r in tooth_rows(tol)[:MAX_COUNT]:
+            tooth, outside, used, top = _tooth_cells(s, r, tr)
+            lines.append(t_line(tr, tooth=tooth, outside=outside, used=used, top=top))
+        return lines
     if NEAR in f and not (f & {OUTSIDE, VERIFY}):
         return [row_line(r, tr) for r in tol.get("ranking", [])[:count]]
     if OUTSIDE in f:
@@ -231,6 +310,11 @@ def table_data(summary: dict[str, Any], f: set[str], count: int, tr: Translator
     tol = summary.get("tolerance") or {}
     if not tol or f & {FLANK, PARAM, GROUP} and not f & {NEAR, OUTSIDE, VERIFY}:
         return None
+    if PRODUCTION in f:
+        return None
+    if TOOTH in f:
+        return (tuple(tr.t(f"assistant.col.{k}") for k in ("tooth", "tooth_outside", "usage", "tooth_top")),
+                [_tooth_cells(s, r, tr) for s, r in tooth_rows(tol)[:MAX_COUNT]])
     header = tuple(tr.t(f"assistant.col.{k}") for k in ("parameter", "flank", "tooth", "value", "limit", "usage",
                                                         "state"))
     if VERIFY in f and OUTSIDE not in f:

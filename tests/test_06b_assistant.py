@@ -305,12 +305,14 @@ def test_end_to_end_with_local_runtime_only_T30(world):
         fake.close()
     assert result.origin == "AI:qwen-test:4b", result.fallback_reason
     assert [s.object_id for s in result.sources] == [str(runs[0].id)]
-    posts = [r for r in fake.requests if "body" in r]
+    sent = [r for r in fake.requests if "body" in r]
+    posts = [r for r in sent if r["path"] == "/api/chat"]
+    # the only other request there can be is the unload after the answer; it runs in the background
+    assert all(r["path"] == "/api/generate" and r["body"]["keep_alive"] == 0 for r in sent if r not in posts)
     # 05K (build60): the schema of each request lists only the ids the model was given
     assert len(posts) == 2 and all(set(r["body"]["format"]["properties"]) == set(assistant.SCHEMA["properties"])
                                    for r in posts)
     assert "S1" in posts[1]["body"]["format"]["properties"]["source_ids"]["items"]["enum"]
-    assert all(r["path"] == "/api/chat" for r in posts)
 
 
 # -- page ------------------------------------------------------------------------------------------

@@ -69,6 +69,8 @@ PROMPT_VERSION = "07-2026-12-26.1"  # stored with every AI commentary; change wh
 # 05K: what kind of answer the model gives; only "data" answers state facts about stored records
 KIND_CHAT, KIND_GENERAL, KIND_DATA, KIND_NO_DATA = "chat", "general", "data", "no_data"
 KINDS = (KIND_CHAT, KIND_GENERAL, KIND_DATA, KIND_NO_DATA)
+# answers the program always gives itself (no model is asked, so nothing "replaced" one)
+KIND_DEFINITION, KIND_PREVIOUS = "definition", "previous"
 
 # Keys whose values are identifiers, not quotable numbers.
 _ID_KEYS = {"source", "run_id", "report_sources", "part_source", "ref", "note_id"}
@@ -828,9 +830,9 @@ def _note_title(note_id: str, tr: Translator) -> str:
 # records and the engineering notes are in a collapsible part.
 # 06C.1: "kb_direct" / "kb_note" are a document answer's own lines and need no section title
 UNTITLED = ("answer", "status", "kb_direct", "kb_note", "kb_compare", "kb_sources")
-MAIN_ORDER = ("status", "answer", "kb_direct", "kb_compare", "kb_sources", "kb_note",
-              "kb_history", "table", "assessment", "model_view", "interpretation", "knowledge_ai", "knowledge_main",
-              "hypotheses", "checks", "missing", "uncertainties", "knowledge_none", "cases")
+MAIN_ORDER = ("status", "answer", "definitions", "kb_direct", "kb_compare", "kb_sources", "kb_note",
+              "table", "compare_rows", "assessment", "model_view", "interpretation", "knowledge_ai", "knowledge_main",
+              "hypotheses", "process_checks", "checks", "missing", "uncertainties", "knowledge_none", "cases")
 # "knowledge": the quoted library passages (06C), folded away under "Sources used"
 DETAIL_ORDER = ("reasoning", "facts", "kb_causes", "kb_checks", "examples", "notes", "knowledge")
 
@@ -1164,9 +1166,20 @@ def _program_answer(results: list[ToolResult], book: SourceBook, tr: Translator,
         checks = focus_mod.program_checks(summary, tr) + findings_mod.check_points(summary, tr)
     causes_asked = commentary or focus_mod.CAUSES in fl or "causes" in intents(question)
     notes = summary.get("engineering_notes", [])
-    reviewed = [n for n in notes if n.get("status") == "REVIEWED"]
+    reviewed = [n for n in notes if n.get("status") == "ENGINEER_REVIEWED"]
     causes = [c for n in reviewed for c in n["possible_causes"][:2]]
-    sections: list[tuple[str, list[str]]] = [
+    if focus_mod.PRODUCTION in fl:  # what to look at in production: general notes, marked as such
+        lines = [c for n in notes for c in n["checks"]]
+        sections: list[tuple[str, list[str]]] = [
+            ("answer", [focus_mod.lead(summary, fl, count, tr)]),
+            ("assessment", assessment[:4]), ("model_view", model_view or []), ("hypotheses", causes[:4]),
+            ("process_checks", list(dict.fromkeys(lines))[:6]),
+            ("uncertainties", [tr.t("assistant.process_note") if notes and not reviewed
+                               else tr.t("finding.no_cause_source")] if not causes else []),
+            ("notes", _notes_line(results, tr))]
+        frozen = tuple((k, tuple(say(x) for x in v)) for k, v in sections if v)
+        return compose([(k, list(v)) for k, v in frozen], tr), frozen
+    sections = [
         ("answer", [focus_mod.lead(summary, fl, count, tr)]),
         ("table", focus_mod.table_lines(summary, fl, count, tr)),
         ("assessment", assessment),

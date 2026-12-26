@@ -13,6 +13,7 @@ RECORDS = "RECORDS"  # measurements, ranking, verdicts: from the records only
 INTERPRET = "INTERPRET"  # an assessment of the report, with sources
 MIXED = "MIXED"  # the report and a source named or a cause asked for it
 PAST = "PAST"
+PREVIOUS = "PREVIOUS"  # the analysis in view against the previous one of the same part
 GENERAL = "GENERAL"
 
 MAX_MESSAGE = 1500
@@ -49,6 +50,15 @@ _SOURCES_ASK = re.compile(r"kaynak\w*|literatür|standart\w*|\bsources?\b|refere
 _DEFINITION = re.compile(r"\bnedir\b|ne demek|ne anlama|\bwhat (?:is|are|does)\b|defin", re.IGNORECASE)
 _THIS_FINDING = re.compile(r"\bbu (?:sapma|hata|değer|sonuç)\w*|\bthis (?:deviation|error|value|result)\b", re.IGNORECASE)
 _PAST = re.compile(r"benzer|geçmiş|daha önce|previous|similar|earlier|history", re.IGNORECASE)
+# the measurement before this one, never "the previous question"
+_PREVIOUS = re.compile(
+    r"\b(?:bir\s+)?önceki\w*\s+(?:\w+\s+)?(?:ölçüm|rapor|analiz|parça|sonuç|değer)|\böncekiyle\b|\beski (?:ölçüm|rapor)|"
+    r"\bgeçen(?:ki| sefer\w*)? (?:ölçüm|rapor|analiz)|\b(?:previous|last|earlier) (?:measurement|report|analysis|result)",
+    re.IGNORECASE)
+_COMPARES = re.compile(r"karşılaştır|fark\w*|değiş\w*|göre|compare|differ|change|versus|\bvs\b", re.IGNORECASE)
+_PROCESS = re.compile(r"(?:üretim|imalat|tezg[aâ]h|taşlama|takım|process|production|manufacturing|machine)\w*\W+"
+                      r"(?:\w+\W+){0,3}(?:parametre|ayar|kontrol|param|setting|check)", re.IGNORECASE)
+_FOLLOW_UP = re.compile(r"^\W*(?:peki|ya|and|what about|how about)\b", re.IGNORECASE)
 _CAUSE = re.compile(r"neden|sebep|kaynaklan|cause|why", re.IGNORECASE)
 _THIS_PARAMETER = re.compile(r"\b(?:bu|o) (?:parametre|sapma|hata)\w*|\bbunu\b|this parameter|\bit\b", re.IGNORECASE)
 
@@ -114,6 +124,10 @@ def split(message: str) -> list[str]:
                                                                   " ".join(out[MAX_QUESTIONS - 1:])]
 
 
+def asks_definition(question: str) -> bool:
+    return bool(_DEFINITION.search(question))
+
+
 def requested(question: str) -> Request:
     refs = tuple(standards.find(question) or standards.find_bare(question))
     names: dict[str, None] = {}
@@ -145,6 +159,11 @@ def route(question: str, *, has_run: bool = False, previous: str = "") -> Route:
             c.specific and c.id not in terms.GENERIC for c in concepts):
         concepts = (*concepts, *(c for c in _lookup(previous, requested(previous))
                                  if c.specific and c.id not in terms.GENERIC))
+    if previous and _FOLLOW_UP.match(question) and len(question.split()) <= 6 and not request:
+        before = route(previous, has_run=has_run)  # "And the helix?" asks the same thing about something else
+        if before.intent in (KNOWLEDGE, COMPARE):
+            kept = [c for c in before.concepts if not c.specific or c.id in terms.GENERIC]
+            return Route(KNOWLEDGE, before.request, (*concepts, *(c for c in kept if c not in concepts)))
     specific = [c for c in concepts if c.specific and c.id not in terms.GENERIC]
     about = bool(_ABOUT_REPORT.search(question)) or (has_run and not specific and bool(_THIS_FINDING.search(question)))
     cue = bool(_KNOWLEDGE_CUE.search(question))
@@ -154,8 +173,12 @@ def route(question: str, *, has_run: bool = False, previous: str = "") -> Route:
 
     if request:
         return done(MIXED if about and has_run else KNOWLEDGE)
+    if has_run and _PREVIOUS.search(question) and _COMPARES.search(question):
+        return done(PREVIOUS)
     if _PAST.search(question):
         return done(PAST)
+    if has_run and _PROCESS.search(question):
+        return done(MIXED)
     if about and (_SOURCES_ASK.search(question) or _INTERPRET.search(question)):
         return done(INTERPRET)
     if about and specific and _CAUSE.search(question) and not _RECORD_ASK.search(question):

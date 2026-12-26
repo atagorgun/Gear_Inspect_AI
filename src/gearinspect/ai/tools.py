@@ -213,4 +213,3 @@ def catalogue() -> list[dict[str, Any]]:
                                 if key in spec.one_of else "")
         out.append({"name": spec.name, "description": spec.description, "arguments": args})
     return out
-

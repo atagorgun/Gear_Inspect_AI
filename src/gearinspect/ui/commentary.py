@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gearinspect.ai import reasons
 from gearinspect.ai.provider import AICancelled
 from gearinspect.app import session
 from gearinspect.domain import notation
@@ -35,16 +36,28 @@ AUTO_AUTHOR = "automatic"
 SETTLE_MS = 6000  # P5: corrections made one after another are commented once, for the last version
 
 
+def _model(c: Any) -> str:
+    """The model, and the server when it did not run in the local Ollama."""
+    provider = c.settings.get("provider") if isinstance(c.settings, dict) else None
+    name = c.model or "—"
+    return f"{name} ({provider})" if provider and provider != "ollama" else name
+
+
+def _why(tr: Translator, c: Any) -> str:
+    code = (c.reason or "").split(":")[0]
+    key = "commentary.reason." + code
+    return tr.t(key) if tr.has(key) else reasons.text(tr, code)
+
+
 def meta_text(tr: Translator, c: Any) -> str:
     """One line: when, how (automatic / manual), by which model and prompt version, or why not."""
     when = c.created_at[:16].replace("T", " ")
     how = tr.t("commentary.trigger." + c.trigger)
     if c.status == "DONE":
         digest = (c.model_digest or "")[:12] or "—"
-        return tr.t("commentary.meta", when=when, how=how, model=c.model or "—", digest=digest,
+        return tr.t("commentary.meta", when=when, how=how, model=_model(c), digest=digest,
                     prompt=c.prompt_version)
-    code = (c.reason or "").split(":")[0]
-    why = tr.t("commentary.reason." + code) if tr.has("commentary.reason." + code) else code or "—"
+    why = _why(tr, c)
     return tr.t("commentary.meta_skipped", when=when, how=how, status=tr.t("commentary.status." + c.status),
                 reason=why)
 
@@ -188,8 +201,7 @@ def status_line(tr: Translator, c: Any) -> str:
     """Short note after a comment was made or skipped (the stored row says the rest)."""
     if c.status == "DONE":
         return tr.t("commentary.done")
-    code = (c.reason or "").split(":")[0]
-    why = tr.t("commentary.reason." + code) if tr.has("commentary.reason." + code) else code
+    why = _why(tr, c)
     return tr.t("commentary.not_from_model", reason=why)
 
 

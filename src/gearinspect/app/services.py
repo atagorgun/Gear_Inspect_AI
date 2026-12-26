@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -22,7 +23,9 @@ from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, Requirem
 from gearinspect.ai import explanation, vision
 from gearinspect.ai.explanation import Explanation
 from gearinspect.ai.ollama import OllamaProvider, parse_endpoint
-from gearinspect.ai.provider import AICancelled, AIError, AIStatus
+from gearinspect.ai import profiles as ai_profiles
+from gearinspect.ai.outgoing import Anonymizer, Approve, Gate, Unavailable
+from gearinspect.ai.provider import AICancelled, AIError, AIProvider, AIStatus
 from gearinspect.ai.settings import AISettings
 from gearinspect.knowledge_base import answer as knowledge_answer
 from gearinspect.knowledge_base import indexer, standards
@@ -55,7 +58,8 @@ from gearinspect.persistence.parts_repository import (
     RunLink,
 )
 
-from . import analysis_list, backup, batch, corrections, library, measurement_view, part_card, synthetic_demo
+from . import analysis_list, backup, batch, corrections, library, measurement_view, part_card, secret_store
+from . import synthetic_demo
 from .reference import ReferenceArchive
 from .session import author as session_author
 from .config import DataPaths
@@ -138,7 +142,9 @@ def create_context(paths: DataPaths) -> AppContext:
 
 # 05K: why a stored commentary did not come from the model, when that is not a failure of the model
 SKIP_REASONS = frozenset({"NO_FINDINGS", "AI_UNAVAILABLE", "AI_DISABLED", "AI_LOW_MEMORY", "AI_UNREACHABLE",
-                          "AI_MODEL_MISSING"})
+                          "AI_MODEL_MISSING", "AI_APPROVAL_REQUIRED", "AI_NOT_APPROVED", "AI_SHARING_FORBIDS",
+                          "AI_MODE_FORBIDS", "AI_POLICY_FORBIDS", "AI_POLICY_FORBIDS_HOST"})
+FREE_INTERPRETATION_B = 12.0  # billion parameters from which "auto" lets a local model write its own view
 
 
 class AnalysisService:
@@ -151,6 +157,9 @@ class AnalysisService:
         self._parts = PartsRepository(repository.engine)
         self.knowledge = KnowledgeRepository(repository.engine)  # 06C
         self._drawings = DrawingRepository(repository.engine)
+        self.approve_outgoing: Approve | None = None  # set by the window: shows a text before it is sent
+        self._used_providers: deque[Any] = deque(maxlen=8)
+        self._model_sizes: dict[tuple[str, str], float] = {}
         self.reference = ReferenceArchive(repository, self._store, paths.root if paths else None)  # 05G
         if isinstance(ocr, OcrProvider) and paths is not None and ocr.configured_program is None:
             ocr.set_configured_program(user_settings.load_program(paths.root))
@@ -274,10 +283,20 @@ class AnalysisService:
         self.repair_standard_numbers()  # also for documents that are already indexed
         return [d for d in self.knowledge.documents() if indexer.needs_indexing(d)]
 
-    def embedding_provider(self) -> OllamaProvider | None:
-        """The local embedding model for searching by meaning, or None (search then uses terms only)."""
+    def embedding_provider(self) -> Any:
+        """The model for searching by meaning, or None (search then uses terms only). It is independent of
+        the chat model; a service outside the organisation is never used for it."""
         settings = self.ai_settings()
-        if not settings.enabled or not settings.embedding_model.strip():
+        if not settings.enabled:
+            return None
+        if settings.embedding_profile:
+            try:
+                provider = self._remote(settings.embedding_profile, settings)
+            except AIError:
+                return None
+            place = provider.profile.place
+            return provider if place != ai_profiles.EXTERNAL and hasattr(provider, "embed") else None
+        if not settings.embedding_model.strip():
             return None
         try:
             return OllamaProvider(settings.endpoint, settings.embedding_model, timeout_s=settings.timeout_s,
@@ -377,26 +396,168 @@ class AnalysisService:
             raise AIError("AI_CONTEXT_INVALID")
         if settings.threads not in THREAD_CHOICES:
             raise AIError("AI_THREADS_INVALID")
+        for profile_id in (settings.chat_profile, settings.embedding_profile):
+            if profile_id:
+                ai_profiles.usable(self._profile(profile_id), settings.mode, self.ai_policy())
         settings.save(self._paths.root)
 
-    def ai_provider(self, *, vision: bool = False) -> OllamaProvider | None:
-        """Provider for the configured local model, or None if AI is off / not configured."""
-        settings = self.ai_settings()
-        model = settings.vision_model if vision else settings.model
-        if not settings.enabled or not model.strip():
-            return None
+    # -- configured servers (user decision 2026-12-26; docs/AI_PROVIDER_CONFIGURATION.md) ------------
+    def ai_policy(self) -> ai_profiles.Policy:
+        return ai_profiles.load_policy()
+
+    def ai_profiles(self) -> list[ai_profiles.Profile]:
+        return ai_profiles.load_profiles(self._paths.root) if self._paths else []
+
+    def _profile(self, profile_id: str) -> ai_profiles.Profile:
+        found = next((p for p in self.ai_profiles() if p.id == profile_id), None)
+        if found is None:
+            raise AIError("AI_PROFILE_MISSING")
+        return found
+
+    def save_ai_profile(self, profile: ai_profiles.Profile, *, secret: str | None = None,
+                        proxy_secret: str | None = None) -> bool:
+        """Store a profile; a new key goes to the credential manager only. Returns whether the key is
+        remembered after the program closes. ``None``: the stored key is kept."""
+        if self._paths is None:
+            raise RuntimeError("data folder not configured")
+        profile = ai_profiles.check(profile)
+        remembered = True
         try:
-            return OllamaProvider(settings.endpoint, model, timeout_s=settings.timeout_s,
-                                  keep_alive=settings.keep_alive, context_tokens=settings.context_tokens,
-                                  threads=settings.threads)
-        except AIError:
+            if secret:
+                remembered = secret_store.save(f"profile/{profile.id}", secret, host=profile.host)
+            if proxy_secret:
+                remembered = secret_store.save(f"proxy/{profile.id}", proxy_secret, host=profile.proxy) and remembered
+        except secret_store.SecretError as exc:
+            raise AIError("AI_" + exc.code) from exc
+        others = [p for p in self.ai_profiles() if p.id != profile.id]
+        ai_profiles.save_profiles(self._paths.root, [*others, profile])
+        return remembered
+
+    def delete_ai_profile(self, profile_id: str) -> None:
+        """Remove a profile and its key; comments made with it stay as they are."""
+        if self._paths is None:
+            raise RuntimeError("data folder not configured")
+        ai_profiles.save_profiles(self._paths.root, [p for p in self.ai_profiles() if p.id != profile_id])
+        for kind in ("profile", "proxy"):
+            secret_store.delete(f"{kind}/{profile_id}")
+        settings = self.ai_settings()
+        if profile_id in (settings.chat_profile, settings.embedding_profile):
+            replace(settings, chat_profile="" if settings.chat_profile == profile_id else settings.chat_profile,
+                    embedding_profile="" if settings.embedding_profile == profile_id
+                    else settings.embedding_profile).save(self._paths.root)
+
+    def has_ai_key(self, profile_id: str) -> bool:
+        return secret_store.exists(f"profile/{profile_id}")
+
+    def _remote(self, profile: str | ai_profiles.Profile, settings: AISettings, *, secret: str | None = None,
+                proxy_secret: str | None = None) -> Any:
+        """The client of a profile that the working mode and the policy allow; AIError otherwise."""
+        from gearinspect.ai import remote
+
+        chosen = self._profile(profile) if isinstance(profile, str) else profile
+        chosen = ai_profiles.usable(chosen, settings.mode, self.ai_policy())
+        try:
+            key = secret or secret_store.load(f"profile/{chosen.id}", host=chosen.host) or ""
+            proxy_key = proxy_secret or (secret_store.load(f"proxy/{chosen.id}", host=chosen.proxy)
+                                         if chosen.proxy else None) or ""
+        except secret_store.SecretError as exc:
+            raise AIError("AI_KEY_FOR_OTHER_HOST") from exc
+        return remote.build(chosen, key, proxy_key)
+
+    def test_ai_profile(self, profile: ai_profiles.Profile, mode: str, *, secret: str | None = None,
+                        proxy_secret: str | None = None, sample: bool = False,
+                        cancel: Callable[[], bool] | None = None) -> tuple[AIStatus, dict[str, Any] | None]:
+        """Reach the server of a profile (saved or not); ``sample``: also ask for one fixed sentence.
+        No inspection data is sent. Call off the UI thread."""
+        try:
+            provider = self._remote(profile, replace(self.ai_settings(), mode=mode), secret=secret,
+                                    proxy_secret=proxy_secret)
+            status = provider.health()
+            if not sample or not status.available:
+                return status, None
+            return status, provider.probe(cancel)
+        except AIError as exc:
+            return AIStatus(False, profile.name, profile.base_url, model=profile.model or None,
+                            reason=str(exc)), None
+
+    def _identifying_terms(self) -> list[tuple[str, str]]:
+        """Names in the records that are replaced before a text is sent to a server."""
+        from .identifiers import identifying_terms
+
+        return identifying_terms(self._repo.engine, session_author())
+
+    def ai_provider(self, *, vision: bool = False) -> Any:
+        """The configured chat model, or None if AI is off, not configured or not allowed. There is no
+        fallback from one server to another. Pictures are only read by a model on this computer."""
+        try:
+            provider = self._chat_provider(vision=vision)
+            if provider is not None and not vision:
+                self._used_providers.append(provider)
+            return provider
+        except AIError as exc:  # a configured server says why it is not used
+            return Unavailable(exc.code) if self.ai_settings().chat_profile and not vision else None
+
+    def last_ai_use(self) -> dict[str, Any] | None:
+        """Time and tokens of the latest answer of this session, or None."""
+        return next((dict(p.last_metrics) for p in reversed(self._used_providers) if p.last_metrics), None)
+
+    def _chat_provider(self, *, vision: bool = False) -> AIProvider | None:
+        settings = self.ai_settings()
+        if not settings.enabled:
             return None
+        if settings.chat_profile and not vision:
+            provider = self._remote(settings.chat_profile, settings)
+            if not provider.model:
+                return None
+            p = provider.profile
+            if p.place == ai_profiles.LOCAL:
+                return provider
+            names = Anonymizer(self._identifying_terms()) if p.anonymize else None
+            return Gate(provider, anonymizer=names, approve=self.approve_outgoing, preview=p.preview)
+        model = settings.vision_model if vision else settings.model
+        if not model.strip():
+            return None
+        local = OllamaProvider(settings.endpoint, model, timeout_s=settings.timeout_s,
+                               keep_alive=settings.keep_alive, context_tokens=settings.context_tokens,
+                               threads=settings.threads)
+        local.free_interpretation = settings.interpretation == "free" or (
+            settings.interpretation == "auto" and self._local_size(local) >= FREE_INTERPRETATION_B)
+        return local
+
+    def _local_size(self, provider: OllamaProvider) -> float:
+        """Billions of parameters of the local model as the runtime reports it (0: unknown); asked once."""
+        key = (provider.endpoint, provider.model)
+        if key not in self._model_sizes:
+            try:
+                info = next((m for m in provider.installed_models()
+                             if m.name in (provider.model, f"{provider.model}:latest")), None)
+            except AIError:
+                return 0.0
+            found = re.fullmatch(r"([\d.]+)\s*B", (info.parameter_size or "") if info else "")
+            self._model_sizes[key] = float(found.group(1)) if found else 0.0
+        return self._model_sizes[key]
+
+    def ai_label(self) -> tuple[str, str, str]:
+        """(place, provider name, model) of the chat model in use; empty model: none."""
+        settings = self.ai_settings()
+        if settings.chat_profile:
+            try:
+                p = self._profile(settings.chat_profile)
+                return p.place, p.name, p.model
+            except AIError:
+                return settings.mode, "", ""
+        return ai_profiles.LOCAL, "Ollama", settings.model
 
     def ai_status(self) -> AIStatus:
-        """Health check of the local runtime (short localhost request; call off the UI thread)."""
+        """Health check of the chosen chat model's runtime or server (call off the UI thread)."""
         settings = self.ai_settings()
         if not settings.enabled:
             return AIStatus(False, "ollama", settings.endpoint, reason="AI_DISABLED")
+        if settings.chat_profile:
+            try:
+                return self._remote(settings.chat_profile, settings).health()
+            except AIError as exc:
+                return AIStatus(False, settings.chat_profile, reason=str(exc))
         try:
             provider = OllamaProvider(settings.endpoint, settings.model, timeout_s=settings.timeout_s,
                                       keep_alive=settings.keep_alive, context_tokens=settings.context_tokens,
@@ -431,7 +592,7 @@ class AnalysisService:
     def assistant_available(self) -> bool:
         """06B: the assistant page is usable only when local AI is switched on with a model chosen."""
         settings = self.ai_settings()
-        return settings.enabled and bool(settings.model.strip())
+        return settings.enabled and bool(self.ai_label()[2].strip())
 
     def ask_assistant(self, question: str, language: str, *, scope_part: str | None = None,
                       cancel: Callable[[], bool] | None = None, history: tuple[tuple[str, str], ...] = (),
@@ -497,7 +658,10 @@ class AnalysisService:
         if self._repo.get_run(run_id) is None:
             raise ValueError("RUN_NOT_FOUND")
         settings = self.ai_settings()
+        # an automatic comment never opens a question for the person: a server that needs approval is skipped
         provider = self.ai_provider()
+        if trigger != "MANUAL" and isinstance(provider, Gate):
+            provider.ask_nobody()
         tr = Translator(language)
         question = tr.t("commentary.question")
         context = self._knowledge_context(question, run=self._repo.get_run(run_id), commentary=True, cancel=cancel)
@@ -523,9 +687,19 @@ class AnalysisService:
             prompt_version=assistant.PROMPT_VERSION, program_version=__version__, question=question,
             text=answer.text, sections=answer.sections,
             sources=_stored_sources(answer.sources, context, tr),
-            settings={"context_tokens": settings.context_tokens, "threads": settings.threads,
-                      "keep_alive": settings.keep_alive, "timeout_s": settings.timeout_s},
+            settings=self._commentary_settings(settings, provider),
             author=author)
+
+    def _commentary_settings(self, settings: AISettings, provider: Any) -> dict[str, Any]:
+        """What a stored comment remembers about the model that wrote it."""
+        profile = getattr(provider, "profile", None)
+        if profile is None:
+            return {"provider": "ollama", "place": ai_profiles.LOCAL, "context_tokens": settings.context_tokens,
+                    "threads": settings.threads, "keep_alive": settings.keep_alive,
+                    "timeout_s": settings.timeout_s}
+        return {"provider": profile.name, "protocol": profile.protocol, "place": profile.place,
+                "host": profile.host, "context_tokens": profile.context_tokens, "sharing": profile.sharing,
+                "anonymized": profile.anonymize, "timeout_s": profile.timeout_s}
 
     def cross_check_value(self, run_id: str, observation_id: UUID, *,
                           cancel: Callable[[], bool] | None = None) -> tuple[Reading | None, ReconcileStatus]:

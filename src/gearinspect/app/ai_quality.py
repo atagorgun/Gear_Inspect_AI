@@ -131,7 +131,9 @@ def run_quality(source_root: Path | None, *, model: str | None = None, workdir: 
     started = time.perf_counter()
     report = QualityReport(started=time.strftime("%Y-%m-%d %H:%M:%S"))
     settings = AISettings.load(source_root) if source_root else AISettings()
-    settings = replace(settings, enabled=True, model=model or settings.model, auto_commentary=False)
+    # the local runtime is measured; server profiles are tested in Settings
+    settings = replace(settings, enabled=True, chat_profile="", embedding_profile="",
+                       model=model or settings.model, auto_commentary=False)
     report.endpoint, report.model = settings.endpoint, settings.model
     report.settings = {"keep_alive": settings.keep_alive, "context_tokens": settings.context_tokens,
                        "threads": settings.threads, "timeout_s": settings.timeout_s}

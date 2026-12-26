@@ -1,8 +1,9 @@
-"""Local AI settings, stored in the user's data folder (``settings/ai.json``).
+"""AI settings, stored in the user's data folder (``settings/ai.json``).
 
 AI is OFF until the user enables it and names a model that is already
-installed in the local runtime. Only loopback endpoints are accepted; there
-is no cloud fallback and nothing is downloaded by GearInspect.
+installed in the local runtime. The Ollama endpoint here is always this computer; other servers are
+profiles (``ai/profiles.py``) and are used only in the working mode the user chose. When a model fails
+there is no fallback to another server, and nothing is downloaded by GearInspect. No key is stored here.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ KEEP_ALIVE_CHOICES = ("0", "5m", "15m", "30m")  # "0": unload right after each a
 # 05K: context window (tokens) and CPU threads; bounded so a model cannot take the whole machine.
 CONTEXT_CHOICES = (2048, 4096, 8192)
 THREAD_CHOICES = ("auto", "2", "4", "6", "8")  # "auto": the runtime decides
+INTERPRETATION_CHOICES = ("auto", "select", "free")  # local Ollama model: see ``OllamaProvider`` in services
 SETTINGS_FILE = Path("settings") / "ai.json"
 
 
@@ -33,6 +35,11 @@ class AISettings:
     context_tokens: int = 4096  # num_ctx sent with every request (no silent default of the runtime)
     threads: str = "auto"  # num_thread; a number leaves the other cores to other programs
     auto_commentary: bool = True  # P5: comment on each finished analysis in the background (can be switched off)
+    # Where a model may run: "LOCAL" (default), "INTERNAL" or "EXTERNAL" (ai/profiles.py)
+    mode: str = "LOCAL"
+    chat_profile: str = ""  # id of a profile; "" = the Ollama model of this computer named above
+    embedding_profile: str = ""  # the same for the search model
+    interpretation: str = "auto"
     # P5: whether a person saved that choice; files written before P5 stored the old default "off"
     auto_commentary_set: bool = field(default=False, compare=False)
 
@@ -59,7 +66,12 @@ class AISettings:
             settings = replace(settings, context_tokens=cls().context_tokens)
         if settings.threads not in THREAD_CHOICES:
             settings = replace(settings, threads=cls().threads)
-        texts = (settings.endpoint, settings.model, settings.vision_model, settings.embedding_model)
+        if settings.mode not in ("LOCAL", "INTERNAL", "EXTERNAL"):
+            settings = replace(settings, mode="LOCAL")
+        if settings.interpretation not in INTERPRETATION_CHOICES:
+            settings = replace(settings, interpretation="auto")
+        texts = (settings.endpoint, settings.model, settings.vision_model, settings.embedding_model,
+                 settings.chat_profile, settings.embedding_profile)
         if not all(isinstance(v, str) for v in texts) \
                 or not isinstance(settings.enabled, bool):
             return cls()

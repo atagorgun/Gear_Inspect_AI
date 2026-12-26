@@ -179,6 +179,8 @@ def _synthetic(service: Any, progress: Callable[[str], None], cancel: Callable[[
         contexts.append(ctx)
         sandbox = AnalysisService(ctx.repository, ctx.paths)
         sandbox.ai_settings = lambda: settings  # type: ignore[method-assign] # the user's models, nothing saved
+        sandbox.ai_provider = service.ai_provider  # type: ignore[method-assign]
+        sandbox.embedding_provider = service.embedding_provider  # type: ignore[method-assign]
         keys: dict[str, str] = {}
         for key, title, pages in DOCUMENTS:
             path = folder / f"{key}.pdf"

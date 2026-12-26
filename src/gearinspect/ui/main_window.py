@@ -47,8 +47,17 @@ from PySide6.QtWidgets import (
 from gearinspect import __version__
 from gearinspect.app import config, runtime
 from gearinspect.app.backup import BackupError
+from gearinspect.ai import profiles as ai_places
+from gearinspect.ai import reasons
 from gearinspect.ai.provider import AIError, AIStatus, ModelInfo
-from gearinspect.ai.settings import CONTEXT_CHOICES, KEEP_ALIVE_CHOICES, THREAD_CHOICES, TIMEOUT_RANGE_S, AISettings
+from gearinspect.ai.settings import (
+    CONTEXT_CHOICES,
+    INTERPRETATION_CHOICES,
+    KEEP_ALIVE_CHOICES,
+    THREAD_CHOICES,
+    TIMEOUT_RANGE_S,
+    AISettings,
+)
 from gearinspect.app.disk_usage import FolderUsage, folder_usage, format_bytes
 from gearinspect.app.services import AnalysisService
 from gearinspect.app.session import SESSION
@@ -59,6 +68,7 @@ from gearinspect.parsers.drawing_gear import READER_VERSION as DRAWING_READER_VE
 from gearinspect.parsers.gleason_gama import PARSER_VERSION as GLEASON_READER_VERSION
 from gearinspect.parsers.klingelnberg import PARSER_VERSION as KLINGELNBERG_READER_VERSION
 
+from .ai_profiles import Approver, ProfileDialog
 from .branding import CREDITS
 from .common import heading, set_number_language
 from .history import HistoryPage
@@ -106,6 +116,7 @@ PAGE_ART = ("gears", "probe", "chart", "planetary", "planetary", "drawing", "lib
 
 _log = logging.getLogger(__name__)
 THEME_KEYS = {"light": "settings.theme_light", "dark": "settings.theme_dark", "system": "settings.theme_system"}
+
 
 class DataFolderBox(QGroupBox):
     """Data folder use and the synthetic demo (moved from Home in 05L). Numbers come from the file system."""
@@ -182,6 +193,7 @@ class SettingsPage(QWidget):
     theme_changed = Signal(str)  # "light", "dark" or "system" (05L rev 2)
     animations_changed = Signal(bool)
     ocr_state = Signal(str)  # "checking", "available", "unavailable" (status bar)
+    ai_changed = Signal()  # settings saved: the status bar shows where questions go
     ai_test_done = Signal()  # the model is free again after the eight-question test
 
     def __init__(self, tr: Translator, data_dir: str, schema_version: str,
@@ -191,7 +203,7 @@ class SettingsPage(QWidget):
         self._schema = schema_version
         self._service = service
         self._ocr_text: tuple[str, dict[str, str]] = ("settings.ocr.not_checked", {})
-        self._ai_text: tuple[str, dict[str, str]] = ("settings.ai.not_checked", {})
+        self._ai_text: tuple[str, dict[str, Any]] = ("settings.ai.not_checked", {})
         self._tasks: list[BackgroundTask] = []
         self.heading = heading(QLabel())
         self.language_label = QLabel()
@@ -296,8 +308,39 @@ class SettingsPage(QWidget):
         self.ai_status = QLabel()
         self.ai_status.setWordWrap(True)
         self.ai_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        # Final round: where a model may run, and which one is used (docs/AI_PROVIDER_CONFIGURATION.md)
+        self.ai_active = QLabel()
+        self.ai_active.setObjectName("sectionTitle")
+        self.ai_active.setWordWrap(True)
+        self.ai_mode_label, self.ai_mode = QLabel(), QComboBox()
+        for place in ai_places.PLACES:
+            self.ai_mode.addItem("", place)
+        self.ai_mode_note = QLabel()
+        self.ai_mode_note.setObjectName("muted")
+        self.ai_mode_note.setWordWrap(True)
+        self.ai_provider_label, self.ai_provider = QLabel(), QComboBox()
+        self.ai_provider.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.ai_provider.setMinimumContentsLength(16)
+        self.ai_add, self.ai_edit, self.ai_delete = QPushButton(), QPushButton(), QPushButton()
+        self.ai_add.clicked.connect(lambda: self.edit_profile(None))
+        self.ai_edit.clicked.connect(lambda: self.edit_profile(str(self.ai_provider.currentData() or "")))
+        self.ai_delete.clicked.connect(lambda: self.delete_profile(str(self.ai_provider.currentData() or "")))
+        profile_row = QHBoxLayout()
+        for button in (self.ai_add, self.ai_edit, self.ai_delete):
+            profile_row.addWidget(button)
+        profile_row.addStretch(1)
+        self.ai_interpretation_label, self.ai_interpretation = QLabel(), QComboBox()
+        for value in INTERPRETATION_CHOICES:
+            self.ai_interpretation.addItem("", value)
+        self.confirm_mode = self._ask_mode  # replaced in tests
         ai_form = QFormLayout()
+        self._ai_form = ai_form
+        ai_form.addRow(self.ai_active)
         ai_form.addRow("", self.ai_enabled)
+        ai_form.addRow(self.ai_mode_label, self.ai_mode)
+        ai_form.addRow("", self.ai_mode_note)
+        ai_form.addRow(self.ai_provider_label, self.ai_provider)
+        ai_form.addRow("", profile_row)
         ai_form.addRow(self.ai_endpoint_label, self.ai_endpoint)
         ai_form.addRow(self.ai_model_label, self.ai_model)
         ai_form.addRow(self.ai_vision_label, self.ai_vision_model)
@@ -310,6 +353,7 @@ class SettingsPage(QWidget):
         ai_form.addRow(self.ai_unload_label, self.ai_unload)
         ai_form.addRow(self.ai_context_label, self.ai_context)
         ai_form.addRow(self.ai_threads_label, self.ai_threads)
+        ai_form.addRow(self.ai_interpretation_label, self.ai_interpretation)
         ai_form.addRow("", self.ai_auto)
         ai_form.addRow("", self.ai_model_note)
         ai_buttons = QHBoxLayout()
@@ -322,8 +366,10 @@ class SettingsPage(QWidget):
         ai_layout.addWidget(self.ai_unsaved)
         ai_layout.addLayout(ai_buttons)
         for combo in (self.ai_model, self.ai_vision_model, self.ai_embedding, self.ai_unload, self.ai_context,
-                      self.ai_threads):
+                      self.ai_threads, self.ai_provider, self.ai_mode, self.ai_interpretation):
             combo.currentIndexChanged.connect(lambda _i: self._render_ai_unsaved())
+        self.ai_mode.currentIndexChanged.connect(lambda _i: self._mode_changed())
+        self.ai_provider.currentIndexChanged.connect(lambda _i: self._render_provider())
         for box in (self.ai_enabled, self.ai_auto):
             box.toggled.connect(lambda _c: self._render_ai_unsaved())
         self.ai_timeout.valueChanged.connect(lambda _v: self._render_ai_unsaved())
@@ -495,6 +541,7 @@ class SettingsPage(QWidget):
         if not self._ocr_checked:
             self.check_ocr()
         # 06A: one background health check on first show when AI is on (never at startup).
+        self._render_provider()  # the last answer's time and tokens
         if not self._ai_checked and self._service is not None and self._service.ai_settings().enabled:
             self.check_ai()
 
@@ -570,6 +617,11 @@ class SettingsPage(QWidget):
         if self._service is None:
             return
         s = self._service.ai_settings()
+        self.ai_mode.blockSignals(True)
+        self.ai_mode.setCurrentIndex(max(self.ai_mode.findData(s.mode), 0))
+        self.ai_mode.blockSignals(False)
+        self._fill_providers(s.chat_profile)
+        self.ai_interpretation.setCurrentIndex(max(self.ai_interpretation.findData(s.interpretation), 0))
         self.ai_enabled.setChecked(s.enabled)
         self.ai_endpoint.setText(s.endpoint)
         self.ai_timeout.setValue(int(s.timeout_s))
@@ -578,10 +630,13 @@ class SettingsPage(QWidget):
         self.ai_threads.setCurrentIndex(max(self.ai_threads.findData(s.threads), 0))
         self.ai_auto.setChecked(s.auto_commentary)
         self._fill_models(s.model, s.vision_model)
-        self._fill_embedding(s.embedding_model)
+        self._fill_embedding(f"profile:{s.embedding_profile}" if s.embedding_profile else s.embedding_model)
+        self._render_provider()
         self._render_ai_unsaved()
 
     def _form_ai_settings(self) -> AISettings:
+        search = str(self.ai_embedding.currentData() or "")
+        by_profile = search.startswith("profile:")
         return AISettings(enabled=self.ai_enabled.isChecked(), endpoint=self.ai_endpoint.text().strip(),
                           model=str(self.ai_model.currentData() or ""),
                           vision_model=str(self.ai_vision_model.currentData() or ""),
@@ -590,7 +645,103 @@ class SettingsPage(QWidget):
                           context_tokens=int(self.ai_context.currentData()),
                           threads=str(self.ai_threads.currentData()),
                           auto_commentary=self.ai_auto.isChecked(), auto_commentary_set=True,
-                          embedding_model=str(self.ai_embedding.currentData() or ""))
+                          embedding_model="" if by_profile else search,
+                          embedding_profile=search.removeprefix("profile:") if by_profile else "",
+                          mode=str(self.ai_mode.currentData()), chat_profile=str(self.ai_provider.currentData() or ""),
+                          interpretation=str(self.ai_interpretation.currentData()))
+
+    # -- configured servers ---------------------------------------------------------------------------
+    def _allowed_places(self) -> tuple[str, ...]:
+        mode = self.ai_mode.currentData()
+        return {ai_places.INTERNAL: (ai_places.LOCAL, ai_places.INTERNAL),
+                ai_places.EXTERNAL: ai_places.PLACES}.get(mode, (ai_places.LOCAL,))
+
+    def _fill_providers(self, chosen: str) -> None:
+        t = self._tr.t
+        self.ai_provider.blockSignals(True)
+        self.ai_provider.clear()
+        self.ai_provider.addItem(t("settings.ai.provider.ollama"), "")
+        for p in self._service.ai_profiles() if self._service else []:
+            if p.place in self._allowed_places():
+                self.ai_provider.addItem(f"{p.name} · {p.model or '—'}", p.id)
+        self.ai_provider.setCurrentIndex(max(self.ai_provider.findData(chosen), 0))
+        self.ai_provider.blockSignals(False)
+
+    def _mode_changed(self) -> None:
+        self._fill_providers(str(self.ai_provider.currentData() or ""))
+        self._fill_embedding(str(self.ai_embedding.currentData() or ""))
+        self._render_provider()
+        self._render_ai_unsaved()
+
+    def _render_provider(self) -> None:
+        """Only the rows that matter for the chosen provider; the model in use on top."""
+        t = self._tr.t
+        own = not self.ai_provider.currentData()
+        for row in (self.ai_model, self.ai_timeout, self.ai_unload, self.ai_context, self.ai_threads,
+                    self.ai_interpretation, self.ai_model_note):
+            self._ai_form.setRowVisible(row, own)
+        self.ai_edit.setEnabled(not own)
+        self.ai_delete.setEnabled(not own)
+        mode = str(self.ai_mode.currentData())
+        lines = [t("settings.ai.mode_note." + mode)]
+        if self._service is not None:
+            policy = self._service.ai_policy()
+            if policy.source:
+                lines.append(t("settings.ai.policy_broken" if policy.broken else "settings.ai.policy",
+                               source=policy.source))
+            place, name, model = self._service.ai_label()
+            on = self._service.ai_settings().enabled and model
+            self.ai_active.setText(t("settings.ai.active", model=model, provider=name,
+                                     place=t("settings.ai.mode." + place)) if on else t("settings.ai.active_none"))
+            used = self._service.last_ai_use()
+            if on and used:
+                self.ai_active.setText(self.ai_active.text() + "\n" + t(
+                    "settings.ai.last_use", **{k: used.get(v) if used.get(v) is not None else "—" for k, v in (
+                        ("seconds", "seconds"), ("prompt", "prompt_tokens"), ("answer", "answer_tokens"))}))
+        self.ai_mode_note.setText("\n".join(lines))
+
+    def edit_profile(self, profile_id: str | None, *, dialog: ProfileDialog | None = None) -> bool:
+        """Add (None) or edit a profile; True when it was saved."""
+        if self._service is None:
+            return False
+        profile = next((p for p in self._service.ai_profiles() if p.id == profile_id), None)
+        if profile_id and profile is None:
+            return False
+        if dialog is None:
+            kinds = tuple(k.key for k in ai_places.KINDS.values() if k.place in self._allowed_places())
+            dialog = ProfileDialog(self._tr, self._service, profile, self, kinds=None if profile else kinds)
+            dialog.exec()
+        if dialog.saved_id is None:
+            return False
+        self._fill_providers(dialog.saved_id)
+        self._fill_embedding(str(self.ai_embedding.currentData() or ""))
+        self._render_provider()
+        self._render_ai_unsaved()
+        self._set_ai("settings.ai.profile_saved" if dialog.key_remembered else "settings.ai.profile_saved_session")
+        self.ai_changed.emit()
+        return True
+
+    def delete_profile(self, profile_id: str, *, ask: bool = True) -> bool:
+        profile = next((p for p in self._service.ai_profiles() if p.id == profile_id), None) \
+            if self._service else None
+        if profile is None or self._service is None:
+            return False
+        if ask and QMessageBox.question(
+                self, self._tr.t("settings.ai.delete_profile"),
+                self._tr.t("settings.ai.delete_confirm", name=profile.name)) != QMessageBox.StandardButton.Yes:
+            return False
+        self._service.delete_ai_profile(profile_id)
+        self._load_ai_settings()
+        self.ai_changed.emit()
+        return True
+
+    def _ask_mode(self, mode: str) -> bool:
+        t = self._tr.t
+        return QMessageBox.question(
+            self, t("settings.ai.mode_confirm_title"),
+            t("settings.ai.mode_confirm", note=t("settings.ai.mode_note." + mode)),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
 
     def ai_unsaved_changes(self) -> bool:
         """05K: the form differs from the saved settings (a change is used only after "Save")."""
@@ -620,7 +771,13 @@ class SettingsPage(QWidget):
         self.ai_embedding.clear()
         self.ai_embedding.addItem("—", "")
         for name in names + ([chosen] if chosen and chosen not in names else []):
-            self.ai_embedding.addItem(name, name)
+            if not name.startswith("profile:"):
+                self.ai_embedding.addItem(name, name)
+        for p in self._service.ai_profiles() if self._service else []:
+            if p.place in self._allowed_places() and p.place != ai_places.EXTERNAL and p.model \
+                    and p.protocol in (ai_places.OPENAI_CHAT, ai_places.OLLAMA):
+                self.ai_embedding.addItem(self._tr.t("settings.ai.embedding.profile", name=p.name, model=p.model),
+                                          f"profile:{p.id}")
         self.ai_embedding.setCurrentIndex(max(self.ai_embedding.findData(chosen), 0))
         self.ai_embedding.blockSignals(False)
 
@@ -650,16 +807,21 @@ class SettingsPage(QWidget):
         if self._service is None:
             return False
         settings = self._form_ai_settings()
+        if settings.mode not in (ai_places.LOCAL, self._service.ai_settings().mode) \
+                and not self.confirm_mode(settings.mode):
+            return False
         try:
             self._service.save_ai_settings(settings)
         except AIError as exc:
-            self._set_ai("settings.ai.save_failed", reason=exc.code)
+            self._set_ai("settings.ai.save_failed", code=exc.code)
             return False
         except OSError as exc:
             self._set_ai("settings.ai.save_failed", reason=type(exc).__name__)
             return False
         self._set_ai("settings.ai.saved")
         self._render_ai_unsaved()
+        self._render_provider()
+        self.ai_changed.emit()
         return True
 
     def open_ai_test(self) -> AITestDialog | None:
@@ -686,6 +848,14 @@ class SettingsPage(QWidget):
         return self._run(self._service.ai_status, self._ai_done)
 
     def _ai_done(self, status: AIStatus | None, error: Any) -> None:
+        server = self._service is not None and bool(self._service.ai_settings().chat_profile)
+        if server and status is not None and error is None:
+            if status.available:
+                self._set_ai("settings.ai.server_ok", name=status.provider, count=len(status.models),
+                             seconds=status.seconds if status.seconds is not None else "—")
+            else:
+                self._set_ai("settings.ai.unavailable", code=status.reason)
+            return
         if status is not None and status.models:
             self._ai_models = status.models
             self._fill_models(str(self.ai_model.currentData() or ""), str(self.ai_vision_model.currentData() or ""))
@@ -696,11 +866,21 @@ class SettingsPage(QWidget):
             names = ", ".join(m.name for m in status.models if not m.remote) or "—"
             self._set_ai("settings.ai.available", version=status.version or "?", models=names)
         else:
-            self._set_ai("settings.ai.unavailable", reason=status.reason or "?")
+            self._set_ai("settings.ai.unavailable", code=status.reason)
 
-    def _set_ai(self, key: str, **kw: str) -> None:
+    def _set_ai(self, key: str, **kw: Any) -> None:
         self._ai_text = (key, kw)
-        self.ai_status.setText(self._tr.t(key, **kw))
+        self._render_ai_status()
+
+    def _render_ai_status(self) -> None:
+        """``code``: a stable AI code, shown as a sentence; the code itself is in the tooltip."""
+        key, kw = self._ai_text
+        code = kw.get("code")
+        rest = {k: v for k, v in kw.items() if k != "code"}
+        if "code" in kw:
+            rest["reason"] = reasons.text(self._tr, code)
+        self.ai_status.setText(self._tr.t(key, **rest))
+        self.ai_status.setToolTip(code or "")
 
     # -- backup and restore (05B) ----------------------------------------------------------------
     def _set_backup(self, key: str, **kw: Any) -> None:
@@ -867,6 +1047,19 @@ class SettingsPage(QWidget):
         self.ai_group.setTitle(t("settings.ai.title"))
         self.ai_enabled.setText(t("settings.ai.enabled"))
         self.ai_enabled.setToolTip(t("settings.ai.enabled"))
+        self.ai_mode_label.setText(t("settings.ai.mode"))
+        for i, place in enumerate(ai_places.PLACES):
+            self.ai_mode.setItemText(i, t("settings.ai.mode." + place))
+        self.ai_provider_label.setText(t("settings.ai.provider"))
+        self.ai_provider.setItemText(0, t("settings.ai.provider.ollama"))
+        self.ai_add.setText(t("settings.ai.add_profile"))
+        self.ai_edit.setText(t("settings.ai.edit_profile"))
+        self.ai_delete.setText(t("settings.ai.delete_profile"))
+        self.ai_interpretation_label.setText(t("settings.ai.interpretation"))
+        self.ai_interpretation.setToolTip(t("settings.ai.interpretation_tip"))
+        for i, value in enumerate(INTERPRETATION_CHOICES):
+            self.ai_interpretation.setItemText(i, t("settings.ai.interpretation." + value))
+        self._render_provider()
         self.ai_endpoint_label.setText(t("settings.ai.endpoint"))
         self.ai_model_label.setText(t("settings.ai.model"))
         self.ai_vision_label.setText(t("settings.ai.vision_model"))
@@ -892,7 +1085,7 @@ class SettingsPage(QWidget):
         if self.ai_test_dialog is not None:
             self.ai_test_dialog.retranslate()
         self.ai_note.setText(t("settings.ai.note"))
-        self.ai_status.setText(t(self._ai_text[0], **self._ai_text[1]))
+        self._render_ai_status()
         self.data_folder.retranslate()
         self.backup_group.setTitle(t("backup.title"))
         self.backup_note.setText(t("backup.note"))
@@ -975,6 +1168,9 @@ class MainWindow(QMainWindow):
         self.reference.upload.state_changed.connect(self._sync_jobs)
         self.new_analysis.job_state_changed.connect(self._sync_jobs)
         self.new_analysis.batch.state_changed.connect(self._sync_jobs)
+        self.settings.ai_changed.connect(self._render_ai_place)
+        self.approver = Approver(tr, self)  # shows a text before it is sent to a server
+        service.approve_outgoing = self.approver.approve
         self.settings.language_changed.connect(self.set_language)
         self.settings.ocr_state.connect(self._set_ocr_state)
         self.settings.theme_changed.connect(self.set_theme_choice)
@@ -1166,14 +1362,28 @@ class MainWindow(QMainWindow):
         self.header.sign_out_action.setText(t("session.sign_out"))
         self._session_changed(SESSION.user)
         self._render_job()
-        self.offline_label.setText(t("status.offline_short"))
-        self.offline_label.setToolTip(t("status.offline"))
+        self._render_ai_place()
         self.ocr_label.setText(t("status.ocr." + self._ocr_state))
         self.ocr_label.setToolTip(t("status.ocr_tip"))
         self.readers_label.setText(t("status.readers_candidate"))
         self.readers_label.setToolTip(t("status.readers_tip", versions=", ".join(
             f"{t(key)} {version}" for key, version in READER_VERSIONS)))
         self.version_label.setText(t("status.version", version=runtime.version_text()))
+
+    def _render_ai_place(self) -> None:
+        """The status bar never says "offline" while questions may go to a server."""
+        t = self._tr.t
+        settings = self._service.ai_settings()
+        profile = next((p for p in self._service.ai_profiles() if p.id == settings.chat_profile), None)
+        remote = settings.enabled and profile is not None and profile.place != ai_places.LOCAL
+        if remote and profile is not None:
+            key = "status.ai_internal" if profile.place == ai_places.INTERNAL else "status.ai_external"
+            self.offline_label.setText(t(key, name=profile.name))
+            self.offline_label.setToolTip(t("status.ai_remote_tip", host=profile.host))
+        else:
+            self.offline_label.setText(t("status.offline_short"))
+            self.offline_label.setToolTip(t("status.offline"))
+        self.offline_icon.setVisible(not remote)
 
     def refresh_runs(self) -> None:
         runs = self._service.recent_runs()
@@ -1228,6 +1438,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         SESSION.unsubscribe(self._session_changed)  # a closed window no longer follows the user
         # Do not leave a worker thread running: cancel and wait (saving is atomic).
+        self.approver.close()  # nobody waits for an approval any more
         self.new_analysis.cancel_job()
         self.new_analysis.wait_for_job()
         self.new_analysis.batch.cancel()

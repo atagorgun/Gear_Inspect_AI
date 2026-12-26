@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gearinspect.ai import reasons
 from gearinspect.ai.assistant import AssistantAnswer, QuestionError, compose, ordered
 from gearinspect.ai.provider import AICancelled
 from gearinspect.ai.tools import DRAWING, LIBRARY, PART, RUN, Source
@@ -492,6 +493,7 @@ class AssistantPage(QWidget):
             self.origin.setText(t("assistant.sources_empty"))
             return
         self.origin.setText(self._origin_text(a))
+        self.origin.setToolTip(a.fallback_reason or "")
         for source in a.sources:
             entry = QListWidgetItem(self._source_text(source))
             entry.setData(Qt.ItemDataRole.UserRole, (source.kind, source.object_id, source.page or 1, source.region))
@@ -503,14 +505,15 @@ class AssistantPage(QWidget):
         t = self._tr.t
         if not a.origin.startswith("AI:"):
             if a.kind == "chat":  # the model's reply was not used and no records were asked for
-                return t("assistant.origin.not_answered", reason=a.fallback_reason or "—")
-            return t("assistant.origin.template", reason=a.fallback_reason or "—")
+                return t("assistant.origin.not_answered", reason=reasons.text(self._tr, a.fallback_reason, detail=False))
+            return t("assistant.origin.template", reason=reasons.text(self._tr, a.fallback_reason, detail=False))
         model = a.origin[3:]
         key = {"chat": "assistant.origin.chat", "general": "assistant.origin.general",
                "no_data": "assistant.origin.no_data",
                "documents": "assistant.origin.documents"}.get(a.kind, "assistant.origin.ai")
         if a.selected:
-            key = "assistant.origin.selected"
+            key = "assistant.origin.assessed" if any(k == "model_view" for k, _v in a.sections) \
+                else "assistant.origin.selected"
         return t(key, model=model)
 
     def answer_text(self, index: int = -1) -> str:

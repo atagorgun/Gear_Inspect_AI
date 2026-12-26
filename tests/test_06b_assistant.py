@@ -347,7 +347,8 @@ def test_assistant_page_answers_opens_sources_and_stops(world, qapp):
         task = page.ask()
         assert task is not None and page.ask_button.text() == "Durdur" and not page.question.isEnabled()
         assert task.wait(15000)
-        assert "Bulunan verilerden şablon" in page.origin.text() and "APPROVAL_LANGUAGE" in page.origin.text()
+        assert "Bulunan verilerden şablon" in page.origin.text() \
+            and "APPROVAL_LANGUAGE" in page.origin.toolTip()  # final round: codes only in the tooltip
         # 05K (build58): the program's text says first that it is not the AI's answer, and why
         assert page.answer_text().startswith("Yapay zekâ yanıtı kullanılamadı")
         assert "Parça SYN-0001: 2 bağlı rapor" in page.answer_text()

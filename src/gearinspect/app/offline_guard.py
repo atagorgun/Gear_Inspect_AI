@@ -5,6 +5,10 @@ BLOCK outgoing connections. Loopback (localhost) stays allowed for future
 local-only components (docs/SECURITY.md); everything else raises
 ``NetworkBlockedError`` and is counted. It covers Python code only; it is a
 safety net, not a firewall.
+
+One exception (user decision 2026-12-26, docs/SECURITY.md): the remote AI client opens a *permit* for the
+single server the user configured (``permitted``). A permit is valid only for that host and port, only in the
+thread that sends the request, and only while the request runs. Nothing else in the program can use it.
 """
 
 from __future__ import annotations
@@ -30,6 +34,27 @@ class NetworkBlockedError(OSError):
     """An outgoing connection to a non-local host was attempted and blocked."""
 
 
+_permits = threading.local()  # .hosts: {(name, port)}, .addresses: {(ip, port)} resolved for those names
+
+
+def _permitted(host: Any, port: Any) -> bool:
+    if isinstance(host, bytes):
+        host = host.decode("ascii", "replace")
+    entry = (str(host).strip("[]").lower(), port)
+    return entry in getattr(_permits, "hosts", ()) or entry in getattr(_permits, "addresses", ())
+
+
+@contextmanager
+def permitted(host: str, port: int) -> Iterator[None]:
+    """Allow connections of the current thread to one configured server for the length of the block."""
+    before = (getattr(_permits, "hosts", set()), getattr(_permits, "addresses", set()))
+    _permits.hosts, _permits.addresses = {(host.strip("[]").lower(), int(port))}, set()
+    try:
+        yield
+    finally:
+        _permits.hosts, _permits.addresses = before
+
+
 def _is_local(host: Any) -> bool:
     if host is None:
         return True
@@ -52,6 +77,10 @@ def _host_of(address: Any) -> Any:
     return address
 
 
+def _port_of(address: Any) -> Any:
+    return address[1] if isinstance(address, tuple) and len(address) > 1 else None
+
+
 def _blocked(what: str) -> NetworkBlockedError:
     blocked_attempts.append(what)
     _log.error("blocked network access: %s", what)
@@ -68,20 +97,25 @@ def install() -> None:
 
         def guarded(name: str, original: Callable[..., Any]) -> Callable[..., Any]:
             def connect(self: socket.socket, address: Any, *args: Any, **kwargs: Any) -> Any:
-                if not _is_local(_host_of(address)):
+                if not _is_local(_host_of(address)) and not _permitted(_host_of(address), _port_of(address)):
                     raise _blocked(f"{name} {address!r}")
                 return original(self, address, *args, **kwargs)
             return connect
 
         def create_connection(address: Any, *args: Any, **kwargs: Any) -> Any:
-            if not _is_local(_host_of(address)):
+            if not _is_local(_host_of(address)) and not _permitted(_host_of(address), _port_of(address)):
                 raise _blocked(f"create_connection {address!r}")
             return _REAL["create_connection"](address, *args, **kwargs)
 
         def getaddrinfo(host: Any, *args: Any, **kwargs: Any) -> Any:
-            if not _is_local(host):
+            if _is_local(host):
+                return _REAL["getaddrinfo"](host, *args, **kwargs)
+            port = args[0] if args else kwargs.get("port")
+            if not _permitted(host, port):
                 raise _blocked(f"getaddrinfo {host!r}")
-            return _REAL["getaddrinfo"](host, *args, **kwargs)
+            found = _REAL["getaddrinfo"](host, *args, **kwargs)
+            _permits.addresses |= {(str(entry[4][0]).lower(), entry[4][1]) for entry in found}
+            return found
 
         socket.socket.connect = guarded("connect", _REAL["connect"])  # type: ignore[method-assign]
         socket.socket.connect_ex = guarded("connect_ex", _REAL["connect_ex"])  # type: ignore[method-assign]

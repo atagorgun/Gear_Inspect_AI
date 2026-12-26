@@ -69,6 +69,9 @@ def provider_key(provider: Any) -> str:
                        if m.name in (provider.model, f"{provider.model}:latest")), None)
     except (AIError, AttributeError):
         pass
+    profile = getattr(provider, "profile", None)
+    if profile is not None:  # a configured server: the same model name elsewhere may be another build
+        return f"{profile.protocol}:{profile.host}:{provider.model}@{(digest or 'server')[:16]}"
     return f"ollama:{provider.model}@{(digest or 'unknown')[:16]}"
 
 

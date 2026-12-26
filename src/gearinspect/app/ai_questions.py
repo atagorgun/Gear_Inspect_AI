@@ -195,8 +195,9 @@ def ask_questions(service: Any, database_file: Path, *, run: str | None = None, 
         report.unavailable_reason = status.reason or "AI_UNAVAILABLE"
         return report
     try:
-        report.model_max_context = provider.model_max_context()  # type: ignore[union-attr]
-    except AIError:
+        ask_runtime = getattr(provider, "model_max_context", provider.context_window)  # type: ignore[union-attr]
+        report.model_max_context = ask_runtime()
+    except (AIError, AttributeError):
         report.model_max_context = None
     analysis = tolerance_analysis.analyse(service.measurement_views(row.id))
     expected_top = [r for r in analysis.ranking if r.usage_pct is not None][:5]

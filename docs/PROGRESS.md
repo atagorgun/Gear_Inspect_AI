@@ -1828,7 +1828,7 @@ Checks (development computer, Linux):
 - Authorised public samples read again: identical to the recorded results; no wrong value, no false OK.
 - A data folder written by build 88 with its own code was opened: every row and file identical, backup made,
   search, Excel, backup and restore work.
-- 2400-row report: analysis 3.8 s, opening 1.9 s, Excel 4.5–4.9 s; 30 re-openings without memory growth.
+- 2400-row report: analysis 3.8 s, opening 1.9 s, Excel 4.5–4.9 s (11 s when all 2400 rows are unreadable); 30 re-openings without memory growth.
 - Screens viewed at 1280×720, 1366×768, 1920×1080 (dark) and 150 % scaling; workbook viewed page by page.
 
 **Mock only:** Claude, OpenAI, compatible servers, gateway, proxy, certificate. **Not run at all:** a real chat or
@@ -1839,5 +1839,7 @@ Windows CI run 89 (commit 06b4e20): the new OCR job failed in two tests. One tes
 computer and is now isolated from the installed one. In the other, Tesseract 5.5.3 does not read a coloured digit
 of the synthetic P65 sheet: the cell is flagged and stays empty, which is the safe result. The test still
 demands that no wrong value appears, and marks the missing reading as an expected failure on Windows only.
+The 3.12 and 3.13 jobs (1590 passed, 1 failed) found the library page 2 px too wide at 1280×720 with Windows
+fonts: the page title in the header may now shrink.
 
 Gate: **BLOCKED** until the user's Windows test with the real model and library. S7 (validation) is open.

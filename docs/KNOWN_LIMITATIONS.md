@@ -52,4 +52,4 @@ GearInspect AI is decision support. It releases no part, and it is **not validat
 - A data folder opened by a newer version cannot be opened by an older one. The backup made before the upgrade
   can.
 - Speed was measured on Linux only: a report with 2400 rows is analysed in about 4 s, shown in 2 s and exported
-  in about 5 s. Times on a company computer will differ.
+  in about 5 s (11 s if none of the rows could be read). Times on a company computer will differ.

@@ -191,6 +191,7 @@ class HeaderBar(QFrame):
         self.setObjectName("headerBar")
         self.title = QLabel()
         self.title.setObjectName("pageTitle")
+        self.title.setMinimumWidth(120)  # a long page name with wide fonts never widens the window
         self._art: str | None = None  # P5: a small illustration of the page, painted beside the title
         self.job = QToolButton()
         self.job.setObjectName("jobStatus")

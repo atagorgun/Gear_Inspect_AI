@@ -280,14 +280,15 @@ def test_three_separate_verdict_cards(populated, qapp):
     page.select_run(str(first.id))
     snap = service.run_snapshot(str(first.id))
     assert page.cards["device"].value.text() == {"OK": "OK", "NOK": "NOK", "UNKNOWN": "UNKNOWN"}[snap["device_verdict"]]
-    assert page.cards["program"].title.text() == "Program verdict"
+    assert page.cards["program"].title.text() == "Program · report limits"  # 04E: layers shown apart
+    assert page.cards["drawing"].title.text() == "Program · drawing"
     assert page.cards["human"].value.text() == "PENDING"
     assert "never records one by itself" in page.cards["human"].note.text()
     assert page.cards["device"].value.property("tone") in ("ok", "danger", "muted")
     assert "Report limits" in page.cards["program"].note.text()
     assert page.labels_button.isEnabled() and page.archive_button.isEnabled()
-    assert page.tabs.count() == 5 and page.tabs.tabText(3) == "Record history"
-    assert page.tabs.tabText(4) == "AI commentary"  # 05K
+    assert [page.tabs.tabText(i) for i in range(page.tabs.count())] == [  # P5 tab structure
+        "Overview", "Measurements", "Drawing", "PDF preview", "Standard", "History"]
     assert page.records_table.rowCount() >= 3  # two runs of the chain and the correction
 
 

@@ -186,7 +186,8 @@ def test_list_detail_keeps_search_filter_sort_and_scroll(window, s2_context, wri
     assert before[0] > 0
     h.runs_table.selectRow(h.runs_table.rowCount() - 1)
     h.runs_table.cellActivated.emit(h.runs_table.rowCount() - 1, 0)
-    assert h.screens.in_detail and h.detail_header.title.full_text().startswith("report_")
+    assert h.screens.in_detail and h.detail_header.title.full_text() == "SYN-0001"  # P5: the part is the title
+    assert "report_" in h.detail_header.subtitle.text()
     h.detail_header.back_button.click()
     assert not h.screens.in_detail
     assert (bar.value(), h.search.text(), h._sort, h.filter_toggle.isChecked()) == before
@@ -205,6 +206,8 @@ def test_row_jumps_to_evidence_in_viewer_with_zoom_and_window(window, s2_context
     window.show()
     window.open_run(str(run.id))
     h = window.history
+    h.open_selected()
+    h.tabs.setCurrentIndex(1)  # P5: measurements beside the document
     qapp.processEvents()
     h.results_table.selectRow(1)
     viewer = h.viewer
@@ -367,7 +370,7 @@ def test_assistant_state_screen_leads_to_settings_without_a_request(window, qapp
     window.nav.setCurrentRow(3)
     page = window.assistant
     assert not window._service.assistant_available()
-    assert page.stack.currentWidget() is page.unavailable and page.unavailable.title.text() == "Yerel yapay zekâ hazır değil"
+    assert page.stack.currentWidget() is page.unavailable and page.unavailable.title.text() == "Yapay zekâ hazır değil"
     page.settings_button.click()
     assert window.nav.currentRow() == 8
     window.nav.setCurrentRow(3)
@@ -385,7 +388,7 @@ def test_settings_categories(window, qapp):
     s = window.settings
     assert s.category_keys() == ["general", "appearance", "ocr", "ai", "data", "system", "about"]
     assert [s.categories.item(i).text() for i in range(s.categories.count())] == [
-        "Genel", "Görünüm ve dil", "OCR", "Yerel yapay zekâ", "Veri depolama", "Sistem ve tanılama", "Hakkında"]
+        "Genel", "Görünüm ve dil", "OCR", "Yapay zekâ", "Veri depolama", "Sistem ve tanılama", "Hakkında"]
     for key, widget in (("appearance", s.language_combo), ("appearance", s.theme_combo),
                         ("appearance", s.animations_box), ("ocr", s.ocr_group), ("ai", s.ai_group),
                         ("data", s.data_folder), ("data", s.backup_group), ("system", s.versions),

@@ -27,6 +27,7 @@ _RUN_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 RUN = "RUN"
 PART = "PART"
 DRAWING = "DRAWING"
+LIBRARY = "LIBRARY"  # 06C: a page of a library document (ids K1, K2, ...)
 
 ALL = "ALL"
 DATA_CHOICES = ("REAL", "SYNTHETIC")
@@ -46,7 +47,7 @@ class Source:
     """A record an answer may cite. Ids (S1, S2, ...) are given by the application, never the model."""
 
     id: str
-    kind: str  # RUN / PART / DRAWING
+    kind: str  # RUN / PART / DRAWING / LIBRARY
     object_id: str  # run id, part id or document id
     label: str  # file name or part code, as stored
     date: str = ""  # analysis time (runs) or import time (drawings); "" = not applicable
@@ -212,4 +213,3 @@ def catalogue() -> list[dict[str, Any]]:
                                 if key in spec.one_of else "")
         out.append({"name": spec.name, "description": spec.description, "arguments": args})
     return out
-

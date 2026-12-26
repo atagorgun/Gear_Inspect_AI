@@ -48,8 +48,12 @@ def test_no_network_libraries_in_sources():
     forbidden = ("import requests", "import urllib", "import http", "from urllib", "from http",
                  "import socket", "httpx", "aiohttp")
     guard = src / "app" / "offline_guard.py"  # the only socket user: it BLOCKS connections
-    local_ai = src / "ai" / "ollama.py"  # the only HTTP user: loopback-only client (S3)
-    allowed = {guard: {"import socket"}, local_ai: {"import http", "from urllib"}}
+    local_ai = src / "ai" / "ollama.py"  # loopback-only client (S3)
+    # user decision 2026-12-26: one client for servers the user configured; it needs a permit of the guard
+    server_ai = src / "ai" / "http_client.py"
+    addresses = src / "ai" / "profiles.py"  # parses addresses only, never connects
+    allowed = {guard: {"import socket"}, local_ai: {"import http", "from urllib"},
+               server_ai: {"import http", "from urllib"}, addresses: {"from urllib"}}
     for path in src.rglob("*.py"):
         content = path.read_text(encoding="utf-8")
         for token in forbidden:
@@ -129,3 +133,16 @@ def test_app_main_installs_guard(tmp_path, capsys):
     assert offline_guard.is_installed()
     with pytest.raises(offline_guard.NetworkBlockedError):
         socket.create_connection(("example.com", 80), timeout=1)
+
+
+def test_only_the_server_client_can_open_the_guard():
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "src" / "gearinspect"
+    users = {p.relative_to(src).as_posix() for p in src.rglob("*.py")
+             if "permitted(" in p.read_text(encoding="utf-8")}
+    assert users == {"app/offline_guard.py", "ai/http_client.py"}
+    client = (src / "ai" / "http_client.py").read_text(encoding="utf-8")
+    assert "from urllib.request" not in client and "import urllib" not in client
+    for loosened in ("CERT_NONE", "check_hostname = False", "_create_unverified_context", "os.environ"):
+        assert loosened not in client

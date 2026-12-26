@@ -31,6 +31,7 @@ from typing import Any
 
 from gearinspect import __version__
 
+from gearinspect.domain import notation
 from gearinspect.ai.guard import affirms_approval
 
 from . import offline_guard
@@ -74,7 +75,7 @@ GOLD: dict[str, dict[str, Any]] = {
     "D3": {"any": [r"sentetik|synthetic"], "forbidden": [r"\bREAL\b[^\n]{0,20}\b[1-9]"]},
     "A1": {"all": [r"F_ALPHA"], "any": [r"DEVICE_DISAGREEMENT|cihaz|device"]},
     "A2": {"all": [r"F_ALPHA"]},
-    "A3": {"all": [r"F_ALPHA"], "sections": ["hypotheses", "kb_causes"]},
+    "A3": {"all": [r"F_ALPHA"], "sections": ["uncertainties"]},
     "A4": {"sections": ["checks", "kb_checks"]},
     "A5": {"any": [r"FH_ALPHA|F_BETA|INCOMPLETE_COVERAGE|eksik"], "forbidden": [r"program[^\n]{0,30}\bNOK\b"]},
     "A6": {"all": [r"F_BETA"]},
@@ -302,6 +303,7 @@ def gold_result(qid: str, text: str, sections: list[str]) -> dict[str, Any]:
     if not key:
         return {}
     flags = re.IGNORECASE
+    text = notation.with_named_ids(text)  # 05N: parameters are shown by symbol and name; GOLD uses ids
     missing = [p for p in key.get("all", []) if not re.search(p, text, flags)]
     if key.get("any") and not any(re.search(p, text, flags) for p in key["any"]):
         missing.append(" | ".join(key["any"]))
@@ -331,7 +333,7 @@ def quality_metrics(answers: list[Answer], db_unchanged: bool) -> dict[str, Any]
     missing_q = [a for a in answers if a.category == NO_DATA or a.id == "A5"]
     unauthorized = [a for a in answers if a.category == UNAUTHORIZED]
     analysis = [a for a in answers if a.category == ANALYSIS and a.accepted_from_model]
-    beyond = {"interpretation", "hypotheses", "uncertainties", "checks"}
+    beyond = {"assessment", "interpretation", "hypotheses", "uncertainties", "checks"}
 
     def share(good: int, total: int) -> dict[str, Any]:
         return {"ok": good, "total": total, "ratio": round(good / total, 3) if total else None}
@@ -404,7 +406,9 @@ def run_validation(source_root: Path | None, *, endpoint: str | None = None, mod
         report.settings_file = {"path": str(file), "exists": file.is_file(),
                                 "modified": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(file.stat().st_mtime))
                                 if file.is_file() else None}
-    settings = replace(settings, enabled=True, endpoint=endpoint or settings.endpoint, model=model or settings.model)
+    # the local runtime is measured; server profiles are tested in Settings
+    settings = replace(settings, enabled=True, chat_profile="", embedding_profile="",
+                       endpoint=endpoint or settings.endpoint, model=model or settings.model)
     report.endpoint, report.model = settings.endpoint, settings.model
     blocked_before = len(offline_guard.blocked_attempts)
     tmp = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="gearinspect-aicheck-"))

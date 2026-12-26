@@ -46,6 +46,8 @@ MAX_SCALE = 6.0
 MIN_ZOOM, MAX_ZOOM = 0.1, 8.0
 CACHE_SIZE = 6
 HIGHLIGHT = QColor(220, 0, 0)
+# 04F: where the values of a run were read, by reading state (outline only; the page is unchanged)
+REGION_COLOURS = {"read": QColor(22, 140, 60), "pending": QColor(214, 140, 0), "unread": QColor(200, 30, 30)}
 
 
 class _View(QGraphicsView):
@@ -107,6 +109,9 @@ class PdfViewer(QWidget):
         self.page_item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
         self.scene.addItem(self.page_item)
         self.highlight_item: QGraphicsRectItem | None = None
+        self._regions: list[tuple[int, dict[str, Any], str]] = []  # (page, bbox, kind) of a run's values
+        self._region_items: list[QGraphicsRectItem] = []
+        self._regions_doc: str | None = None
         self.view = _View(self.scene)
         self.view.zoomed.connect(self._schedule_rerender)
         self._rerender = QTimer(self)
@@ -129,6 +134,10 @@ class PdfViewer(QWidget):
         self.fit_width_button.clicked.connect(self.fit_width)
         self.fit_page_button = icon_button("maximize-2")
         self.fit_page_button.clicked.connect(self.fit_page)
+        self.regions_button = icon_button("scan-text", checkable=True)
+        self.regions_button.setChecked(True)
+        self.regions_button.toggled.connect(lambda _on: self._draw_regions())
+        self.regions_button.setVisible(False)
         self.window_button = icon_button("external-link")
         self.window_button.clicked.connect(self.open_window_requested)
         self.window_button.setVisible(window_button)
@@ -141,10 +150,11 @@ class PdfViewer(QWidget):
         for w in (self.prev_button, self.page_label, self.next_button):
             bar_layout.addWidget(w)
         bar_layout.addStretch(1)
-        for w in (self.zoom_out, self.zoom_label, self.zoom_in, self.fit_width_button, self.fit_page_button,
-                  self.window_button):
+        for w in (self.regions_button, self.zoom_out, self.zoom_label, self.zoom_in, self.fit_width_button,
+                  self.fit_page_button, self.window_button):
             bar_layout.addWidget(w)
         self.empty = StateView("file-text")
+        self.empty.set_art("drawing", 160)
         self.stack = QStackedWidget()
         self.stack.addWidget(self.empty)
         self.stack.addWidget(self.view)
@@ -212,6 +222,7 @@ class PdfViewer(QWidget):
             self.clear("viewer.render_failed")
             return False
         self.stack.setCurrentWidget(self.view)
+        self._draw_regions()
         self._set_highlight(self._bbox)
         self._needs_fit = not self.isVisible()
         if self._bbox is not None:
@@ -229,6 +240,7 @@ class PdfViewer(QWidget):
         self._page = page
         self._bbox = bbox
         self._render_current(force=True)
+        self._draw_regions()
         self._set_highlight(None)
         self.view.centerOn(self.page_item.sceneBoundingRect().center().x(), 0)
         self.retranslate()
@@ -323,6 +335,41 @@ class PdfViewer(QWidget):
         self.scene.addItem(item)
         self.highlight_item = item
 
+    def set_regions(self, document_id: str | None, regions: list[tuple[int, dict[str, Any], str]]) -> None:
+        """Outline where the values of a run were read: kind "read", "pending" (read, not yet
+        verified) or "unread" (expected but not read). Shown on the current page; a toolbar
+        button hides them. Empty list: no outlines and no button."""
+        self._regions_doc = document_id  # outlines only on this document (not on a drawing shown later)
+        self._regions = [r for r in regions if r[1] and r[2] in REGION_COLOURS]
+        self.regions_button.setVisible(bool(self._regions))
+        self._draw_regions()
+
+    def region_count(self) -> int:
+        """Outlines drawn on the current page (for tests)."""
+        return len(self._region_items)
+
+    def _draw_regions(self) -> None:
+        for item in self._region_items:
+            self.scene.removeItem(item)
+        self._region_items = []
+        if (self._doc is None or self._doc != self._regions_doc or self._rotation
+                or not self.regions_button.isChecked()):
+            return
+        for page, bbox, kind in self._regions:
+            if page != self._page:
+                continue
+            x0, y0, x1, y1 = (float(bbox[k]) for k in ("x0", "y0", "x1", "y1"))
+            item = QGraphicsRectItem(QRectF(x0 - 1, y0 - 1, (x1 - x0) + 2, (y1 - y0) + 2))
+            pen = QPen(REGION_COLOURS[kind], 1.5, Qt.PenStyle.DashLine if kind == "unread" else Qt.PenStyle.SolidLine)
+            pen.setCosmetic(True)
+            item.setPen(pen)
+            if kind == "unread":
+                fill = QColor(REGION_COLOURS[kind])
+                fill.setAlpha(40)
+                item.setBrush(fill)
+            self.scene.addItem(item)
+            self._region_items.append(item)
+
     def snapshot(self, width: int = 600) -> QImage:
         """The page as shown (with the outline), for tests and quick checks."""
         rect = self.page_item.sceneBoundingRect()
@@ -353,7 +400,7 @@ class PdfViewer(QWidget):
         for button, key in ((self.prev_button, "viewer.prev"), (self.next_button, "viewer.next"),
                             (self.zoom_out, "viewer.zoom_out"), (self.zoom_in, "viewer.zoom_in"),
                             (self.fit_width_button, "viewer.fit_width"), (self.fit_page_button, "viewer.fit_page"),
-                            (self.window_button, "viewer.open_window")):
+                            (self.window_button, "viewer.open_window"), (self.regions_button, "viewer.regions")):
             set_tip(button, t(key))
         for button in (self.zoom_out, self.zoom_in, self.fit_width_button, self.fit_page_button, self.window_button):
             button.setEnabled(self._doc is not None)

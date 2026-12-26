@@ -305,12 +305,14 @@ def test_end_to_end_with_local_runtime_only_T30(world):
         fake.close()
     assert result.origin == "AI:qwen-test:4b", result.fallback_reason
     assert [s.object_id for s in result.sources] == [str(runs[0].id)]
-    posts = [r for r in fake.requests if "body" in r]
+    sent = [r for r in fake.requests if "body" in r]
+    posts = [r for r in sent if r["path"] == "/api/chat"]
+    # the only other request there can be is the unload after the answer; it runs in the background
+    assert all(r["path"] == "/api/generate" and r["body"]["keep_alive"] == 0 for r in sent if r not in posts)
     # 05K (build60): the schema of each request lists only the ids the model was given
     assert len(posts) == 2 and all(set(r["body"]["format"]["properties"]) == set(assistant.SCHEMA["properties"])
                                    for r in posts)
     assert "S1" in posts[1]["body"]["format"]["properties"]["source_ids"]["items"]["enum"]
-    assert all(r["path"] == "/api/chat" for r in posts)
 
 
 # -- page ------------------------------------------------------------------------------------------
@@ -335,7 +337,9 @@ def test_assistant_page_answers_opens_sources_and_stops(world, qapp):
         window.nav.setCurrentRow(mw.ASSISTANT)
         assert window.header.title.text() == "Asistan"
         assert not page.unavailable.isHidden() and not page.ask_button.isEnabled()
-        assert [page.scope.itemData(i) for i in range(page.scope.count())] == ["", "SYN-0001"]
+        scopes = [page.scope.itemData(i) for i in range(page.scope.count())]
+        assert scopes[0] == "" and scopes[-1] == "SYN-0001"  # all, the newest analyses, the parts
+        assert len(scopes) > 2 and all(s.startswith("run:") for s in scopes[1:-1])
         assert fake.requests == []  # opening the page asks nothing
         service.save_ai_settings(AISettings(enabled=True, endpoint=fake.endpoint, model="qwen-test:4b"))
         page.refresh()
@@ -347,7 +351,8 @@ def test_assistant_page_answers_opens_sources_and_stops(world, qapp):
         task = page.ask()
         assert task is not None and page.ask_button.text() == "Durdur" and not page.question.isEnabled()
         assert task.wait(15000)
-        assert "Bulunan verilerden şablon" in page.origin.text() and "APPROVAL_LANGUAGE" in page.origin.text()
+        assert "Bulunan verilerden şablon" in page.origin.text() \
+            and "APPROVAL_LANGUAGE" in page.origin.toolTip()  # final round: codes only in the tooltip
         # 05K (build58): the program's text says first that it is not the AI's answer, and why
         assert page.answer_text().startswith("Yapay zekâ yanıtı kullanılamadı")
         assert "Parça SYN-0001: 2 bağlı rapor" in page.answer_text()

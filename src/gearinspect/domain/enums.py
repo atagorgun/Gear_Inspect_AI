@@ -96,6 +96,8 @@ class HumanDisposition(StrEnum):
 class CorrectionKind(StrEnum):
     VALUE_CORRECTION = "VALUE_CORRECTION"
     VALUE_CONFIRMATION = "VALUE_CONFIRMATION"
+    DETAIL_CORRECTION = "DETAIL_CORRECTION"  # P4: tooth, flank, scope, parameter or printed limits
+    TOOTH_ASSIGNMENT = "TOOTH_ASSIGNMENT"  # P4: one tooth number given to a table column at once
 
 
 class RequirementScope(StrEnum):

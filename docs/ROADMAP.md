@@ -55,6 +55,9 @@ then; 05L-approved design stays the baseline until then.
 | 05K | General integration and test, now including 06A/06B (AI off, AI unavailable, AI on), 05L, and validation with a real local model chosen and installed by the user (`docs/AI_VALIDATION.md`). | 05L |
 | 06C | AI-assisted document reading, coordinated with 04D, only after real reference data has accumulated in the Reference Data Archive (05G); AI output stays candidate data checked against the independent-validation split. Also (user decision 2026-12-23): a local RAG over authorized standards, books and engineering documents, and engineer feedback and validated past cases in the knowledge base, each with its source; no fine-tuning or model training. | 04D, 05G, 05K |
 
+06C status (2026-12-25, user request): the local RAG part is implemented and awaits the Windows test
+(`docs/RAG_DESIGN.md`); AI-assisted reading is not started.
+
 Rules for all AI work:
 - Model independence (user decision 2026-12-23):
   - The program depends on no particular model or runtime.
@@ -100,8 +103,8 @@ package.
 
 | Package | Tasks | Notes |
 |---|---|---|
-| P1 | 05K close-out, 04D-1 | 05K closed (PR #23 merged); 04D-1 brand selection and four-brand archive |
-| P2 | 05N, 04E, 05M | parameter display, verdict layers, KIZILELMA images (candidates approved by the user first) |
+| P1 | 05K close-out, 04D-1 | done: 05K closed (PR #23 merged); 04D-1 brand selection and four-brand archive (PR #24 merged) |
+| P2 | 05N, 04E, 05M | done 2026-12-23 (PR #24 merged with P1 and 05M; P2 PR waits for approval): parameter display, verdict layers, KIZILELMA images |
 | P3 | 05O, 06C (infrastructure) | Excel redesign; knowledge stores, cases, RAG with synthetic and authorized data while reader validation runs |
 | P4 | 04D-2, 04D-3/4 | readers with real reports as they arrive (Höfler/Wenzel only with real samples) |
 | P5 | 06D | engineering evaluation; final Excel evaluation sheet |
@@ -118,3 +121,32 @@ package.
 
 Order: P2, then P3 (05O and the 06C infrastructure) while the user fills the archive. 06D starts once
 06C can retrieve sourced context.
+
+### 04F report reading infrastructure (user decision 2026-12-24)
+Inserted before P3, which waits:
+- the shared template reader and vocabulary, and the P65 profile/lead template (CANDIDATE);
+- image-quality outcome and partial reading review.
+
+The work is on the P2 PR branch, in the same PR (#25). New layouts are added as JSON templates
+from real samples, as they arrive (04D-2/3/4).
+
+### 04G analysis, verification and assistant improvements (user decision 2026-12-24)
+Inserted after 04F, before P3, which still waits (`tasks/04g_analysis_verification_ai.md`). It covers:
+- device information kept apart;
+- three views per measurement (numeric comparison, data state, final decision);
+- extended correction, bulk tooth assignment and bulk confirmation with feedback;
+- P65 tooth numbers;
+- token budgets and the model's context window;
+- the program's tolerance ranking and comparisons;
+- the default answer layout;
+- the Gleason assessment.
+
+Same branch and PR (#25). The commits are labelled "P4"; this is not the package P4 in the table above.
+
+## Final round, version 0.4.0 (user request 2026-12-26)
+Done: AI providers and company servers, 06C.2, answer shapes, standard rules as data, workbook and screen review,
+upgrade and backup check, user guide. S7 remains open: independent validation of the readers, engineer sign-off,
+test on a clean company computer, code signing, licence notices for a bundled Tesseract.
+
+After this round, on the user's request only: bug fixes, new report layouts from real samples (04D-2/3/4), rules
+entered by an engineer, adapters for Bedrock or Entra ID if the company needs them.

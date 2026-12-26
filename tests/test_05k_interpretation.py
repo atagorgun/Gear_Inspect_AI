@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from decimal import Decimal
 
 import pytest
 from sqlalchemy.exc import DBAPIError
@@ -164,7 +163,8 @@ def test_without_a_model_the_program_explains_why_review_is_needed(runs):
     assert {"reasoning", "facts"} <= set(keys) and not {"kb_causes", "kb_checks"} & set(keys)  # what was asked
     text = answer.text
     assert "DEVICE_DISAGREEMENT" in text or "cihaz" in text.lower()
-    assert "F_ALPHA" in text and "%124" in text.replace(" ", "")
+    assert "Fα (Toplam profil sapması)" in text and "%124" in text.replace(" ", "")  # 05N: symbol and name
+    assert "F_ALPHA" not in text
     assert not re.search(r"\b[SR]\d+\b", text)  # internal ids are never shown
 
 
@@ -198,10 +198,11 @@ def test_scoped_question_gets_separated_facts_hypotheses_and_checks(runs, fake):
     answer = service.ask_assistant("Neden inceleme gerekli?", "tr", scope_run=ids["disagreement"])
     assert answer.origin == "AI:qwen-test:4b", answer.fallback_reason
     keys = [k for k, _l in answer.sections]
-    assert keys.index("facts") < keys.index("hypotheses") < keys.index("checks")
-    assert "F_ALPHA" in answer.text and not re.search(r"\b[SR]\d+\b", answer.text)
+    assert keys.index("assessment") < keys.index("checks") < keys.index("facts") and "hypotheses" not in keys
+    assert "Fα (Toplam profil sapması)" in answer.text and not re.search(r"\b[SR]\d+\b", answer.text)
+    assert "F_ALPHA" not in answer.text  # 05N: the model wrote the id; the person reads symbol and name
     prompt = [r for r in fake.requests if r["path"] == "/api/chat"][0]["body"]["messages"][1]["content"]
-    assert "disagreement.pdf" in prompt and "get_run_summary" in prompt
+    assert "FINDINGS:" in prompt and "disagreement.pdf" not in prompt and "get_run_summary" not in prompt
 
 
 # -- stored commentary ----------------------------------------------------------------------------
@@ -253,9 +254,9 @@ def test_migration_0009_is_additive_and_downgradable(runs):
 
     ctx, service, ids = runs
     service.comment_on_run(ids["nok"], "en", trigger="MANUAL", author="x")
-    assert current_revision(ctx.engine) == head_revision() == "0009_ai_commentary"
+    assert current_revision(ctx.engine) == head_revision() == "0011_standard_rules"
     before = {k: v for k, v in db_digest(ctx.paths.database_file).items()
-              if k not in {"ai_commentaries", "alembic_version"}}
+              if not k.startswith(("kb_", "library_settings", "standard_")) and k not in {"ai_commentaries", "alembic_version"}}
     _alembic(ctx.engine, "downgrade", "0008_reference_archive")
     after = db_digest(ctx.paths.database_file)
     assert "ai_commentaries" not in after
@@ -269,11 +270,16 @@ def test_migration_0009_is_additive_and_downgradable(runs):
 
 
 # -- settings -------------------------------------------------------------------------------------
-def test_new_installations_unload_the_model_and_comment_only_when_asked(tmp_path):
+def test_new_installations_unload_the_model_and_comment_automatically(tmp_path):
     s = AISettings()
-    assert s.keep_alive == "0" and s.auto_commentary is False
+    assert s.keep_alive == "0" and s.auto_commentary is True  # P5: on unless switched off
     (tmp_path / "settings").mkdir()
     (tmp_path / "settings" / "ai.json").write_text(json.dumps({"enabled": True, "auto_commentary": "yes"}))
+    assert AISettings.load(tmp_path).auto_commentary is True
+    # a file written before P5 holds the old default "off"; a choice saved since then is kept
+    (tmp_path / "settings" / "ai.json").write_text(json.dumps({"enabled": True, "auto_commentary": False}))
+    assert AISettings.load(tmp_path).auto_commentary is True
+    AISettings(enabled=True, auto_commentary=False, auto_commentary_set=True).save(tmp_path)
     assert AISettings.load(tmp_path).auto_commentary is False
 
 
@@ -316,7 +322,7 @@ def test_analysis_detail_commentary_tab_and_ask_the_assistant(qapp, runs, fake):
         task = panel.generate_now()
         assert task is not None and task.wait(15000)
         qapp.processEvents()
-        assert "İnceleme gerekli" in panel.text.toPlainText()
+        assert "İNCELEME GEREKLİ" in panel.text.toPlainText()
         assert "qwen-test:4b" in panel.meta.text() and assistant.PROMPT_VERSION in panel.meta.text()
         panel.ask.click()
         assert w.stack.currentWidget() is w.assistant
@@ -346,8 +352,9 @@ def test_automatic_commentary_waits_for_idle_and_reports_a_skip(qapp, runs):
         stored = service.run_commentaries(ids["nok"])
         assert stored and stored[-1].trigger == "AUTO" and stored[-1].status == "SKIPPED"
         assert "yeniden deneyebilirsiniz" in w.statusBar().currentMessage()
-        service.save_ai_settings(AISettings(enabled=True, endpoint="http://127.0.0.1:9", model="m"))
-        assert not queue.enqueue(ids["missing"])  # off unless chosen in Settings
+        service.save_ai_settings(AISettings(enabled=True, endpoint="http://127.0.0.1:9", model="m",
+                                            auto_commentary=False, auto_commentary_set=True))
+        assert not queue.enqueue(ids["missing"])  # switched off in Settings
     finally:
         w.commentary_queue.wait()
         w.close()

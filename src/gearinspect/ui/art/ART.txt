@@ -1,0 +1,2 @@
+The SVG illustrations in this folder are original drawings made for GearInspect AI
+(generated from simple geometry, no third-party images or fonts). Same license as the project.

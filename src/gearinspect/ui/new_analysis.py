@@ -23,6 +23,7 @@ from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 from gearinspect.persistence.parts_repository import PartRecordError
 
+from .art_widgets import art_label
 from .batch_panel import BatchPanel
 from .brand_select import BrandSelector
 from .common import heading
@@ -167,6 +168,8 @@ class NewAnalysisPage(QWidget):
         single_layout.setSpacing(10)
         single_layout.addLayout(steps)
         single_layout.addWidget(start_card)
+        single_layout.addStretch(1)
+        single_layout.addWidget(art_label("probe", 240), 0, Qt.AlignmentFlag.AlignHCenter)
         single_layout.addStretch(1)
         # 05F: several files or folders go to the batch queue (processed one after another)
         self.batch = BatchPanel(tr, service)
@@ -361,6 +364,7 @@ class NewAnalysisPage(QWidget):
         t = self._tr.t
         self.heading.setText(t("new.heading"))
         self.notice.setText(t("new.notice"))
+        self.notice.setToolTip(t("new.notice_tip"))
         self.drop_area.setText(t("new.drop_here"))
         self.step_report.setText(t("new.step_report"))
         self.step_drawing.setText(t("new.step_drawing"))
@@ -385,6 +389,9 @@ class NewAnalysisPage(QWidget):
         self.open_history.setText(t("new.open_history"))
         self.stage_label.setText(t("new.stage", stage=t("stage." + self._stage)) if self._stage else "")
         self.result_label.setText(self._outcome_text())
+        diagnostics = getattr(self._outcome, "diagnostics", ()) if self._outcome is not None else ()
+        # 04F: why a report could not be read, layout by layout (stable codes) - in the tool tip only
+        self.result_label.setToolTip(t("new.details", details="\n".join(diagnostics)) if diagnostics else "")
         self.brand.retranslate()
         self.batch.retranslate()
         self._update_state()

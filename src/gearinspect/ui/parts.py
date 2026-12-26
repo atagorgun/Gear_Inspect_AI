@@ -48,6 +48,7 @@ from gearinspect.domain.parts import PART_FIELDS, FieldKind, FieldScope, ObjectT
 from gearinspect.localization import Translator
 from gearinspect.persistence.parts_repository import PartRecordError, PartValue, RevisionSummary
 
+from .art_widgets import EmptyOverlay
 from .analysis_filters import ArchiveDialog
 from .comparison_tab import ComparisonTab
 from .statistics_tab import StatisticsTab
@@ -55,7 +56,7 @@ from .common import heading, item
 from .svg_icons import icon
 from .tasks import BackgroundTask
 from .theme import tokens
-from .widgets import DetailHeader, ListDetail
+from .widgets import DetailHeader, ListDetail, localize_buttons
 
 _log = logging.getLogger(__name__)
 
@@ -125,6 +126,7 @@ class NewPartDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        localize_buttons(buttons)
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(note)
@@ -167,6 +169,7 @@ class PartValueDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        localize_buttons(buttons)
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(hint)
@@ -207,6 +210,7 @@ class LinkReportDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        localize_buttons(buttons)
         layout = QVBoxLayout(self)
         layout.addWidget(self.list, 1)
         layout.addLayout(form)
@@ -351,6 +355,7 @@ class PartsPage(QWidget):
         self.message.setWordWrap(True)
 
         self.list_table = _table(len(LIST_COLUMNS))
+        self.empty_overlay = EmptyOverlay(self.list_table, "planetary")
         self.list_table.itemSelectionChanged.connect(self._on_select_part)
 
         # card header and quick actions (05L: the header of the part detail screen)
@@ -1249,6 +1254,7 @@ class PartsPage(QWidget):
 
     # -- texts ------------------------------------------------------------------------------------
     def retranslate(self) -> None:
+        self.empty_overlay.set_text(self._tr.t("empty.parts"))
         t = self._tr.t
         self.heading.setText(t("nav.parts"))
         self.search.setPlaceholderText(t("parts.search"))
@@ -1294,5 +1300,3 @@ class PartsPage(QWidget):
         self._render_list()
         if self._selected:
             self._render_card()
-
-

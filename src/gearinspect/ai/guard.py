@@ -160,8 +160,6 @@ FEEDBACK = {
                        "by 124 %.",
     "OVERCONFIDENT": "A possibility was written as established. Word each cause as a possibility to be checked "
                      "(\"olabilir\", \"may\"); with missing data, state nothing as certain.",
-    "COMMENTARY_INCOMPLETE": "The commentary needs every list asked for, each with at least one item of real "
-                             "engineering content (not a restatement of the findings).",
     "FORMAT_IN_TEXT": "A text contained field names, brackets or JSON. Put each list in its own JSON key; every "
                       "text is plain sentences only.",
 }

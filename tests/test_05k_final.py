@@ -75,16 +75,6 @@ def _summary(ctx, run_id):
         return data.run("get_run_summary", {"run_id": run_id}, SourceBook())[1]
 
 
-def test_the_commentary_asks_for_what_the_data_allows(runs):
-    ctx, _service, ids = runs
-    plans = {n: assistant.commentary_plan(_summary(ctx, r)) for n, r in ids.items()}
-    assert plans["nok"].sufficient and plans["nok"].required == ("interpretation", "hypotheses", "checks")
-    assert plans["disagreement"].required == ("interpretation", "hypotheses", "checks")
-    assert not plans["missing"].sufficient and "MISSING_PARAMETERS" in plans["missing"].gaps
-    assert plans["missing"].required == ("interpretation", "uncertainties", "checks")
-    assert plans["ok"].findings  # F_BETA uses 100 % of its limit: a finding, not a problem
-
-
 class Recorder:
     model = name = "m"
 
@@ -113,40 +103,37 @@ def _ask(ctx, run_id, model, *, commentary=True, question="Bu analizi değerlend
                              tr=assistant.Translator("tr"), commentary=commentary)
 
 
-def test_a_commentary_with_only_findings_is_corrected_once(runs):
+def test_a_commentary_is_written_by_the_program_and_ordered_by_the_model(runs):
     ctx, _service, ids = runs
-    model = Recorder(FINDINGS_ONLY, ENGINEER)
+    model = Recorder({"select": ["top", "groups", "not-offered"]})
     answer = _ask(ctx, ids["disagreement"], model)
-    assert answer.origin == "AI:m" and answer.attempts == 2
-    system, prompt, schema = model.requests[0]
-    assert "Do not only restate the findings" in prompt
-    assert set(schema["required"]) >= {"interpretation", "hypotheses", "checks"}
-    assert schema["properties"]["hypotheses"]["minItems"] == 1
-    assert "every list asked for" in model.requests[1][1]
-    keys = [k for k, _l in answer.sections]
-    assert {"reasoning", "facts", "interpretation", "hypotheses", "checks", "notes"} <= set(keys)
+    assert answer.origin == "AI:m" and answer.attempts == 1 and answer.selected
+    _system, prompt, schema = model.requests[0]
+    assert set(schema["properties"]) == {"select"} and "top:" in prompt
+    sections = dict(answer.sections)
+    assert {"answer", "assessment", "checks", "uncertainties", "reasoning", "facts"} <= set(sections)
+    # no cause is stated without a reviewed, traceable source; the answer says so
+    assert "hypotheses" not in sections and "kb_causes" not in sections
+    assert "izlenebilir bir teknik kaynak yok" in " ".join(sections["uncertainties"])
+    assert answer.checks_done["selection_unknown"] == 1
+    notes = " ".join(sections["notes"])  # a draft note is named by its subject and status, never by its id
+    assert "Fα" in notes and "taslak" in notes and "K-F_ALPHA" not in answer.text
+    assert sections["assessment"][0].startswith("Limitini en çok zorlayan ölçüm")
 
 
-def test_a_commentary_that_stays_incomplete_is_not_shown_as_ai(runs):
+def test_a_model_text_instead_of_a_selection_is_not_shown(runs):
     ctx, _service, ids = runs
-    answer = _ask(ctx, ids["nok"], Recorder(FINDINGS_ONLY, FINDINGS_ONLY))
-    assert answer.origin == "DETERMINISTIC" and "COMMENTARY_INCOMPLETE" in answer.fallback_reason
+    answer = _ask(ctx, ids["nok"], Recorder(FINDINGS_ONLY))
+    assert answer.origin == "DETERMINISTIC" and answer.fallback_reason == "AI_ANSWER_REJECTED:SCHEMA"
+    assert FINDINGS_ONLY["answer"] not in answer.text and "assessment" in dict(answer.sections)
 
 
-def test_missing_data_asks_for_uncertainties_and_no_certainty(runs):
+def test_missing_data_is_named_and_nothing_certain_comes_from_the_model(runs):
     ctx, _service, ids = runs
-    certain = {"action": "answer", "kind": "data", "answer": "Veri eksik.", "facts": ["S1"],
-               "interpretation": ["Eksik parametreler kesinlikle uygun değildir."],
-               "uncertainties": ["FH_ALPHA ve F_BETA raporda yok; karar verilemez."],
-               "checks": ["Eksik parametreleri ölçtürün."]}
-    careful = {**certain, "interpretation": ["Mevcut F_ALPHA sonuçları sınır içinde; eksik parametreler hakkında "
-                                             "bir şey söylenemez."]}
-    model = Recorder(certain, careful)
-    answer = _ask(ctx, ids["missing"], model)
-    system, prompt, schema = model.requests[0]
-    assert "NOT sufficient" in prompt and "uncertainties" in schema["required"]
-    assert "state nothing as certain" in model.requests[1][1]  # the correction names the overconfidence
-    assert answer.origin == "AI:m" and answer.attempts == 2
+    certain = {"select": [], "answer": "Eksik parametreler kesinlikle uygun değildir."}
+    answer = _ask(ctx, ids["missing"], Recorder(certain))
+    assert answer.origin == "AI:m" and "kesinlikle" not in answer.text
+    assert "Fβ" in answer.text or "fHα" in answer.text  # the missing parameters are named
 
 
 def test_hypotheses_are_never_written_as_established(runs):
@@ -163,14 +150,13 @@ def test_hypotheses_are_never_written_as_established(runs):
 
 
 # -- 3. fewer repeats in chat answers ------------------------------------------------------------------
-def test_a_chat_answer_shows_only_what_the_model_cited(runs):
+def test_an_answer_shows_the_reasons_only_when_they_are_asked_for(runs):
     ctx, _service, ids = runs
-    reply = {**ENGINEER, "note_ids": []}
-    answer = _ask(ctx, ids["disagreement"], Recorder(reply), commentary=False, question="Hangi ölçüm kritik?")
+    answer = _ask(ctx, ids["disagreement"], Recorder({"select": []}), commentary=False, question="Hangi ölçüm kritik?")
     keys = {k for k, _l in answer.sections}
-    assert "reasoning" not in keys and "notes" not in keys and dict(answer.sections)["facts"] and \
-        len(dict(answer.sections)["facts"]) == 1
-    why = _ask(ctx, ids["disagreement"], Recorder(reply), commentary=False, question="Neden inceleme gerekli?")
+    assert "reasoning" not in keys and "facts" not in keys and "notes" not in keys
+    why = _ask(ctx, ids["disagreement"], Recorder({"select": []}), commentary=False,
+               question="Neden inceleme gerekli?")
     assert "reasoning" in {k for k, _l in why.sections}
 
 
@@ -218,10 +204,10 @@ def test_diagnosis_report_shows_the_accepted_commentary_in_full(tmp_path, fake):
     report = ai_diagnose.run_diagnosis(root, workdir=tmp_path / "w", progress=lambda *_: None)
     step = next(s for s in report.steps if s.id == "commentary")
     assert step.ok, step.detail
-    assert step.data["content"]["hypotheses"] and step.data["content"]["interpretation"]
+    assert step.data["content"]["assessment"] and step.data["content"]["uncertainties"]
     md = ai_diagnose.write_report(report, tmp_path / "d.json").with_suffix(".md").read_text(encoding="utf-8")
     assert "## Otomatik mühendislik yorumu — yapay zekâ yanıtı (kabul edildi)" in md
-    assert "**Olası nedenler (hipotez)**" in md and "Takım aşınması veya bağlama hatası" in md
+    assert "izlenebilir bir teknik kaynak yok" in md and "Takım aşınması veya bağlama hatası" not in md
     assert "**Soru:** Neden inceleme gerekli?" in md
 
 
@@ -237,16 +223,14 @@ def test_quality_check_measures_every_case(tmp_path, fake):
     assert "Mühendis değerlendirmesi" in md and "**Belirsizlikler**" in md and "6/6" in md
 
 
-def test_quality_check_fails_a_model_that_only_lists_findings(tmp_path, fake):
+def test_quality_check_fails_a_model_whose_reply_cannot_be_used(tmp_path, fake):
     from gearinspect.app import ai_quality
 
-    fake.reply = lambda body: json.dumps({"action": "answer", "kind": "data", "answer": "Bulgular aşağıda.",
-                                          "facts": ["S1"]})
+    fake.select = lambda body: json.dumps({"answer": "Bulgular aşağıda."})
     root = tmp_path / "root"
     AISettings(enabled=True, endpoint=fake.endpoint, model="qwen-test:4b").save(root)
     report = ai_quality.run_quality(root, workdir=tmp_path / "w", progress=lambda *_: None)
-    assert not report.quality_ok
-    assert not report.measures["C1"]["from_model"] and not report.measures["C1"]["sections_present"]
+    assert not report.quality_ok and not report.measures["C1"]["from_model"]
 
 
 def test_quality_check_without_a_model_exits_3(tmp_path):

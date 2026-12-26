@@ -28,9 +28,12 @@ from typing import Any
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from gearinspect.domain import notation
 from gearinspect.domain.enums import RequirementOrigin, Verdict
 from gearinspect.domain.models import AnalysisRun, Bound, Correction, Observation, Requirement, RequirementReview
 from gearinspect.domain.quantities import Dimension, Quantity, decimal_to_str
@@ -38,6 +41,7 @@ from gearinspect.localization import Translator
 
 RESULT_ID_HEADER = "result_id"  # stable machine column names (not localized)
 VERDICT_CODE_HEADER = "verdict_code"
+PARAMETER_ID_HEADER = "parameter_id"  # 05N: the catalogue id, kept for tracing; people read the symbol
 SHEET_IDS = ("01", "02", "03", "04", "05", "06", "07", "08")
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠")
 _DISPLAY_UNIT = {Dimension.LENGTH: "µm", Dimension.ANGLE: "deg", Dimension.DIMENSIONLESS: "1"}
@@ -64,6 +68,7 @@ def report_label(sub: object | None) -> str:
         return ""
     label, serial = getattr(sub, "label", ""), getattr(sub, "serial_raw", None)
     return f"{label} {serial}" if serial else str(label)
+
 
 def is_formula_like(text: str) -> bool:
     return text.lstrip("  ").startswith(_FORMULA_PREFIXES) or text.startswith(_FORMULA_PREFIXES)
@@ -105,6 +110,22 @@ def tone_cell(cell: Any) -> None:
     match = _CODE_AT_END.search(str(cell.value or ""))
     if match and match.group(1) in TONE_FILLS:
         cell.fill = TONE_FILLS[match.group(1)]
+
+
+_SUBSCRIPT = InlineFont(vertAlign="subscript")
+
+
+def _parameter(parameter_id: str, t: Translator, raw_label: str | None = None) -> CellRichText | str:
+    """05N: "fHα — name" with real subscripts (rich text); an unknown id stays visible as itself."""
+    v = notation.view(parameter_id)
+    name = v.name(t.language)
+    tail = f" — {name}" if name else f" ({t.t('param.unknown')})"
+    if raw_label and " ".join(raw_label.split()) != v.symbol:
+        tail += " " + t.t("param.device_symbol", symbol=raw_label)
+    if not any(sub for _, sub in v.segments):
+        return v.symbol + tail
+    parts: list[str | TextBlock] = [TextBlock(_SUBSCRIPT, text) if sub else text for text, sub in v.segments]
+    return CellRichText(*parts, tail)
 
 
 def _table(ws: Any, headers: list[str], rows: list[list[Any]]) -> None:
@@ -249,7 +270,8 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
         (t.t("xlsx.human_disposition"), t.t("disposition." + run.human_disposition.value)),
         (t.t("xlsx.date"), run.created_at.isoformat()),
         (t.t("xlsx.coverage"), t.t("xlsx.yes") if run.coverage.coverage_verified else t.t("xlsx.no")),
-        (t.t("xlsx.missing"), ", ".join(sv.missing_parameters) or t.t("history.none")),
+        (t.t("xlsx.missing"), ", ".join(notation.plain_label(p, t.language) for p in sv.missing_parameters)
+         or t.t("history.none")),
         (t.t("xlsx.counts"), ", ".join(f"{t.t('verdict.' + k.value)}: {counts.get(k, 0)}" for k in Verdict
                                        if counts.get(k, 0))),
         (t.t("xlsx.blockers"), "; ".join(t.t("reason." + c.value) for c in sv.reason_codes) or t.t("history.none")),
@@ -274,6 +296,7 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
                                                          "xlsx.col.verification", "xlsx.col.page",
                                                          "xlsx.col.bbox", "xlsx.col.source_text",
                                                          "xlsx.col.report")]
+    headers += [PARAMETER_ID_HEADER]
     reports = {r.id: r for r in ((run.report_info.sub_reports if run.report_info else None) or ())}
     rows = []
     for r in run.results:
@@ -283,7 +306,7 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
         margin, _ = _display(r.margin)
         ev = o.evidence[0] if o.evidence else None
         rows.append([
-            str(r.id), o.parameter_id, o.raw_label, o.value_kind.value,
+            str(r.id), _parameter(o.parameter_id, t), o.raw_label, o.value_kind.value,
             o.tooth, t.t("flank." + o.flank.value), o.scope.value, o.raw_value or "", o.raw_unit or "",
             value, lo, hi, unit or bunit,
             decimal_to_str(r.normalized_value.value) if r.normalized_value else "",
@@ -295,7 +318,7 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
             ev.page_number if ev else None,
             f"{ev.bbox.x0},{ev.bbox.y0},{ev.bbox.x1},{ev.bbox.y1}" if ev and ev.bbox else "",
             ev.original_text if ev else "",
-            report_label(reports.get(o.report_id)),
+            report_label(reports.get(o.report_id)), o.parameter_id,
         ])
     d = run.drawing
     if d is not None:
@@ -312,7 +335,7 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
             margin, _ = _display(r.margin)
             rev = req.evidence[0] if req and req.evidence else None
             rows.append([
-                str(r.id), o.parameter_id, o.raw_label, o.value_kind.value,
+                str(r.id), _parameter(o.parameter_id, t), o.raw_label, o.value_kind.value,
                 o.tooth, t.t("flank." + o.flank.value), o.scope.value, o.raw_value or "", o.raw_unit or "",
                 value, lo, hi, unit or bunit,
                 decimal_to_str(r.normalized_value.value) if r.normalized_value else "",
@@ -320,7 +343,7 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
                 v(r.policy_verdict) if r.policy_verdict else ("—" if r.nominal_only else ""),
                 v(r.verdict), r.verdict.value, margin,
                 "; ".join(t.t("reason." + c.value) for c in r.reason_codes),
-                o.verification_state.value, None, "", "", report_label(reports.get(o.report_id)),
+                o.verification_state.value, None, "", "", report_label(reports.get(o.report_id)), o.parameter_id,
                 t.t("scope.DRAWING_REQUIREMENTS"), _requirement_raw(req) if req else "",
                 rev.page_number if rev else None, req.verification_state.value if req else "",
             ])
@@ -337,12 +360,13 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
         for r in run.results:
             if r.verdict in wanted:
                 o = obs_by_id[r.observation_id]
-                rows.append([t.t(category), o.parameter_id, o.tooth, t.t("flank." + o.flank.value),
+                rows.append([t.t(category), _parameter(o.parameter_id, t, o.raw_label), o.tooth,
+                             t.t("flank." + o.flank.value),
                              f"{o.raw_value or '—'} {o.raw_unit or ''}".strip(), v(r.verdict),
                              "; ".join(t.t("reason." + c.value) for c in r.reason_codes),
                              t.t("xlsx.recommend." + r.verdict.value)])
     for p in sv.missing_parameters:
-        rows.append([t.t("xlsx.unresolved"), p, None, "", "", v(Verdict.INSUFFICIENT_DATA),
+        rows.append([t.t("xlsx.unresolved"), _parameter(p, t), None, "", "", v(Verdict.INSUFFICIENT_DATA),
                      t.t("reason.INCOMPLETE_COVERAGE"), t.t("xlsx.recommend.MISSING")])
     if d is not None:
         drawing_label = t.t("scope.DRAWING_REQUIREMENTS")
@@ -352,14 +376,14 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
             for r in d.results:
                 if r.verdict in wanted:
                     o = obs_by_id[r.observation_id]
-                    rows.append([f"{t.t(category)} – {drawing_label}", o.parameter_id, o.tooth,
+                    rows.append([f"{t.t(category)} – {drawing_label}", _parameter(o.parameter_id, t, o.raw_label), o.tooth,
                                  t.t("flank." + o.flank.value),
                                  f"{o.raw_value or '—'} {o.raw_unit or ''}".strip(), v(r.verdict),
                                  "; ".join(t.t("reason." + c.value) for c in r.reason_codes),
                                  t.t("xlsx.recommend." + r.verdict.value)])
         for req in d.requirements:
             if req.key in d.missing_requirements:
-                rows.append([f"{t.t('xlsx.unresolved')} – {drawing_label}", req.parameter_id, None,
+                rows.append([f"{t.t('xlsx.unresolved')} – {drawing_label}", _parameter(req.parameter_id, t), None,
                              t.t("flank." + req.flank.value), "", v(Verdict.INSUFFICIENT_DATA),
                              t.t("reason.MISSING_MEASUREMENT"), t.t("xlsx.recommend.MISSING")])
     _table(sheets[3], headers, rows)
@@ -387,13 +411,15 @@ def build_workbook(run: AnalysisRun, t: Translator, *, document: DocumentRef,
     # 08 Human review
     headers = [t.t(k) for k in ("xlsx.date", "xlsx.col.kind", "results.col.parameter", "xlsx.col.old",
                                 "xlsx.col.new", "xlsx.col.author", "xlsx.col.reason", "xlsx.col.new_run")]
-    rows = [[c.created_at.isoformat(), t.t("xlsx.correction." + c.kind.value), c.old_observation.parameter_id,
+    rows = [[c.created_at.isoformat(), t.t("xlsx.correction." + c.kind.value),
+             _parameter(c.old_observation.parameter_id, t, c.old_observation.raw_label),
              f"{c.old_observation.raw_value or '—'} {c.old_observation.raw_unit or ''}".strip(),
              f"{c.new_observation.raw_value or '—'} {c.new_observation.raw_unit or ''}".strip(),
              c.author, c.reason, str(c.new_run_id)] for c in corrections]
     for review in requirement_reviews or []:
         req = review.requirement
-        rows.append([review.created_at.isoformat(), t.t("xlsx.requirement_confirmation"), req.parameter_id,
+        rows.append([review.created_at.isoformat(), t.t("xlsx.requirement_confirmation"),
+                     _parameter(req.parameter_id, t),
                      _requirement_raw(req), t.t("state.HUMAN_VERIFIED"), review.author, review.reason,
                      str(review.new_run_id)])
     _table(sheets[7], headers, rows)
@@ -420,7 +446,8 @@ def _drawing_summary_pairs(run: AnalysisRun, t: Translator, v: Any) -> list[tupl
          "; ".join(t.t("reason." + c.value) for c in d.scoped_verdict.reason_codes) or t.t("history.none")),
         (t.t("xlsx.drawing_differences"), len(d.differences)),
         (t.t("xlsx.drawing_missing"),
-         ", ".join(sorted({k.split("|")[0] for k in d.missing_requirements})) or t.t("history.none")),
+         ", ".join(notation.plain_label(p, t.language) for p in sorted({k.split("|")[0] for k in d.missing_requirements},
+                                                                       key=notation.sort_key)) or t.t("history.none")),
     ]
     g = d.grades
     if g is not None:
@@ -464,12 +491,18 @@ def _summary_text(run: AnalysisRun, t: Translator) -> str:
 def export_run(run: AnalysisRun, path: Path, t: Translator, *, document: DocumentRef,
                corrections: list[Correction], overwrite: bool = False,
                drawing_document: DocumentRef | None = None,
-               requirement_reviews: list[RequirementReview] | None = None) -> Path:
+               requirement_reviews: list[RequirementReview] | None = None,
+               report: Any = None) -> Path:
     path = Path(path)
     if path.exists() and not overwrite:
         raise FileExistsError(path)
     wb = build_workbook(run, t, document=document, corrections=corrections, drawing_document=drawing_document,
                         requirement_reviews=requirement_reviews)
+    if report is not None:  # P5: the pages a person reads, in front of the (hidden) technical sheets
+        from .report_sheets import add_report_sheets
+
+        add_report_sheets(wb, run, t, report, document=document, corrections=corrections,
+                          reviews=requirement_reviews or [])
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.stem}.{os.getpid()}.tmp.xlsx")
     try:
@@ -487,9 +520,13 @@ def export_run(run: AnalysisRun, path: Path, t: Translator, *, document: Documen
 def verify_workbook(path: Path, run: AnalysisRun) -> None:
     """Re-open the file and check every verdict code against the snapshot."""
     wb = load_workbook(path)
-    if len(wb.worksheets) != len(SHEET_IDS):
+    technical = technical_sheets(wb)
+    pages = [ws for ws in wb.worksheets if ws not in technical]
+    if len(technical) != len(SHEET_IDS):
         raise ValueError("unexpected sheet count")
-    ws = wb.worksheets[2]
+    if pages and pages[1].max_row != len(run.results) + 1 and run.results:
+        raise ValueError("measurement page differs from the analysis snapshot")
+    ws = technical[2]
     header = [c.value for c in ws[1]]
     if RESULT_ID_HEADER not in header or VERDICT_CODE_HEADER not in header:
         raise ValueError("machine columns missing")
@@ -501,11 +538,16 @@ def verify_workbook(path: Path, run: AnalysisRun) -> None:
              for r in range(2, ws.max_row + 1)}
     if found != expected:
         raise ValueError("workbook verdicts differ from the analysis snapshot")
-    summary = " ".join(str(c.value) for row in wb.worksheets[0].iter_rows() for c in row if c.value)
+    summary = " ".join(str(c.value) for row in technical[0].iter_rows() for c in row if c.value)
     if f"[{run.scoped_verdict.verdict.value}]" not in summary:
         raise ValueError("program verdict missing from summary")
     if run.drawing is not None and f"[{run.overall_verdict.value}]" not in summary:
         raise ValueError("overall verdict missing from summary")
+
+
+def technical_sheets(wb: Any) -> list[Any]:
+    """The machine-readable sheets ``01``-``08``, wherever they are in the workbook."""
+    return [ws for sid in SHEET_IDS for ws in wb.worksheets if ws.title.startswith(sid + " ")]
 
 
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]+")

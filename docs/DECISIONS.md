@@ -702,3 +702,132 @@ engineer notes), are marked as options, and never become instructions.
 - **Höfler and Wenzel:** no reader behaviour is invented before real samples arrive.
 - **Knowledge and case infrastructure (06C):** may be built while real-data validation of the readers
   is still running. The project does not wait for all real data.
+
+## 2026-12-24 — Report reading infrastructure, P65 template and partial reading (user decision)
+- Plan approved with 11 points (task `tasks/04f_report_templates.md`). P3 (Excel) waits.
+- **P65:** a separate module. The frozen readers are not changed.
+- **Infrastructure:** one shared template reader. Layouts are JSON templates where possible,
+  with no needless complexity.
+- **Vocabulary:** English and German words are mapped in one vocabulary. Höfler and Wenzel are
+  added later, from real samples.
+- **P65 parameters:** confirmed by the user.
+  - fHαm, fHα, Fα, ffα and the β equivalents;
+  - "±32" is a two-sided limit and "45" is an upper limit, used only when both printed values
+    are equal;
+  - x, V, Quality and the order of the double limits have no maker document, so they are not
+    used in decisions (`docs/REPORT_TEMPLATES.md`).
+- **Image quality:** low DPI alone is never a rejection reason. Character height, table
+  readability and OCR results are judged together.
+- **Partial reading:**
+  - read values are shown and unread cells are marked;
+  - manual entry is made beside the original cell image, through the existing append-only
+    correction;
+  - counts are shown;
+  - coverage % is shown only with a reliable expected count, and never as accuracy.
+- **Preview:** read regions on the original page; pending and unread are told apart.
+- **Colour annotations:** removed only in the alternative OCR images. The original is kept and
+  coloured device values are not erased.
+- **Gleason thumbnails:** no generative enhancement; a correct error message is enough.
+- **Validation:** continue with the existing samples and synthetic tests, without presenting
+  the result as production validation.
+- **Tooth numbers (implementation choice, fail closed):** a tooth number is used only when the
+  cell reading and the page OCR agree. On the sample, the cell reading alone read "1" as "2".
+
+## 2026-12-24 — 04G analysis, verification and assistant improvements (user decision after build 74)
+- Started by the user as a new package after the build-74 EXE test (task `tasks/04g_analysis_verification_ai.md`).
+  P3 waits and PR #25 is not merged without approval. Commits use the working label "P4", which is
+  **not** the roadmap's package P4 (readers with real reports).
+- **Three views per measurement:**
+  - the nominal numeric comparison is information only;
+  - the data state is shown separately;
+  - the final decision stays the engine's verdict.
+
+  An OCR candidate never gives an automatic OK. A missing tooth number does not hide the numeric
+  comparison. The engine's rules are unchanged.
+- **Corrections:** value, unit, tooth number, flank, scope, parameter and printed limits are
+  correctable, through the existing append-only correction (new version, author, time, reason).
+  - Bulk tooth assignment covers one table column only. It needs a preview and the person's
+    confirmation, and it never overwrites another number.
+  - Bulk confirmation leaves unread and conflicting values out. Missing data is never filled in.
+- **Unknown tooth numbers:** different values with unknown tooth numbers are never one physical
+  measurement. In the reference archive, values without a tooth number are not imported into a
+  shared slot.
+- **AI context (implementation choices):**
+  - the configured window is kept as the limit, so memory use stays low; it is never above the
+    model's own maximum (`/api/show`);
+  - tokens are estimated from the text's structure, with no tokenizer dependency;
+  - after a context error, up to two smaller packages are tried, then the program answers.
+- **AI answers:**
+  - ranking and comparisons are computed by the program;
+  - the measurement table is printed by the program;
+  - a question that only asks for a ranking or a list (nearest to the limit, outside tolerance,
+    values to verify) gets no production-error hypotheses and no draft notes.
+- **Gleason:** no scanned-Gleason reading is added. The next step needs a readable real sample:
+  a template proposal and a blind test, shown to the user before coding
+  (`docs/GLEASON_SCANNED_REPORTS.md`).
+- **Real model:** not available in the development environment. `--ai-questions` runs the eight
+  questions on the user's computer.
+
+## 2026-12-24 — 04G review of the build-76 real-model answers (user request)
+- **Analysis answers are written by the program.** For a question about one stored analysis, and for
+  the automatic commentary, the model writes no text. The program builds findings from the stored
+  records (`ai/findings.py`); the model only returns the ids of the findings to put first. Reason:
+  the real model invented tooth numbers, gave the program's verdict to the device and stated false
+  limitations, and free text cannot be checked reliably.
+- The model words its own answer only for greetings, questions about a term, and questions across
+  analyses. Such text about stored data is checked against the records (`ai/claims.py`).
+- **No cause is stated** without a reviewed, traceable source. None exists today, so a question about
+  causes is told so. The draft knowledge notes no longer appear as possible causes; their checks stay
+  in the details, marked as draft. This replaces the 05K behaviour of showing draft causes and
+  model hypotheses.
+
+## 2026-12-25 — P5 (user request)
+- Automatic commentary is on by default. Settings written before P5 carried the old default "off", so
+  only a choice saved after P5 (marker `auto_commentary_set`) switches it off.
+- The workbook shows reading pages; the machine-readable sheets 01–08 are hidden, not removed.
+- New illustrations are original vector drawings; no photograph was downloaded.
+
+## 2026-12-25 — 06C scope and design (user request; implementation decisions)
+- The user started 06C as offline RAG over the technical library. AI-assisted report reading (the other
+  half of the ROADMAP row, with 04D) is not part of it.
+- Index tables are derived and rebuildable; edited document details and AI use are append-only settings
+  rows; archiving removes a document from the index and keeps the original.
+- Source numbers, titles, pages and clauses come from the program. The model's sentences are shown apart
+  from the quotes and never change a value, limit or verdict.
+- A standard edition that is not printed is not assumed. A library standard never becomes a rule.
+- Embeddings are optional, from a local model the user installs; nothing is downloaded.
+
+## 2026-12-25 — 06C.1 (user request; implementation decisions)
+- Which sources a question may use is decided by program rules, not by the model.
+- A named source that is missing gets no substitute and no model answer.
+- A sourced statement is shown only with a quote found word for word in its passage.
+- Stored standard numbers are corrected only when they equal what the old parser made from the title.
+- A question with no passage and no named source gets the model's general answer, marked unverified.
+
+## 2026-12-26 — Final round: configured AI servers (user decision)
+- **The user asked for company and external AI servers.** This changes the rule "no cloud inference in
+  the delivered application" of CLAUDE.md: the program stays fully offline by default, and an external or
+  company server is contacted only after the user has chosen the mode, entered the server and confirmed.
+- Three modes: local (default, loopback only), company server, external API. There is **no fallback** from
+  one provider to another, in either direction.
+- The default sends as little as possible: names are replaced, the text is shown and approved before each
+  call, and an external profile starts with "anonymous summary only". Whole files and page pictures are
+  never sent. Library passages are indexed with a local or company model, never an external one.
+- Keys are kept by the Windows Credential Manager and belong to one host; they are not in settings,
+  database, logs, exports or backups.
+- An organisation can restrict or forbid servers with `ai_policy.json`; an unreadable policy forbids them.
+- The raw HTTP protocol is used instead of vendor SDKs: no new dependency, one code path for gateways, the
+  company's proxy and certificate. Anthropic's server-side model fallback is not used, because a stored
+  comment must name the model that wrote it.
+- An internal address does not prove that data stays in the company. The program says so and does not
+  claim it.
+
+## 2026-12-26 — Final round: further implementation decisions
+- **Standard rules are data.** The user allowed only accessible, permitted and verified rules. None was
+  available, so none is included; the entry, the check with examples and the approval are the deliverable.
+- A standard calculation is a separate fifth result, bound to one analysis version.
+- A search (embedding) model never runs at an external service; image reading stays on this computer.
+- Automatic comments are not sent to a server whose profile asks for approval.
+- The program never picks an analysis for the user; it asks.
+- Version 0.4.0, not 1.0: independent validation (S7) is open.
+- Tesseract stays outside the package. Windows CI installs it in a separate job to test the readers with it.

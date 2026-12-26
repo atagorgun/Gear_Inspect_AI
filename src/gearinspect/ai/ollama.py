@@ -1,4 +1,4 @@
-"""Ollama client restricted to loopback (localhost) - the only HTTP code in GearInspect.
+"""Ollama client restricted to loopback (localhost). Configured servers use ``http_client``.
 
 * The endpoint must be ``http://127.0.0.1``, ``http://[::1]`` or
   ``http://localhost`` (any port); everything else is refused before a
@@ -70,6 +70,10 @@ _PENDING_RELEASE: dict[tuple[str, int, str], threading.Thread] = {}
 _PENDING_LOCK = threading.Lock()
 _LAST_RELEASE: dict[tuple[str, int, str], float] = {}  # monotonic time of the last unload request
 RELEASE_WAIT_S = 15.0
+# Models this program loaded and has not unloaded yet. The chat and the search model take turns: when there
+# is too little memory for one of them, the other one is unloaded first (cause of AI_LOW_MEMORY in build 85:
+# the search model stayed loaded for two minutes while the chat model needed its memory).
+_IN_USE: set[tuple[str, int, str]] = set()
 
 # Runtime error texts that mean "not enough memory to load the model" (reported as AI_LOW_MEMORY)
 _MEMORY_ERROR = re.compile(r"more system memory|out of memory|insufficient memory|not enough memory|"
@@ -109,6 +113,7 @@ class OllamaProvider(AIProvider):
         self.memory_margin_mb = MEMORY_MARGIN_MB
         self.available_memory: Callable[[], float | None] = available_memory_mb
         self._installed_size: int | None = None
+        self._model_window: tuple[str, int | None] | None = None  # P4: (model, its maximum context) once asked
         self.http_errors: list[str] = []  # 05K: every runtime error of this provider (diagnostics)
         self.memory_log: list[dict[str, Any]] = []  # 05K: every memory check before a call (diagnostics)
         self.calls: list[dict[str, Any]] = []  # 05K: the metrics of every chat call (diagnostics)
@@ -132,7 +137,8 @@ class OllamaProvider(AIProvider):
         runtime to unload the model, a failing check is repeated for a few seconds (memory being given
         back); each check is recorded in ``memory_log``."""
         started = time.monotonic()
-        released = _LAST_RELEASE.get(self._key)
+        released = self._last_release()
+        others_released = False
         release_age = round(started - released, 1) if released is not None else None
         settling = release_age is not None and release_age < RELEASE_RECENT_S
         checks = 0
@@ -164,6 +170,13 @@ class OllamaProvider(AIProvider):
             if free >= needed:
                 self.memory_log.append({**entry, "result": "OK"})
                 return
+            if not others_released:
+                others_released = True
+                names = self._release_others()
+                if names:
+                    self.memory_log.append({**entry, "result": "UNLOADED_OTHER_MODEL", "models": names})
+                    started, settling, release_age = time.monotonic(), True, 0.0
+                    continue
             if not settling or waited >= MEMORY_SETTLE_S:
                 self.memory_log.append({**entry, "result": "LOW_MEMORY"})
                 detail = f"{free:.0f} MB free" + ("" if loaded else f", about {needed:.0f} MB needed")
@@ -171,6 +184,20 @@ class OllamaProvider(AIProvider):
                     detail += f" (after waiting {waited:.0f} s for the unloaded model's memory)"
                 raise AIError("AI_LOW_MEMORY", detail)
             time.sleep(MEMORY_POLL_S)
+
+    def _last_release(self) -> float | None:
+        """Time of the last unload request to this runtime, for any model (they share the memory)."""
+        times = [t for (host, port, _model), t in list(_LAST_RELEASE.items()) if (host, port) == self._key[:2]]
+        return max(times, default=None)
+
+    def _release_others(self) -> list[str]:
+        """Unload the other models this program loaded in the same runtime; their names."""
+        with _PENDING_LOCK:
+            keys = [k for k in _IN_USE if k[:2] == self._key[:2] and k != self._key]
+        for host, port, model in keys:
+            other = OllamaProvider(self.endpoint, model)
+            other.release(wait=True)
+        return sorted(k[2] for k in keys)
 
     def release(self, *, wait: bool = False) -> threading.Thread | None:
         """Ask the runtime to drop the model from memory now (keep-alive 0). Errors are ignored.
@@ -186,6 +213,7 @@ class OllamaProvider(AIProvider):
         with _PENDING_LOCK:
             _PENDING_RELEASE[self._key] = thread
             _LAST_RELEASE[self._key] = time.monotonic()
+            _IN_USE.discard(self._key)
         thread.start()
         if wait:
             thread.join(HEALTH_TIMEOUT_S + 1)
@@ -260,6 +288,27 @@ class OllamaProvider(AIProvider):
             raise AIError("AI_INVALID_RESPONSE", "not an object")
         return parsed
 
+    # -- 06C: text embeddings (knowledge search) -----------------------------------------------
+    def embed(self, texts: list[str], *, timeout: float | None = None,
+              cancel: Callable[[], bool] | None = None) -> list[list[float]]:
+        """One vector per text from the local embedding model ``self.model`` (never a remote one)."""
+        if not self.model:
+            raise AIError("AI_MODEL_NOT_SET")
+        if is_remote_model(self.model):
+            raise AIError("AI_MODEL_REMOTE")
+        self.wait_for_release()
+        self.check_memory()
+        with _PENDING_LOCK:
+            _IN_USE.add(self._key)
+        reply = self._request("POST", "/api/embed",
+                              {"model": self.model, "input": texts, "truncate": True, "keep_alive": self.keep_alive},
+                              timeout=timeout or self.timeout_s, cancel=cancel)
+        vectors = reply.get("embeddings")
+        if not isinstance(vectors, list) or len(vectors) != len(texts) or not all(
+                isinstance(v, list) and v and all(isinstance(x, int | float) for x in v) for v in vectors):
+            raise AIError("AI_INVALID_RESPONSE", "no embeddings")
+        return vectors
+
     # -- contract -----------------------------------------------------------------------------
     def installed_models(self) -> tuple[ModelInfo, ...]:
         tags = self._request("GET", "/api/tags", None, timeout=HEALTH_TIMEOUT_S)
@@ -275,6 +324,30 @@ class OllamaProvider(AIProvider):
                 quantization=details.get("quantization_level"),
                 remote=is_remote_model(entry["name"], entry)))
         return tuple(models)
+
+    # -- context window (P4) ---------------------------------------------------------------------
+    def model_max_context(self) -> int | None:
+        """The model's own maximum context length as the runtime reports it (``/api/show``:
+        ``model_info.<arch>.context_length``); None when not reported. Asked once per model."""
+        if self._model_window is not None and self._model_window[0] == self.model:
+            return self._model_window[1]
+        found: int | None = None
+        try:
+            data = self._request("POST", "/api/show", {"model": self.model}, timeout=HEALTH_TIMEOUT_S)
+        except AIError:
+            return None  # not remembered: asked again with the next answer
+        info = data.get("model_info") if isinstance(data, dict) else None
+        if isinstance(info, dict):
+            values = [v for k, v in info.items() if str(k).endswith(".context_length")
+                      and isinstance(v, int) and not isinstance(v, bool) and v > 0]
+            found = min(values) if values else None
+        self._model_window = (self.model, found)
+        return found
+
+    def context_window(self) -> int:
+        """The window the runtime will use: the configured size, never above the model's maximum."""
+        found = self.model_max_context()
+        return min(self.context_tokens, found) if found else self.context_tokens
 
     def health(self) -> AIStatus:
         try:
@@ -328,7 +401,8 @@ class OllamaProvider(AIProvider):
         finally:
             if self.memory_log:
                 self.memory_log[-1]["unload_wait_s"] = waited
-        options: dict[str, Any] = {"temperature": 0, "seed": 1, "num_ctx": self.context_tokens,
+        window = self.context_window()
+        options: dict[str, Any] = {"temperature": 0, "seed": 1, "num_ctx": window,
                                    "num_predict": self.max_answer_tokens}
         if self.threads != "auto":
             options["num_thread"] = int(self.threads)
@@ -339,6 +413,8 @@ class OllamaProvider(AIProvider):
         }
         started = time.monotonic()
         format_fallback = False
+        with _PENDING_LOCK:
+            _IN_USE.add(self._key)
         try:
             reply = self._request("POST", "/api/chat", body, timeout=timeout or self.timeout_s, cancel=cancel)
         except AIError as exc:
@@ -371,10 +447,10 @@ class OllamaProvider(AIProvider):
             "format_fallback": format_fallback,
         }
         if isinstance(prompt_tokens, int) and isinstance(answer_tokens, int) \
-                and prompt_tokens + answer_tokens >= self.context_tokens:
+                and prompt_tokens + answer_tokens >= window:
             # the runtime cut the input (or the answer) to fit the window: never use a reply built on
             # a truncated prompt (the system rules may be the part that was cut)
-            raise AIError("AI_CONTEXT_FULL", f"{prompt_tokens}+{answer_tokens} >= {self.context_tokens}")
+            raise AIError("AI_CONTEXT_FULL", f"{prompt_tokens}+{answer_tokens} >= {window}")
         if reply.get("done_reason") == "length":  # cut at num_predict: the JSON would be incomplete
             raise AIError("AI_ANSWER_TOO_LONG", str(answer_tokens))
         message = reply.get("message")

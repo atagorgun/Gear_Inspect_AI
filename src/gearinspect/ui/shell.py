@@ -26,9 +26,13 @@ from PySide6.QtWidgets import (
 )
 
 from .branding import logo_pixmap
+from .art_widgets import ASPECT, art_pixmap
 from .svg_icons import icon
 from .theme import tokens as theme_tokens
 from .theme import Tokens
+
+
+ART_WIDTH = 62
 
 
 @dataclass(frozen=True)
@@ -187,6 +191,8 @@ class HeaderBar(QFrame):
         self.setObjectName("headerBar")
         self.title = QLabel()
         self.title.setObjectName("pageTitle")
+        self.title.setMinimumWidth(120)  # a long page name with wide fonts never widens the window
+        self._art: str | None = None  # P5: a small illustration of the page, painted beside the title
         self.job = QToolButton()
         self.job.setObjectName("jobStatus")
         self.job.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -213,6 +219,16 @@ class HeaderBar(QFrame):
         layout.addSpacing(8)
         layout.addWidget(self.user)
 
+    def set_art(self, name: str | None) -> None:
+        self._art = name
+        self.update()
+
+    def art_position(self) -> int | None:
+        """Where the illustration fits between the title and the job button; None when there is no room,
+        so it never widens the window."""
+        x = self.title.x() + self.title.sizeHint().width() + 14
+        return x if self._art and x + ART_WIDTH + 8 <= self.job.x() else None
+
     def paintEvent(self, event: Any) -> None:  # noqa: N802
         """05L rev 2: corporate rule under the page title (navy → accent, short red segment)."""
         super().paintEvent(event)
@@ -231,6 +247,10 @@ class HeaderBar(QFrame):
         gradient.setColorAt(1.0, end)
         painter.fillRect(line, gradient)
         painter.fillRect(QRectF(line.left(), line.top(), 56, 2), QColor(t.brand_red))
+        x = self.art_position()
+        if x is not None and self._art:
+            height = round(ART_WIDTH / ASPECT)
+            painter.drawPixmap(x, (self.height() - height) // 2, art_pixmap(self._art, ART_WIDTH))
         painter.end()
 
     def set_job(self, text: str, running: bool, tooltip: str) -> None:

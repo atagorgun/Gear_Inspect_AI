@@ -72,6 +72,8 @@ def verify_layout() -> None:
         "third-party notices": APP_DIR / "licenses" / "THIRD_PARTY_NOTICES.txt",
         "Qt license notice": APP_DIR / "licenses" / "pyside6-essentials" / "QT_LGPL_NOTICE.txt",
         "README": APP_DIR / "BENIOKU.txt",
+        "user guide": APP_DIR / "docs" / "GearInspect_Kullanim_Kilavuzu.pdf",
+        "standard rules guide": APP_DIR / "docs" / "STANDARD_RULES.md",
         "translations": internal / "gearinspect" / "localization" / "tr.json",
         "migration env": internal / "gearinspect" / "persistence" / "migrations" / "env.py",
         "migration 0002": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0002_corrections.py",
@@ -81,6 +83,10 @@ def verify_layout() -> None:
         "migration 0006": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0006_drawing_reviews.py",
         "migration 0007": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0007_part_card.py",
         "migration 0008": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0008_reference_archive.py",
+        "migration 0009": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0009_ai_commentary.py",
+        "migration 0010": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0010_knowledge_base.py",
+        "migration 0011": internal / "gearinspect" / "persistence" / "migrations" / "versions" / "0011_standard_rules.py",
+        "knowledge glossary": internal / "gearinspect" / "knowledge_base" / "glossary.json",
         "font": internal / "gearinspect" / "synthetic" / "fonts" / "LiberationSans-Regular.ttf",
         "build info": internal / "gearinspect" / "_build_info.json",
         "icons (Lucide)": internal / "gearinspect" / "ui" / "icons" / "house.svg",
@@ -88,6 +94,7 @@ def verify_layout() -> None:
         "brand logo": internal / "gearinspect" / "ui" / "brand_assets" / "baykar_logo.svg",
         "brand photo": internal / "gearinspect" / "ui" / "brand_assets" / "kizilelma_hero.jpg",
         "brand attribution": internal / "gearinspect" / "ui" / "brand_assets" / "ATTRIBUTION.txt",
+        "page illustrations": internal / "gearinspect" / "ui" / "art" / "gears.svg",
     }
     missing = [f"{label}: {path.relative_to(ROOT)}" for label, path in required.items() if not path.is_file()]
     pdfs = list((APP_DIR / "examples").glob("SYNTHETIC_*.pdf"))
@@ -178,6 +185,13 @@ def test_built_program(report_dir: Path) -> None:
         if code != 3 or result.get("unavailable_reason") != "NO_MODEL_CONFIGURED":
             raise BuildError(f"AI quality check of the built program failed (exit {code})")
         print("AI quality check: no model configured, reported correctly")
+        questions_file = report_dir / "ai-questions-no-model.json"
+        code = _run_program(["--ai-questions", "--data-dir", str(Path(tmp) / "data4"), "--report",
+                             str(questions_file)], {**env, "QT_QPA_PLATFORM": "offscreen"}, 300)
+        result = json.loads(questions_file.read_text(encoding="utf-8")) if questions_file.is_file() else {}
+        if code != 3 or result.get("unavailable_reason") != "NO_MODEL_CONFIGURED":
+            raise BuildError(f"AI questions check of the built program failed (exit {code})")
+        print("AI questions (P4): no model configured, reported correctly")
 
 
 def make_zip() -> Path:

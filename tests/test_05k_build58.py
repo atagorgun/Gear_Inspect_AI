@@ -108,9 +108,10 @@ def run(s2_context, write_report):
 
 QUESTIONS = {
     "Neden inceleme gerekli?": ({"reasoning", "facts"}, {"kb_causes", "kb_checks"}),
-    "Bu sapmanın olası nedenleri neler?": ({"kb_causes"}, {"kb_checks", "reasoning"}),
+    "Bu sapmanın olası nedenleri neler?": ({"uncertainties"}, {"kb_causes", "hypotheses", "reasoning"}),
     "Hangi kontroller yapılmalı?": ({"kb_checks"}, {"kb_causes", "reasoning"}),
-    "Sınıra yakın ölçüm var mı?": ({"facts"}, {"kb_causes", "kb_checks", "reasoning"}),
+    # P4: the measurements nearest their limit are the program's short table (no notes, no reasons)
+    "Sınıra yakın ölçüm var mı?": ({"table"}, {"kb_causes", "kb_checks", "reasoning", "notes"}),
 }
 
 
@@ -124,7 +125,8 @@ def test_without_a_model_each_question_gets_the_part_it_asks_for(run):
         texts.add(answer.text)
     assert len(texts) == len(QUESTIONS)  # no two questions get the same text
     near = service.ask_assistant("Sınıra yakın ölçüm var mı?", "tr", scope_run=run_id).text
-    assert "F_BETA" in near and "%100" in near.replace(" ", "")
+    # 05N: the person reads the symbol and name, never the catalogue id
+    assert "Fβ (Toplam helis sapması)" in near and "F_BETA" not in near and "%100" in near.replace(" ", "")
 
 
 def _model(body):
@@ -147,7 +149,7 @@ def test_engine_reasons_are_not_repeated_under_every_answer(run, fake):
     first = service.ask_assistant("Hangi ölçüm kritik?", "tr", scope_run=run_id)
     assert first.origin.startswith("AI:"), first.fallback_reason
     # 05K final revision: a chat answer shows the cited rows, not the engine's reasons again
-    assert "reasoning" not in {k for k, _l in first.sections} and "facts" in {k for k, _l in first.sections}
+    assert "reasoning" not in {k for k, _l in first.sections} and "table" in {k for k, _l in first.sections}
     second = service.ask_assistant("Hangi ölçüm kritik?", "tr", scope_run=run_id,
                                    history=(("Hangi ölçüm kritik?", first.text),))
     assert second.origin.startswith("AI:") and "reasoning" not in {k for k, _l in second.sections}
@@ -165,7 +167,7 @@ def test_a_program_answer_always_says_that_it_is_not_the_ai_and_why(run, fake):
     fake.chat_errors = [(500, "llama runner process has terminated")]
     answer = service.ask_assistant("Hangi ölçüm kritik?", "tr", scope_run=run_id)
     assert answer.origin == "DETERMINISTIC" and answer.fallback_reason.startswith("AI_HTTP_ERROR")
-    assert answer.text.startswith("Yapay zekâ yanıtı kullanılamadı: yerel yapay zekâ hizmeti hata döndürdü")
+    assert answer.text.startswith("Yapay zekâ yanıtı kullanılamadı: yapay zekâ hizmeti hata döndürdü")
     comment = service.comment_on_run(run_id, "tr", trigger="MANUAL", author="x")
     assert comment.status == "DONE"  # the next call works again
 

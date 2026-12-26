@@ -237,23 +237,25 @@ def test_value_correction_carries_and_reevaluates_the_drawing(s2_context, write_
 def test_excel_export_with_drawing_and_without(s2_context, write_pair, write_report, tmp_path):
     from openpyxl import load_workbook
 
+    from gearinspect.reporting.excel import technical_sheets
+
     _ctx, service = s2_context
     rp, dp = write_pair("grade", "tr")
     run = service.analyze_pdf(rp, drawing=dp).run
     path = service.export_excel(str(run.id), tmp_path / "d.xlsx", "tr")
     wb = load_workbook(path)
-    assert len(wb.worksheets) == 8
-    summary = {r[0].value: r[1].value for r in wb.worksheets[0].iter_rows() if r[0].value}
+    assert len(technical_sheets(wb)) == 8
+    summary = {r[0].value: r[1].value for r in technical_sheets(wb)[0].iter_rows() if r[0].value}
     assert summary["Genel karar (rapor + resim)"].endswith("[NOK]")
     assert "S4 / S3" in summary["Ulaşılan sınıf (sınırlayan / hedef)"]
     assert "SENTETİK" in summary["Ulaşılan sınıf (sınırlayan / hedef)"]
-    measurements = list(wb.worksheets[2].iter_rows(values_only=True))
+    measurements = list(technical_sheets(wb)[2].iter_rows(values_only=True))
     assert len(measurements) == 1 + len(run.results) + len(run.drawing.results)
     scopes = [row[-4] for row in measurements[1:]]
     assert scopes.count("Teknik resim gereksinimleri") == len(run.drawing.results)
     plain = service.analyze_pdf(write_report("ok")).run
     wb2 = load_workbook(service.export_excel(str(plain.id), tmp_path / "p.xlsx", "tr"))
-    header = [c.value for c in wb2.worksheets[2][1]]
+    header = [c.value for c in technical_sheets(wb2)[2][1]]
     assert "Gereksinim kapsamı" not in header  # report-only layout unchanged (see test_excel_export.py)
 
 
@@ -300,7 +302,7 @@ def test_upgrade_from_s3_database_keeps_runs_and_adds_drawing_tables(tmp_path):
     engine.dispose()
 
     upgraded = open_database(db)
-    assert current_revision(upgraded) == head_revision() == "0009_ai_commentary"
+    assert current_revision(upgraded) == head_revision() == "0011_standard_rules"
     repo = Repository(upgraded)
     assert repo.get_run_snapshot(run.id) == to_jsonable(run)
     tables = set(inspect(upgraded).get_table_names())

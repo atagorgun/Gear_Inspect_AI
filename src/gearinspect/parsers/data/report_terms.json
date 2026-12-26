@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "about": "Shared report vocabulary (Task 04F). Printed words of measurement reports mapped to stable concepts, per vendor and language. Entries come only from report layouts actually seen (docs/REPORT_TEMPLATES.md); nothing is invented. Matching is done on a normalised form (NFKC, case folded, spaces and punctuation removed), never fuzzy. The German Klingelnberg entries document the words the frozen reader (parsers/klingelnberg.py) looks for; a test keeps both in step. Höfler and Wenzel get entries only after real sample reports have been seen.",
+  "vendors": {
+    "Klingelnberg": {
+      "en": {
+        "title": {"PROFILE_LEAD": ["gear profile/lead"], "TOOTH_TO_TOOTH": ["tooth to tooth"]},
+        "section": {"PROFILE": ["profile"], "LEAD": ["lead"]},
+        "flank": {"LEFT": ["left flank"], "RIGHT": ["right flank"]},
+        "column": {"ACTUAL_VALUE": ["act.value", "actual"], "LIMIT_VALUE": ["lim.value"], "QUALITY": ["quality", "qual"],
+                   "PERMISSIBLE": ["perm"]},
+        "caption": {"TOOTH": ["tooth"]}
+      },
+      "de": {
+        "title": {"CYLINDRICAL_GEAR": ["stirnrad"]},
+        "section": {"PROFILE": ["profil"], "LEAD": ["flankenlinie"], "PITCH": ["teilung"]},
+        "flank": {"LEFT": ["links", "linke"], "RIGHT": ["rechts", "rechte"]},
+        "column": {"TOLERANCE": ["tole"], "MEAN": ["mitt"], "ACTUAL_VALUE": ["mess"], "QUALITY": ["qual"],
+                   "PERMISSIBLE": ["zul"]},
+        "caption": {"TOOTH": ["zahn"]}
+      }
+    }
+  },
+  "units": {
+    "um": {"about": "micrometre in a column header, e.g. [µm]; OCR renders the micro sign as u, y, a, p, pu, yu or lu",
+           "bracket_inner_before_m": ["µ", "μ", "u", "y", "a", "p", "pu", "yu", "lu"]},
+    "mm": {"about": "millimetre in a column header, e.g. [mm]", "bracket_inner_before_m": ["m"]}
+  },
+  "symbols": {
+    "about": "Row labels by the role of the deviation. Case-sensitive: F (total) and f (slope, form) differ only by case. The Greek letter is not used (OCR reads α as a, ß or β as B/S/E): the table section decides profile or lead.",
+    "roles": {
+      "SLOPE_MEAN": {"pattern": "^fH.{0,2}m", "PROFILE": "FH_ALPHA_M", "LEAD": "FH_BETA_M"},
+      "SLOPE": {"pattern": "^fH(?!.{0,2}m)", "PROFILE": "FH_ALPHA", "LEAD": "FH_BETA"},
+      "TOTAL": {"pattern": "^F[^f]", "PROFILE": "F_ALPHA", "LEAD": "F_BETA"},
+      "FORM": {"pattern": "^ff", "PROFILE": "FF_ALPHA", "LEAD": "FF_BETA"}
+    }
+  }
+}

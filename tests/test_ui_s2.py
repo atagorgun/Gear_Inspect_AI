@@ -101,7 +101,8 @@ def test_evidence_view_correction_and_export(window, write_report, tmp_path):
     assert h.export_button.isEnabled() and not h.correct_button.isEnabled()
     h.results_table.selectRow(0)
     assert h.correct_button.isEnabled() and h.confirm_button.isEnabled()
-    assert "12.4" in h.evidence_text.text() and "PDF_TEXT_LAYER" in h.evidence_text.text()
+    assert "12.4" in h.evidence_text.text() and "PDF metni" in h.evidence_text.text()
+    assert "PDF_TEXT_LAYER" not in h.evidence_text.text() and "VERIFIED" not in h.evidence_text.text()
     # 05L: the source page is shown in the document viewer, on the evidence page
     assert h.viewer.document_id is not None and h.viewer.page == 0 and h.viewer.highlight_item is not None
     img = h.viewer.snapshot(900)

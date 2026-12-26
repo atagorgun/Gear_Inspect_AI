@@ -5,7 +5,7 @@
 # or:      pyinstaller --noconfirm --clean packaging/gearinspect.spec
 #
 # Result:  dist/GearInspect/GearInspect.exe   plus _internal/ (Python, Qt, libraries),
-#          examples/ (SYNTHETIC PDFs), licenses/ (third-party notices), BENIOKU.txt / README.txt.
+#          examples/ (SYNTHETIC PDFs), licenses/ (third-party notices), docs/ (user guide, setup), BENIOKU.txt / README.txt.
 # No network access is needed or used by the packaged program.
 
 import json
@@ -47,9 +47,10 @@ build_info_file.write_text(json.dumps(build_info, indent=2), encoding="utf-8")
 datas = [
     (str(build_info_file), "gearinspect"),
     # translations, bundled font + its license
-    *collect_data_files("gearinspect", includes=["localization/*.json", "ai/knowledge/*.json", "synthetic/fonts/*",
+    *collect_data_files("gearinspect", includes=["localization/*.json", "ai/knowledge/*.json", "knowledge_base/*.json", "synthetic/fonts/*",
+                                                  "parsers/data/*.json", "parsers/data/templates/*.json",
                                                   "ui/icons/*.svg", "ui/icons/LICENSE-lucide.txt",
-                                                  "ui/brand_assets/*.svg", "ui/brand_assets/*.jpg",
+                                                  "ui/brand_assets/*.svg", "ui/brand_assets/*.jpg", "ui/art/*.svg", "ui/art/ART.txt",
                                                   "ui/brand_assets/ATTRIBUTION.txt"]),
     # Alembic loads env.py and the revision files from disk: ship them as source files
     *collect_data_files("gearinspect.persistence", include_py_files=True,
@@ -72,6 +73,13 @@ hiddenimports = [
     "gearinspect.ai.assistant",
     "gearinspect.app.assistant_data",
     "gearinspect.app.selftest",
+    "gearinspect.app.assistant_flow",
+    "gearinspect.app.run_comparison",
+    "gearinspect.app.secret_store",
+    "gearinspect.app.standard_rules",
+    "gearinspect.ai.http_client",
+    "gearinspect.ai.remote",
+    "gearinspect.reporting.report_sheets",
     # SVG icons (Lucide) are rendered with QtSvg
     "PySide6.QtSvg",
 ]
@@ -143,6 +151,10 @@ dist = Path(DISTPATH) / "GearInspect"  # noqa: F821
 shutil.copytree(ROOT / "examples", dist / "examples", dirs_exist_ok=True)
 for name in ("README.txt", "BENIOKU.txt"):
     shutil.copyfile(SPEC_DIR / name, dist / name)
+(dist / "docs").mkdir(exist_ok=True)
+for name in ("kilavuz/GearInspect_Kullanim_Kilavuzu.pdf", "IT_BILGI_LISTESI.md", "ENTERPRISE_AI_SETUP.md",
+             "AI_PROVIDER_CONFIGURATION.md", "STANDARD_RULES.md", "KNOWN_LIMITATIONS.md"):
+    shutil.copyfile(ROOT / "docs" / name, dist / "docs" / Path(name).name)
 sys.path.insert(0, str(SPEC_DIR))
 import collect_licenses  # noqa: E402
 

@@ -28,3 +28,20 @@ S4 (2026-12-17): drawing data is added to the existing sheets only for runs with
 
 Check before rename: the part workbook's `run_id` column equals the part's linked reports; the list's `run_id` column equals the filtered rows in order.
 
+
+## Reading pages (P5 / 05O, 2026-12-25)
+The run workbook opens on visible pages: Summary (A4 landscape, key counts, the four decisions kept
+separate, five highest tolerance uses, numeric-comparison chart, short assessment), Measurements
+(filterable table, frozen header, real numbers, data bars), Program Assessment, AI Assessment (only the
+current comment of the exported version; otherwise it says none is ready), Drawing (only for runs with
+one) and Records. Sheets 01–08 described above are unchanged but hidden; `verify_workbook` still checks
+them against the snapshot and checks the measurement page's row count. Unknown values stay empty.
+
+## 0.4.0 (2026-12-26)
+- Order: Summary, Measurements, Program Assessment, AI Assessment, Drawing (with a drawing), Standard Evaluation
+  (after a calculation for exactly this analysis version), Sources and Records.
+- The chart colours each bar by the outcome of its measurement. The drawing page lists the gear data read from
+  the drawing. The AI page names analysis version, model, program version and server.
+- Running text uses the decimal mark of the chosen language; cells stay real numbers.
+- Cell looks are copied from a cache, which includes the mark "text, not a formula" (tested). 2400 rows: about
+  5 s instead of 14.5 s on the development computer.

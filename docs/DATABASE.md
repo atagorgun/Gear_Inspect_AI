@@ -126,3 +126,18 @@ All tables append-only (triggers); current state = latest row.
   reader_version and source_run_id (reader layer), author, reason (required for VERIFIED).
 - `reference_seals`: split, author, note, canonical manifest JSON and its SHA-256.
 - Thumbnails are derived files in `derived/thumbnails/` (not in the database; capped at 50 MB).
+
+## Knowledge base (06C, migration 0010, 2026-12-25)
+`library_settings` (append-only; latest row per document: title, edition, standard number, category,
+authority, brand, AI use, archived). Derived, rebuildable: `kb_state`, `kb_chunks` (page, printed page,
+clause, heading, kind, text, region, reading method, OCR confidence, flags), `kb_fts` (FTS5, when
+available), `kb_vectors` (per chunk and embedding model+digest). Additive; downgrade drops only these.
+
+## Standard rules (0.4.0, migration 0011, 2026-12-26)
+Append-only (triggers). `standard_rules` is a log: IMPORT (exact file bytes and SHA-256), APPROVE, WITHDRAW with
+author, time and note; the last row of a SHA-256 is its state. `standard_checks` holds one calculation for one
+analysis version (`run_id`) with rule, inputs, rows and verdict as JSON; the last one is shown. Additive; the
+downgrade drops only these two. An upgrade from 0010 leaves every stored row identical
+(`tests/test_standard_rules.py`).
+
+AI profiles are not in the database but in `settings/ai_profiles.json`; keys are in neither.

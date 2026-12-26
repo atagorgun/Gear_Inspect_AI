@@ -23,7 +23,9 @@ from gearinspect.domain.gear_data import apply_corrections
 from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, DecisionPolicy, Document
 from gearinspect.ocr.tesseract import OcrCancelled, OcrProvider, OcrSettings
 from gearinspect.parsers import devices
+from gearinspect.parsers import image_quality
 from gearinspect.parsers.base import SourceContext, UnsupportedCode, UnsupportedDocument
+from gearinspect.parsers.read_outcomes import ReadCode, ReadFailure
 from gearinspect.parsers.ocr_fallback import (
     OcrOutcome,
     apply_ocr,
@@ -75,6 +77,9 @@ class JobOutcome:
     document_id: UUID | None = None
     reused_document: bool = False
     warnings: tuple[str, ...] = ()
+    # Why the report could not be read, layout by layout and page by page (Task 04F): stable codes,
+    # shown to the user as details of a failure; empty when there is nothing to explain.
+    diagnostics: tuple[str, ...] = ()
 
 
 class CancelToken:
@@ -158,6 +163,21 @@ def _source(imported: _Imported, ocr: OcrProvider | None, cancel: CancelToken) -
     status = ocr.status() if ocr is not None else None
     engine = ocr.engine() if ocr is not None and status is not None and status.available else None
     return SourceContext(imported.data, engine, cancel=lambda: cancel.cancelled)
+
+
+def _quality(imported: _Imported) -> tuple[image_quality.PageQuality, ...]:
+    """Image quality of the pages that were read by OCR (page images only)."""
+    outcome = imported.ocr_outcome
+    if outcome is None or not outcome.used_ocr:
+        return ()
+    pages = sorted({r.page_index for r in outcome.records} | set(outcome.reused_pages))
+    out = []
+    for index in pages:
+        try:
+            out.append(image_quality.assess_page(imported.data, index, imported.pdf.pages[index]))
+        except Exception:  # measuring is advisory; never blocks a reading
+            continue
+    return tuple(out)
 
 
 def _image_left_unread(pdf: PdfText) -> bool:
@@ -328,33 +348,56 @@ def analyze_pdf(
         step(Stage.VALIDATING)
 
         def report_probe(pdf: PdfText) -> tuple[str | None, str | None]:
-            d = detect(pdf)
+            d = detect(pdf, devices.all_adapters())
             return (d.probe.vendor, d.probe.layout) if d.probe else (None, None)
 
         imported = _import_pdf(path, repository=repository, store=store, ocr=ocr, cancel=cancel, step=step,
-                               synthetic_marker=lambda pdf: detect(pdf).synthetic_marker, probe=report_probe,
+                               synthetic_marker=lambda pdf: detect(pdf, ()).synthetic_marker, probe=report_probe,
                                detect_stage=Stage.DETECTING_FORMAT)
         doc_id, reused, pdf, ocr_outcome = (imported.document_id, imported.reused, imported.pdf,
                                             imported.ocr_outcome)
-        detection = detect(pdf) if selected is None else detect(pdf, devices.adapters_for(selected))
+        detection = detect(pdf, devices.all_adapters() if selected is None else devices.adapters_for(selected))
+        ocr_warnings = ocr_outcome.warnings if ocr_outcome else ()
         if detection.adapter is None and selected is not None and pdf.has_text:
-            other = detect(pdf)  # only to say that the report belongs to another brand; never used to read
+            other = detect(pdf, devices.all_adapters())  # only to name the brand; never used to read
             if other.probe is not None and devices.brand_of_vendor(other.probe.vendor) not in (None, selected):
                 return JobOutcome(JobStatus.FAILED, devices.BRAND_MISMATCH, document_id=doc_id,
-                                  reused_document=reused, warnings=ocr_outcome.warnings if ocr_outcome else ())
+                                  reused_document=reused, warnings=ocr_warnings,
+                                  diagnostics=(f"FOUND:{other.probe.vendor}:{other.probe.layout}",))
+        quality = _quality(imported)
         if detection.adapter is None:
             code = str(detection.unsupported)
+            diagnostics = tuple(q.code() for q in quality)
+            if selected is not None and pdf.has_text:
+                diagnostics = devices.diagnose(selected, pdf) + diagnostics
             if detection.unsupported is UnsupportedCode.NO_TEXT_LAYER and not imported.ocr_available:
                 code = str(UnsupportedCode.OCR_UNAVAILABLE)
             elif detection.unsupported is UnsupportedCode.UNKNOWN_LAYOUT and _image_left_unread(pdf):
                 code = str(UnsupportedCode.OCR_UNAVAILABLE)  # report content is in an unread image
+            elif quality and all(q.quality is image_quality.Quality.INSUFFICIENT for q in quality):
+                code = str(ReadCode.IMAGE_QUALITY_INSUFFICIENT)  # characters too small, no table, poor OCR
             elif is_synthetic_drawing(pdf):
                 code = str(DrawingErrorCode.DRAWING_GIVEN_AS_REPORT)
             return JobOutcome(JobStatus.FAILED, code, document_id=doc_id, reused_document=reused,
-                              warnings=ocr_outcome.warnings if ocr_outcome else ())
+                              warnings=ocr_warnings, diagnostics=diagnostics)
 
         step(Stage.EXTRACTING)
-        extraction = detection.adapter.extract_with_source(pdf, doc_id, _source(imported, ocr, cancel))
+        try:
+            extraction = detection.adapter.extract_with_source(pdf, doc_id, _source(imported, ocr, cancel))
+        except ReadFailure as exc:
+            return JobOutcome(JobStatus.FAILED, str(exc.code), document_id=doc_id, reused_document=reused,
+                              warnings=ocr_warnings,
+                              diagnostics=tuple(x for x in exc.detail.split(";") if x) + tuple(q.code() for q in quality))
+        if not extraction.observations and not (detection.synthetic_marker or detection.adapter.synthetic):
+            # A recognised layout whose measurement table could not be found: nothing to evaluate.
+            return JobOutcome(JobStatus.FAILED, str(ReadCode.TABLE_NOT_FOUND), document_id=doc_id,
+                              reused_document=reused, warnings=ocr_warnings,
+                              diagnostics=extraction.warnings + tuple(q.code() for q in quality))
+        low = tuple(f"IMAGE_QUALITY_LOW:p{q.page_index + 1}" for q in quality if q.quality is image_quality.Quality.LOW)
+        if low and extraction.report_info is not None:
+            extraction = replace(extraction, warnings=extraction.warnings + low, report_info=replace(
+                extraction.report_info, coverage_notes=extraction.report_info.coverage_notes + low
+                + tuple(q.code() for q in quality)))
         if ocr_outcome is not None and ocr_outcome.used_ocr:
             extraction = apply_ocr_trust_policy(extraction, ocr_outcome.warnings)
         if selected is not None and extraction.report_info is not None:

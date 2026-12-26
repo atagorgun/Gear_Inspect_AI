@@ -33,3 +33,21 @@ Rules: RULE requirements (tolerance basis "standard | edition | grade") get boun
 Human confirmation of a requirement reading (CANDIDATE only) is an append-only `RequirementReview` bound to the drawing document and the requirement key (parameter | flank | hash of the row text); it creates a new run and is re-applied whenever the same drawing document is evaluated. It is a reading confirmation, not an exception or disposition.
 
 Reason codes added in S4: REVISION_UNKNOWN, PART_MISMATCH, PART_UNKNOWN, UNVERIFIED_REQUIREMENT, MISSING_MEASUREMENT, VALUE_KIND_MISMATCH, LIMIT_DIFFERENCE, GEOMETRY_UNSUPPORTED.
+
+## Verdict layers on screen (04E, 2026-12-23; display only)
+- Neither the engine nor the aggregation changed. Each measurement row is evaluated on its own value and
+  limit, so a missing mandatory measurement shows up only in the scoped aggregation
+  (INSUFFICIENT_DATA + `missing_parameters`) and never changes another row's verdict.
+- `app/verdict_layers.py` reads a stored snapshot. It counts the row verdicts per layer (report limits,
+  drawing) and names rows by reason group:
+  - unverified: `UNVERIFIED_VALUE`, `MISSING_EVIDENCE`, `UNVERIFIED_REQUIREMENT`, `REVISION_UNKNOWN`,
+    `PART_UNKNOWN`;
+  - conflicting: `VALUE_CONFLICT`, `DEVICE_DISAGREEMENT`, `UNIT_CONFLICT`, `AUTHORITY_CONFLICT`,
+    `REVISION_CONFLICT`, `PART_MISMATCH`, `LIMIT_DIFFERENCE`;
+  - not comparable: missing value, unit or limit, invalid values, unknown semantics or layout, and
+    unsupported rules.
+- The overall state uses the `AnalysisRun.overall_verdict` rule. INSUFFICIENT_DATA is labelled
+  "EKSİK / INCOMPLETE" on the layer cards; the verdict code is unchanged.
+- The decision rule (`policy.kind`, id, version) and the count of values with a sourced uncertainty are
+  shown with every analysis. Unknown uncertainty is never treated as zero. The company decision rule and
+  uncertainty source are still open.

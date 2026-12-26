@@ -4,10 +4,20 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from functools import cache
 from importlib.resources import files
 
 SUPPORTED_LANGUAGES = ("tr", "en")
+
+_WITH_UNIT = re.compile(r"(?<![\w.,])(-?\d+)\.(\d+)(?=\s?(?:µm|mm|°|%))")
+
+
+def unit_numbers(text: str, language: str) -> str:
+    """Decimal comma in Turkish running text, only for numbers followed by a unit (never "clause 7.2")."""
+    return _WITH_UNIT.sub(r"\1,\2", text) if language == "tr" else text
+
+
 DEFAULT_LANGUAGE = "tr"
 
 _log = logging.getLogger(__name__)

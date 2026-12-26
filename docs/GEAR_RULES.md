@@ -24,3 +24,8 @@ For a verified standard rule, iterate only its allowed discrete grades ordered f
 - `rules/registry.py`: `RuleRecord` declares standard, edition, clause, version, synthetic flag, supported geometries, grades (most → least stringent), per-parameter rules (value kind, unit, tolerance type, per-grade values), mandatory parameters, independent reference examples, reviewer and validation date. `VALIDATED_RULES = ()`: **no real standard rule exists** (no licensed, edition-specific, engineer-validated source was provided). Real standard support is BLOCKED.
 - `rules/synthetic.py`: `GI-SYNTH-RULES-1` edition 2026, grades S1–S5, F_ALPHA/F_BETA upper limits and FH_ALPHA symmetric limits. The numbers are invented for tests, are not derived from any standard and are refused unless both report and drawing are synthetic. External/internal spur/helical only; involute splines → GEOMETRY_UNSUPPORTED.
 - The registry keeps validated and synthetic rules apart (mixing raises an error). Imported library documents never become rules.
+
+## Rules entered as data (0.4.0, 2026-12-26)
+A company can enter a rule from a document it is licensed to use, prove it with worked examples and approve it:
+`docs/STANDARD_RULES.md`. `VALIDATED_RULES` stays empty; the program still contains no formula or table of a real
+standard. A rule from a library passage or an AI answer is not possible.

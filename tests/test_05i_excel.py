@@ -11,7 +11,7 @@ import pytest
 openpyxl = pytest.importorskip("openpyxl")
 
 from gearinspect.app.analysis_list import RunFilter  # noqa: E402
-from gearinspect.reporting.excel import SHEET_IDS, is_formula_like, verify_workbook  # noqa: E402
+from gearinspect.reporting.excel import SHEET_IDS, is_formula_like, technical_sheets, verify_workbook  # noqa: E402
 from gearinspect.reporting.workbooks import LIST_SHEET_IDS, PART_SHEET_IDS, RUN_ID_HEADER  # noqa: E402
 
 DRAWINGS = Path(__file__).resolve().parents[1] / "examples" / "drawings"
@@ -59,12 +59,12 @@ def test_run_workbook_keeps_sheet_ids_and_gets_summary_formatting(s2_context, wr
     run = service.analyze_pdf(write_report("nok", "en")).run
     path = service.export_excel(str(run.id), tmp_path / "run.xlsx", "tr")
     wb = openpyxl.load_workbook(path)
-    assert [ws.title.split(" ")[0] for ws in wb.worksheets] == list(SHEET_IDS)
+    assert [ws.title.split(" ")[0] for ws in technical_sheets(wb)] == list(SHEET_IDS)
     verify_workbook(path, run)  # verdict codes still match the snapshot
-    summary = wb.worksheets[0]
+    summary = technical_sheets(wb)[0]
     toned = [c for c in summary["B"] if c.fill is not None and c.fill.fgColor.rgb not in (None, "00000000")]
     assert toned and all(re.search(r"\[[A-Z_]+\]$", str(c.value)) for c in toned)  # text + code, never colour alone
-    measurements = wb.worksheets[2]
+    measurements = technical_sheets(wb)[2]
     assert measurements["A1"].font.bold and measurements.print_title_rows == "$1:$1"
     assert measurements.page_setup.orientation == "landscape"
 

@@ -48,8 +48,10 @@ from gearinspect.persistence.drawing_repository import DrawingRow
 from gearinspect.domain.parts import ObjectType
 from gearinspect.persistence.parts_repository import PartRecordError
 
+from .art_widgets import EmptyOverlay
+from . import param_display
 from .analysis_filters import ArchiveDialog
-from .common import heading, item, requirement_text
+from .common import heading, item, method_text, requirement_text
 from .dialogs import GearValueDialog, ReviewDialog
 from .gear_view import (
     GEAR_COLUMNS,
@@ -132,6 +134,7 @@ class DrawingsPage(QWidget):
         self.scope_note.setWordWrap(True)
 
         self.list_table = QTableWidget(0, len(LIST_COLUMNS))
+        self.empty_overlay = EmptyOverlay(self.list_table, "drawing")
         self.list_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.list_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list_table.verticalHeader().setVisible(False)
@@ -239,6 +242,8 @@ class DrawingsPage(QWidget):
         self.req_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.req_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.req_table.itemSelectionChanged.connect(self._on_select_requirement)
+        self._symbols = param_display.SymbolDelegate(self)  # 05N: subscripts in the parameter column
+        self.req_table.setItemDelegateForColumn(0, self._symbols)
         self.confirm_req_button = QPushButton()
         self.confirm_req_button.clicked.connect(self._confirm_requirement_clicked)
         req_tab = QWidget()
@@ -528,10 +533,11 @@ class DrawingsPage(QWidget):
         for i, r in enumerate(reqs):
             d = to_jsonable(r)
             source = r.evidence[0].original_text if r.evidence else "—"
-            values = (r.parameter_id, t("flank." + r.flank.value), requirement_text(d),
+            self.req_table.setItem(i, 0, param_display.table_item(self._tr, r.parameter_id, data=str(r.id)))
+            values = (t("flank." + r.flank.value), requirement_text(d),
                       t("state." + r.verification_state.value), source)
-            for j, v in enumerate(values):
-                self.req_table.setItem(i, j, item(v, str(r.id) if j == 0 else None))
+            for j, v in enumerate(values, start=1):
+                self.req_table.setItem(i, j, item(v))
             if str(r.id) == self._selected_req:
                 self.req_table.selectRow(i)
         self.req_table.resizeColumnsToContents()
@@ -639,12 +645,12 @@ class DrawingsPage(QWidget):
         state = (gear or req).verification_state.value  # type: ignore[union-attr]
         if gear is not None:
             self.evidence_text.setText(t("evidence.gear", page=ev.page_index + 1, region=region,
-                                         text=ev.original_text, method=ev.extraction_method,
+                                         text=ev.original_text, method=method_text(self._tr, ev.extraction_method),
                                          readings=" | ".join(gear.readings) if gear.readings else "—",
                                          origin=t("origin." + gear.origin.value), state=t("state." + state)))
         else:
             self.evidence_text.setText(t("evidence.requirement", page=ev.page_index + 1, region=region,
-                                         text=ev.original_text, method=ev.extraction_method,
+                                         text=ev.original_text, method=method_text(self._tr, ev.extraction_method),
                                          state=t("state." + state)))
         d = evidence_dict(ev)
         if not self._show_page(d["document_id"], d["page_index"], d.get("bbox"), d.get("rotation", 0)):
@@ -838,7 +844,7 @@ class DrawingsPage(QWidget):
         req = self._requirement()
         if req is None:
             return
-        dialog = ReviewDialog(self._tr, "confirm", f"{req.parameter_id}: {requirement_text(to_jsonable(req))}",
+        dialog = ReviewDialog(self._tr, "confirm", f"{param_display.text(self._tr, req.parameter_id)}: {requirement_text(to_jsonable(req))}",
                               self, ocr_context=None)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.confirm_requirement(dialog.values())
@@ -996,6 +1002,7 @@ class DrawingsPage(QWidget):
         self.message.setVisible(bool(text))
 
     def retranslate(self) -> None:
+        self.empty_overlay.set_text(self._tr.t("empty.drawings"))
         t = self._tr.t
         self.heading.setText(t("nav.drawings"))
         self.upload_button.setText(t("drawings.upload"))
@@ -1004,6 +1011,7 @@ class DrawingsPage(QWidget):
         self.refresh_button.setText(t("history.refresh"))
         self.show_archived.setText(t("filter.archived_show"))
         self.scope_note.setText(t("drawings.scope_note"))
+        self.scope_note.setToolTip(t("drawings.scope_note_tip"))
         for i, key in enumerate(("drawings.tab.summary", "drawings.tab.gear", "drawings.tab.requirements",
                                  "drawings.tab.history")):
             self.tabs.setTabText(i, t(key))

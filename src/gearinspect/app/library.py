@@ -38,6 +38,18 @@ class LibraryCategory(StrEnum):
     CUSTOMER_SPEC = "CUSTOMER_SPEC"
     VENDOR_MANUAL = "VENDOR_MANUAL"
     OTHER = "OTHER"
+    # 06C
+    ISO_STANDARD = "ISO_STANDARD"
+    DIN_STANDARD = "DIN_STANDARD"
+    AGMA_STANDARD = "AGMA_STANDARD"
+    BOOK = "BOOK"
+    ARTICLE = "ARTICLE"
+    QUALITY_PROCEDURE = "QUALITY_PROCEDURE"
+    ENGINEER_NOTE = "ENGINEER_NOTE"
+    MANUFACTURER_DOC = "MANUFACTURER_DOC"
+
+
+MAX_LIBRARY_BYTES = 300 * 1024 * 1024  # books and scanned standards are larger than reports
 
 
 class LibraryAuthority(StrEnum):
@@ -109,6 +121,36 @@ def page_text(page: PageText) -> str:
     return "\n".join(line.text for line in page.lines())
 
 
+def _document_record(path: Path, data: bytes, sha: str, existing: dict | None, *, repository: Repository,
+                     store: DocumentStore) -> str:
+    """The stored original and its document record (reused when the file is already known)."""
+    if existing is not None:
+        store.store(data, sha)
+        return str(existing["id"])
+    relative, created = store.store(data, sha)
+    doc = Document(sha256=sha, original_name=Path(path).name, media_type="application/pdf",
+                   size_bytes=len(data), source_kind=SourceKind.AUTHORIZED,
+                   import_time=datetime.now(timezone.utc), stored_path=relative)
+    try:
+        repository.add_document(doc)
+    except Exception:
+        if created:
+            store.discard_new(relative)
+        raise
+    return str(doc.id)
+
+
+def _library_row(library_id: str, document_id: str, meta: LibraryImport, page_count: int) -> dict:
+    return {
+        "id": library_id, "document_id": str(document_id), "title": meta.title.strip(),
+        "edition": (meta.edition or "").strip() or None, "category": meta.category.value,
+        "authority": meta.authority.value, "access_status": meta.access_status.value,
+        "language": meta.language, "page_count": page_count,
+        "imported_at": datetime.now(timezone.utc).isoformat(), "imported_by": meta.imported_by.strip(),
+        "note": (meta.note or "").strip() or None,
+    }
+
+
 def import_document(path: Path, meta: LibraryImport, *, repository: Repository, store: DocumentStore,
                     ocr: OcrProvider | None = None) -> str:
     """Store the original and its page texts; returns the library id. Nothing is stored on refusal."""
@@ -135,33 +177,35 @@ def import_document(path: Path, meta: LibraryImport, *, repository: Repository, 
     existing = repository.find_document_by_sha256(sha)
     if existing is not None and repository.library_document_for(existing["id"]) is not None:
         raise LibraryError(LibraryErrorCode.DUPLICATE)
-    if existing is not None:
-        document_id = existing["id"]
-        store.store(data, sha)
-    else:
-        relative, created = store.store(data, sha)
-        doc = Document(sha256=sha, original_name=Path(path).name, media_type="application/pdf",
-                       size_bytes=len(data), source_kind=SourceKind.AUTHORIZED,
-                       import_time=datetime.now(timezone.utc), stored_path=relative)
-        try:
-            repository.add_document(doc)
-        except Exception:
-            if created:
-                store.discard_new(relative)
-            raise
-        document_id = str(doc.id)
+    document_id = _document_record(path, data, sha, existing, repository=repository, store=store)
     if ocr_records:
         repository.save_ocr_pages(document_id, ocr_records)  # original OCR output, unchanged
     library_id = str(uuid4())
-    row = {
-        "id": library_id, "document_id": str(document_id), "title": meta.title.strip(),
-        "edition": (meta.edition or "").strip() or None, "category": meta.category.value,
-        "authority": meta.authority.value, "access_status": meta.access_status.value,
-        "language": meta.language, "page_count": len(pdf.pages),
-        "imported_at": datetime.now(timezone.utc).isoformat(), "imported_by": meta.imported_by.strip(),
-        "note": (meta.note or "").strip() or None,
-    }
+    row = _library_row(library_id, document_id, meta, len(pdf.pages))
     repository.add_library_document(row, pages, fts=repository.has_fts())
+    return library_id
+
+
+def register_document(path: Path, meta: LibraryImport, *, repository: Repository, store: DocumentStore) -> str:
+    """06C: store the original and its metadata at once; its text is read later by the background indexer.
+    Same refusals as ``import_document``; the same file is never stored twice."""
+    from gearinspect.knowledge_base.pdf_pages import count_pages
+
+    if not meta.authorized:
+        raise LibraryError(LibraryErrorCode.NOT_AUTHORIZED)
+    if not meta.title.strip():
+        raise LibraryError(LibraryErrorCode.TITLE_REQUIRED)
+    if not meta.imported_by.strip():
+        raise LibraryError(LibraryErrorCode.IMPORTER_REQUIRED)
+    data = read_source(Path(path), max_bytes=MAX_LIBRARY_BYTES)
+    sha = sha256_hex(data)
+    existing = repository.find_document_by_sha256(sha)
+    if existing is not None and repository.library_document_for(existing["id"]) is not None:
+        raise LibraryError(LibraryErrorCode.DUPLICATE)
+    pages = count_pages(data)
+    document_id = _document_record(path, data, sha, existing, repository=repository, store=store)
+    library_id = str(uuid4())
+    repository.add_library_document(_library_row(library_id, document_id, meta, pages), [], fts=False)
     return library_id
 
 

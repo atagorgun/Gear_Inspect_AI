@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import re
+from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -13,6 +15,7 @@ from uuid import UUID
 
 from sqlalchemy import Engine
 
+from gearinspect.domain import notation
 from gearinspect.domain.comparison import PairComparison, compare_pair
 from gearinspect.domain.engine import analyze_report_limits
 from gearinspect.domain.enums import DeviceVerdict
@@ -20,8 +23,13 @@ from gearinspect.domain.models import NOMINAL_ONLY_POLICY, AnalysisRun, Requirem
 from gearinspect.ai import explanation, vision
 from gearinspect.ai.explanation import Explanation
 from gearinspect.ai.ollama import OllamaProvider, parse_endpoint
-from gearinspect.ai.provider import AIError, AIStatus
+from gearinspect.ai import profiles as ai_profiles
+from gearinspect.ai.outgoing import Anonymizer, Approve, Gate, Unavailable
+from gearinspect.ai.provider import AICancelled, AIError, AIProvider, AIStatus
 from gearinspect.ai.settings import AISettings
+from gearinspect.knowledge_base import answer as knowledge_answer
+from gearinspect.knowledge_base import indexer, library_state, standards
+from gearinspect.knowledge_base import search as knowledge_search
 from gearinspect.localization import Translator
 from gearinspect.parsers.reconcile import Reading, ReconcileStatus, reconcile
 from gearinspect.ocr import user_settings
@@ -29,6 +37,7 @@ from gearinspect.ocr.tesseract import OcrProvider, OcrStatus
 from gearinspect.parsers.pdf_text import page_count as pdf_page_count
 from gearinspect.parsers.pdf_text import render_page_png
 from gearinspect.persistence.database import open_database
+from gearinspect.persistence.knowledge_repository import KnowledgeRepository
 from gearinspect.persistence.repository import OpenItems, Repository, RunSummary
 from gearinspect.domain.parts import (
     PART_FIELD_BY_KEY,
@@ -49,8 +58,11 @@ from gearinspect.persistence.parts_repository import (
     RunLink,
 )
 
-from . import analysis_list, backup, batch, corrections, library, part_card, synthetic_demo
+from . import analysis_list, backup, batch, corrections, library, measurement_view, part_card, secret_store
+from . import synthetic_demo
 from .reference import ReferenceArchive
+from .session import author as session_author
+from .standard_rules import Geometry, StandardCheck, StandardRules, drawing_geometry
 from .config import DataPaths
 from .importer import DocumentStore
 from .drawings import (
@@ -73,6 +85,21 @@ from .pipeline import (
     attach_drawing,
     read_drawing,
 )
+
+
+def _stored_sources(sources: tuple[Any, ...], context: Any, tr: Translator) -> list[dict[str, Any]]:
+    """Sources as kept with a commentary; a library source also keeps edition, place and parameters."""
+    out = []
+    for s in sources:
+        entry = {"id": s.id, "kind": s.kind, "object_id": s.object_id, "label": s.label, "page": s.page}
+        if s.kind == "LIBRARY":
+            p = context.passages[int(s.id[1:]) - 1]
+            symbols = [notation.view(c).symbol for c in p.matched if c in notation.BY_NOTATION_ID]
+            entry.update(title=p.title, edition=p.standard if p.standard and ":" in p.standard else p.edition,
+                         clause=p.clause or p.heading[:60], parameter=", ".join(dict.fromkeys(symbols)),
+                         region=s.region)
+        out.append(entry)
+    return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +142,10 @@ def create_context(paths: DataPaths) -> AppContext:
 
 
 # 05K: why a stored commentary did not come from the model, when that is not a failure of the model
-SKIP_REASONS = frozenset({"AI_UNAVAILABLE", "AI_DISABLED", "AI_LOW_MEMORY", "AI_UNREACHABLE", "AI_MODEL_MISSING"})
+SKIP_REASONS = frozenset({"NO_FINDINGS", "AI_UNAVAILABLE", "AI_DISABLED", "AI_LOW_MEMORY", "AI_UNREACHABLE",
+                          "AI_MODEL_MISSING", "AI_APPROVAL_REQUIRED", "AI_NOT_APPROVED", "AI_SHARING_FORBIDS",
+                          "AI_MODE_FORBIDS", "AI_POLICY_FORBIDS", "AI_POLICY_FORBIDS_HOST"})
+FREE_INTERPRETATION_B = 12.0  # billion parameters from which "auto" lets a local model write its own view
 
 
 class AnalysisService:
@@ -126,7 +156,11 @@ class AnalysisService:
         self._store = DocumentStore(paths.root) if paths else None
         self._ocr = ocr  # None: OCR disabled (scanned pages -> OCR_UNAVAILABLE)
         self._parts = PartsRepository(repository.engine)
+        self.knowledge = KnowledgeRepository(repository.engine)  # 06C
         self._drawings = DrawingRepository(repository.engine)
+        self.approve_outgoing: Approve | None = None  # set by the window: shows a text before it is sent
+        self._used_providers: deque[Any] = deque(maxlen=8)
+        self._model_sizes: dict[tuple[str, str], float] = {}
         self.reference = ReferenceArchive(repository, self._store, paths.root if paths else None)  # 05G
         if isinstance(ocr, OcrProvider) and paths is not None and ocr.configured_program is None:
             ocr.set_configured_program(user_settings.load_program(paths.root))
@@ -208,6 +242,132 @@ class AnalysisService:
     def library_documents(self) -> list[dict[str, Any]]:
         return self._repo.library_documents()
 
+    # -- 06C: knowledge base ---------------------------------------------------------------------
+    def add_library_document(self, path: Path, meta: library.LibraryImport) -> str:
+        """Store a document now; its text is read by ``index_library`` in the background."""
+        if self._store is None:
+            raise RuntimeError("document store not configured")
+        library_id = library.register_document(path, meta, repository=self._repo, store=self._store)
+        ref = standards.find(meta.title)
+        if ref:
+            self.knowledge.save_settings(library_id, meta.imported_by.strip(), {"standard_number": ref[0].text})
+        return library_id
+
+    def repair_standard_numbers(self) -> int:
+        """Numbers the old parser stored wrongly ("ISO 1328-1-199") are corrected by a new settings
+        record; typed values and earlier records stay as they are."""
+        originals = {d["id"]: d["title"] for d in self._repo.library_documents()}
+        fixed = 0
+        for doc in self.knowledge.documents():
+            stored = doc["standard_number"]
+            right = stored and standards.corrected(stored, originals.get(doc["id"], ""), doc["title"])
+            if right:
+                self.knowledge.save_settings(doc["id"], "program", {"standard_number": right})
+                fixed += 1
+        return fixed
+
+    def knowledge_documents(self, *, include_archived: bool = False) -> list[dict[str, Any]]:
+        return self.knowledge.documents(include_archived=include_archived)
+
+    def update_library_document(self, library_id: str, changes: dict[str, Any]) -> None:
+        """Edited metadata, AI use on/off or archive: a new settings record (earlier ones are kept)."""
+        if "title" in changes and not str(changes["title"]).strip():
+            raise library.LibraryError(library.LibraryErrorCode.TITLE_REQUIRED)
+        self.knowledge.save_settings(library_id, session_author() or "-", changes)
+        if changes.get("archived"):
+            self.knowledge.remove_index(library_id)
+
+    def reindex_library_document(self, library_id: str) -> None:
+        self.knowledge.remove_index(library_id)
+
+    def library_document_state(self, library_id: str) -> Any:
+        """Pages read, OCR, unread pages, passages, vectors, reasons and possible duplicates."""
+        doc = self.knowledge.document(library_id)
+        return library_state.state(self.knowledge, doc, self.embedding_provider()) if doc else None
+
+    def retry_unread_pages(self, library_id: str, *, cancel: Callable[[], bool] = lambda: False,
+                           progress: Callable[[int, int], None] = lambda _done, _total: None) -> int:
+        """Read again only the pages without text (call off the UI thread); how many can be read now."""
+        if self._store is None:
+            return 0
+        return indexer.retry_unread(library_id, knowledge=self.knowledge, repository=self._repo, store=self._store,
+                                    ocr=self._ocr, cancel=cancel, progress=progress)
+
+    def documents_to_index(self) -> list[dict[str, Any]]:
+        self.repair_standard_numbers()  # also for documents that are already indexed
+        return [d for d in self.knowledge.documents() if indexer.needs_indexing(d)]
+
+    def embedding_provider(self) -> Any:
+        """The model for searching by meaning, or None (search then uses terms only). It is independent of
+        the chat model; a service outside the organisation is never used for it."""
+        settings = self.ai_settings()
+        if not settings.enabled:
+            return None
+        if settings.embedding_profile:
+            try:
+                provider = self._remote(settings.embedding_profile, settings)
+            except AIError:
+                return None
+            place = provider.profile.place
+            return provider if place != ai_profiles.EXTERNAL and hasattr(provider, "embed") else None
+        if not settings.embedding_model.strip():
+            return None
+        try:
+            return OllamaProvider(settings.endpoint, settings.embedding_model, timeout_s=settings.timeout_s,
+                                  keep_alive="2m")
+        except AIError:
+            return None
+
+    def index_library(self, *, cancel: Callable[[], bool] = lambda: False,
+                      progress: Callable[[str, int, int], None] = lambda _title, _done, _total: None) -> list[str]:
+        """Read every document that still needs it (call off the UI thread); returns the statuses. Then
+        adds missing vectors when an embedding model is set. Can be cancelled and continued later."""
+        if self._store is None:
+            return []
+        statuses = []
+        for doc in self.documents_to_index():
+            if cancel():
+                break
+            title = doc["title"]
+            try:
+                statuses.append(indexer.index_document(
+                    doc["id"], knowledge=self.knowledge, repository=self._repo, store=self._store, ocr=self._ocr,
+                    cancel=cancel, progress=lambda done, total, t=title: progress(t, done, total)))
+            except Exception as exc:  # noqa: BLE001 - one unreadable document must not stop the others
+                self.knowledge.set_state(doc["id"], status=indexer.FAILED, page_count=doc["page_count"],
+                                         index_version=indexer.INDEX_VERSION, message=type(exc).__name__)
+                statuses.append(indexer.FAILED)
+        embedder = self.embedding_provider()
+        self.embedding_problem = None
+        if embedder is not None and not cancel():
+            try:
+                knowledge_search.embed_missing(self.knowledge, embedder, cancel=cancel,
+                                               progress=lambda n: progress("", n, 0))
+            except AIError as exc:
+                self.embedding_problem = exc.code
+        return statuses
+
+    def find_passages(self, query: str, *, library_ids: list[str] | None = None, limit: int = 20,
+                      cancel: Callable[[], bool] | None = None) -> Any:
+        """Search inside the documents (also those the AI may not use)."""
+        return knowledge_search.search(self.knowledge, query, provider=self.embedding_provider(),
+                                       library_ids=library_ids, ai_only=False, limit=limit, cancel=cancel)
+
+    def _knowledge_context(self, question: str, *, run: Any = None, part_code: str | None = None,
+                           commentary: bool = False, cancel: Callable[[], bool] | None = None,
+                           route: Any = None) -> Any:
+        try:
+            self.repair_standard_numbers()
+            return knowledge_answer.gather(question, knowledge=self.knowledge, repository=self._repo,
+                                           parts=self._parts, run=run, part_code=part_code,
+                                           embedder=self.embedding_provider(), commentary=commentary,
+                                           cancel=cancel, route=route)
+        except AICancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the knowledge base never stops an answer or an analysis
+            logging.getLogger(__name__).warning("knowledge look-up failed: %s", type(exc).__name__)
+            return knowledge_answer.Context()
+
     def search_library(self, query: str, limit: int = 50) -> list[library.LibraryHit]:
         return library.search(query, repository=self._repo, limit=limit)
 
@@ -250,30 +410,172 @@ class AnalysisService:
             raise AIError("AI_CONTEXT_INVALID")
         if settings.threads not in THREAD_CHOICES:
             raise AIError("AI_THREADS_INVALID")
+        for profile_id in (settings.chat_profile, settings.embedding_profile):
+            if profile_id:
+                ai_profiles.usable(self._profile(profile_id), settings.mode, self.ai_policy())
         settings.save(self._paths.root)
 
-    def ai_provider(self, *, vision: bool = False) -> OllamaProvider | None:
-        """Provider for the configured local model, or None if AI is off / not configured."""
-        settings = self.ai_settings()
-        model = settings.vision_model if vision else settings.model
-        if not settings.enabled or not model.strip():
-            return None
+    # -- configured servers (user decision 2026-12-26; docs/AI_PROVIDER_CONFIGURATION.md) ------------
+    def ai_policy(self) -> ai_profiles.Policy:
+        return ai_profiles.load_policy()
+
+    def ai_profiles(self) -> list[ai_profiles.Profile]:
+        return ai_profiles.load_profiles(self._paths.root) if self._paths else []
+
+    def _profile(self, profile_id: str) -> ai_profiles.Profile:
+        found = next((p for p in self.ai_profiles() if p.id == profile_id), None)
+        if found is None:
+            raise AIError("AI_PROFILE_MISSING")
+        return found
+
+    def save_ai_profile(self, profile: ai_profiles.Profile, *, secret: str | None = None,
+                        proxy_secret: str | None = None) -> bool:
+        """Store a profile; a new key goes to the credential manager only. Returns whether the key is
+        remembered after the program closes. ``None``: the stored key is kept."""
+        if self._paths is None:
+            raise RuntimeError("data folder not configured")
+        profile = ai_profiles.check(profile)
+        remembered = True
         try:
-            return OllamaProvider(settings.endpoint, model, timeout_s=settings.timeout_s,
-                                  keep_alive=settings.keep_alive, context_tokens=settings.context_tokens,
-                                  threads=settings.threads)
-        except AIError:
+            if secret:
+                remembered = secret_store.save(f"profile/{profile.id}", secret, host=profile.host)
+            if proxy_secret:
+                remembered = secret_store.save(f"proxy/{profile.id}", proxy_secret, host=profile.proxy) and remembered
+        except secret_store.SecretError as exc:
+            raise AIError("AI_" + exc.code) from exc
+        others = [p for p in self.ai_profiles() if p.id != profile.id]
+        ai_profiles.save_profiles(self._paths.root, [*others, profile])
+        return remembered
+
+    def delete_ai_profile(self, profile_id: str) -> None:
+        """Remove a profile and its key; comments made with it stay as they are."""
+        if self._paths is None:
+            raise RuntimeError("data folder not configured")
+        ai_profiles.save_profiles(self._paths.root, [p for p in self.ai_profiles() if p.id != profile_id])
+        for kind in ("profile", "proxy"):
+            secret_store.delete(f"{kind}/{profile_id}")
+        settings = self.ai_settings()
+        if profile_id in (settings.chat_profile, settings.embedding_profile):
+            replace(settings, chat_profile="" if settings.chat_profile == profile_id else settings.chat_profile,
+                    embedding_profile="" if settings.embedding_profile == profile_id
+                    else settings.embedding_profile).save(self._paths.root)
+
+    def has_ai_key(self, profile_id: str) -> bool:
+        return secret_store.exists(f"profile/{profile_id}")
+
+    def _remote(self, profile: str | ai_profiles.Profile, settings: AISettings, *, secret: str | None = None,
+                proxy_secret: str | None = None) -> Any:
+        """The client of a profile that the working mode and the policy allow; AIError otherwise."""
+        from gearinspect.ai import remote
+
+        chosen = self._profile(profile) if isinstance(profile, str) else profile
+        chosen = ai_profiles.usable(chosen, settings.mode, self.ai_policy())
+        try:
+            key = secret or secret_store.load(f"profile/{chosen.id}", host=chosen.host) or ""
+            proxy_key = proxy_secret or (secret_store.load(f"proxy/{chosen.id}", host=chosen.proxy)
+                                         if chosen.proxy else None) or ""
+        except secret_store.SecretError as exc:
+            raise AIError("AI_KEY_FOR_OTHER_HOST") from exc
+        return remote.build(chosen, key, proxy_key)
+
+    def test_ai_profile(self, profile: ai_profiles.Profile, mode: str, *, secret: str | None = None,
+                        proxy_secret: str | None = None, sample: bool = False,
+                        cancel: Callable[[], bool] | None = None) -> tuple[AIStatus, dict[str, Any] | None]:
+        """Reach the server of a profile (saved or not); ``sample``: also ask for one fixed sentence.
+        No inspection data is sent. Call off the UI thread."""
+        try:
+            provider = self._remote(profile, replace(self.ai_settings(), mode=mode), secret=secret,
+                                    proxy_secret=proxy_secret)
+            status = provider.health()
+            if not sample or not status.available:
+                return status, None
+            return status, provider.probe(cancel)
+        except AIError as exc:
+            return AIStatus(False, profile.name, profile.base_url, model=profile.model or None,
+                            reason=str(exc)), None
+
+    def _identifying_terms(self) -> list[tuple[str, str]]:
+        """Names in the records that are replaced before a text is sent to a server."""
+        from .identifiers import identifying_terms
+
+        return identifying_terms(self._repo.engine, session_author())
+
+    def ai_provider(self, *, vision: bool = False) -> Any:
+        """The configured chat model, or None if AI is off, not configured or not allowed. There is no
+        fallback from one server to another. Pictures are only read by a model on this computer."""
+        try:
+            provider = self._chat_provider(vision=vision)
+            if provider is not None and not vision:
+                self._used_providers.append(provider)
+            return provider
+        except AIError as exc:  # a configured server says why it is not used
+            return Unavailable(exc.code) if self.ai_settings().chat_profile and not vision else None
+
+    def last_ai_use(self) -> dict[str, Any] | None:
+        """Time and tokens of the latest answer of this session, or None."""
+        return next((dict(p.last_metrics) for p in reversed(self._used_providers) if p.last_metrics), None)
+
+    def _chat_provider(self, *, vision: bool = False) -> AIProvider | None:
+        settings = self.ai_settings()
+        if not settings.enabled:
             return None
+        if settings.chat_profile and not vision:
+            provider = self._remote(settings.chat_profile, settings)
+            if not provider.model:
+                return None
+            p = provider.profile
+            if p.place == ai_profiles.LOCAL:
+                return provider
+            names = Anonymizer(self._identifying_terms()) if p.anonymize else None
+            return Gate(provider, anonymizer=names, approve=self.approve_outgoing, preview=p.preview)
+        model = settings.vision_model if vision else settings.model
+        if not model.strip():
+            return None
+        local = OllamaProvider(settings.endpoint, model, timeout_s=settings.timeout_s,
+                               keep_alive=settings.keep_alive, context_tokens=settings.context_tokens,
+                               threads=settings.threads)
+        local.free_interpretation = settings.interpretation == "free" or (
+            settings.interpretation == "auto" and self._local_size(local) >= FREE_INTERPRETATION_B)
+        return local
+
+    def _local_size(self, provider: OllamaProvider) -> float:
+        """Billions of parameters of the local model as the runtime reports it (0: unknown); asked once."""
+        key = (provider.endpoint, provider.model)
+        if key not in self._model_sizes:
+            try:
+                info = next((m for m in provider.installed_models()
+                             if m.name in (provider.model, f"{provider.model}:latest")), None)
+            except AIError:
+                return 0.0
+            found = re.fullmatch(r"([\d.]+)\s*B", (info.parameter_size or "") if info else "")
+            self._model_sizes[key] = float(found.group(1)) if found else 0.0
+        return self._model_sizes[key]
+
+    def ai_label(self) -> tuple[str, str, str]:
+        """(place, provider name, model) of the chat model in use; empty model: none."""
+        settings = self.ai_settings()
+        if settings.chat_profile:
+            try:
+                p = self._profile(settings.chat_profile)
+                return p.place, p.name, p.model
+            except AIError:
+                return settings.mode, "", ""
+        return ai_profiles.LOCAL, "Ollama", settings.model
 
     def ai_status(self) -> AIStatus:
-        """Health check of the local runtime (short localhost request; call off the UI thread)."""
+        """Health check of the chosen chat model's runtime or server (call off the UI thread)."""
         settings = self.ai_settings()
         if not settings.enabled:
             return AIStatus(False, "ollama", settings.endpoint, reason="AI_DISABLED")
+        if settings.chat_profile:
+            try:
+                return self._remote(settings.chat_profile, settings).health()
+            except AIError as exc:
+                return AIStatus(False, settings.chat_profile, reason=str(exc))
         try:
             provider = OllamaProvider(settings.endpoint, settings.model, timeout_s=settings.timeout_s,
                                       keep_alive=settings.keep_alive, context_tokens=settings.context_tokens,
-                                  threads=settings.threads)
+                                      threads=settings.threads)
         except AIError as exc:
             return AIStatus(False, "ollama", settings.endpoint, reason=exc.code)
         return provider.health()
@@ -304,7 +606,7 @@ class AnalysisService:
     def assistant_available(self) -> bool:
         """06B: the assistant page is usable only when local AI is switched on with a model chosen."""
         settings = self.ai_settings()
-        return settings.enabled and bool(settings.model.strip())
+        return settings.enabled and bool(self.ai_label()[2].strip())
 
     def ask_assistant(self, question: str, language: str, *, scope_part: str | None = None,
                       cancel: Callable[[], bool] | None = None, history: tuple[tuple[str, str], ...] = (),
@@ -314,23 +616,72 @@ class AnalysisService:
         The tools open their own read-only connection to the database file; the model never
         reaches this service's writable repository. 05K: ``scope_run`` = the analysis the user is
         looking at (its summary is fetched by the program before the model is asked)."""
-        from gearinspect.ai import assistant
-
+        from . import assistant_flow
         from .assistant_data import AssistantData
 
         if self._paths is None:
             raise RuntimeError("data folder not configured")
         provider = self.ai_provider()
+        run = self._repo.get_run(scope_run) if scope_run else None
+        tr = Translator(language)
         with AssistantData(self._paths.database_file, language) as data, self._model_held(provider):
-            return assistant.ask(question, scope_part=scope_part, run_tool=data.run, provider=provider,
-                                 tr=Translator(language), cancel=cancel, history=history, scope_run=scope_run)
+            return assistant_flow.reply(
+                question, context_of=self._knowledge_context, run_tool=data.run, provider=provider, tr=tr, run=run,
+                scope_part=scope_part, scope_run=scope_run, history=history, cancel=cancel,
+                previous_of=self.previous_comparison,
+                recent=lambda: [(r.created_at[:16].replace("T", " "), r.file_name or r.part_code or r.id[:8],
+                                 r.program_verdict) for r in self.recent_analyses(5)])
 
-    # -- 05K: stored AI commentary of an analysis ----------------------------------------------
+    def previous_comparison(self, run_id: str) -> Any:
+        """The analysis against the previous one of its part: a RunComparison, "NO_PART" or None (nothing earlier)."""
+        from gearinspect.knowledge_base.cases import protected_documents
+
+        from . import run_comparison
+
+        def printed(row: Any) -> str | None:
+            run = self._repo.get_run(row.id)
+            return run.report_info.part_number_raw if run is not None and run.report_info is not None else None
+
+        held_back = protected_documents(self._repo)
+
+        def blocked(row: Any) -> bool:
+            run = self._repo.get_run(row.id)
+            return run is not None and str(run.document_id) in held_back
+
+        rows = self.analysis_index()
+        mine = next((r for r in rows if r.id == str(run_id)), None)
+        if mine is None or (mine.part_id is None and not printed(mine)):
+            return "NO_PART"
+        before = run_comparison.previous_row(rows, mine.id, printed, blocked)
+        if before is None:
+            return None
+        return run_comparison.compare(mine, before, self.measurement_views(mine.id), self.measurement_views(before.id))
+
     def run_commentaries(self, run_id: str) -> list[Any]:
         """Every stored comment of this analysis version, oldest first (append-only)."""
         from gearinspect.persistence.commentary_repository import CommentaryRepository
 
         return CommentaryRepository(self._repo.engine).for_run(run_id)
+
+    def analysis_brief(self, run_id: str, language: str) -> tuple[dict[str, list[str]], Any]:
+        """P5: the short assessment of one analysis version and the stored comment it came from. Without a
+        current comment of this version and language the program writes it now and no comment is returned."""
+        from gearinspect.ai import assistant, findings
+        from gearinspect.ai.tools import SourceBook
+
+        from .assistant_data import AssistantData
+
+        for c in reversed(self.run_commentaries(run_id)):
+            stored = {k: list(v) for k, v in c.sections if k in findings.BRIEF_KEYS}
+            if stored and c.language == language and c.prompt_version == assistant.PROMPT_VERSION:
+                return stored, c
+        if self._paths is None:
+            return {}, None
+        tr = Translator(language)
+        with AssistantData(self._paths.database_file, language) as data:
+            _args, summary = data.run("get_run_summary", {"run_id": run_id}, SourceBook())
+        brief = findings.brief(summary, tr)
+        return {k: [notation.humanize(x, language) for x in v] for k, v in brief.items() if v}, None
 
     def comment_on_run(self, run_id: str, language: str, *, trigger: str, author: str,
                        cancel: Callable[[], bool] | None = None) -> Any:
@@ -349,12 +700,18 @@ class AnalysisService:
         if self._repo.get_run(run_id) is None:
             raise ValueError("RUN_NOT_FOUND")
         settings = self.ai_settings()
+        # an automatic comment never opens a question for the person: a server that needs approval is skipped
         provider = self.ai_provider()
+        if trigger != "MANUAL" and isinstance(provider, Gate):
+            provider.ask_nobody()
         tr = Translator(language)
         question = tr.t("commentary.question")
+        context = self._knowledge_context(question, run=self._repo.get_run(run_id), commentary=True, cancel=cancel)
         with AssistantData(self._paths.database_file, language) as data, self._model_held(provider):
             answer = assistant.ask(question, scope_part=None, scope_run=run_id, run_tool=data.run,
                                    provider=provider, tr=tr, cancel=cancel, commentary=True)
+            answer = knowledge_answer.extend(answer, context, question, provider=provider, tr=tr, cancel=cancel,
+                                             commentary=True)
         self.last_commentary_answer = answer  # 05K: the full answer (rejected reply included) for the diagnosis
         digest = None
         if provider is not None:
@@ -371,11 +728,20 @@ class AnalysisService:
             origin=answer.origin, model=getattr(provider, "model", None), model_digest=digest,
             prompt_version=assistant.PROMPT_VERSION, program_version=__version__, question=question,
             text=answer.text, sections=answer.sections,
-            sources=[{"id": s.id, "kind": s.kind, "object_id": s.object_id, "label": s.label, "page": s.page}
-                     for s in answer.sources],
-            settings={"context_tokens": settings.context_tokens, "threads": settings.threads,
-                      "keep_alive": settings.keep_alive, "timeout_s": settings.timeout_s},
+            sources=_stored_sources(answer.sources, context, tr),
+            settings=self._commentary_settings(settings, provider),
             author=author)
+
+    def _commentary_settings(self, settings: AISettings, provider: Any) -> dict[str, Any]:
+        """What a stored comment remembers about the model that wrote it."""
+        profile = getattr(provider, "profile", None)
+        if profile is None:
+            return {"provider": "ollama", "place": ai_profiles.LOCAL, "context_tokens": settings.context_tokens,
+                    "threads": settings.threads, "keep_alive": settings.keep_alive,
+                    "timeout_s": settings.timeout_s}
+        return {"provider": profile.name, "protocol": profile.protocol, "place": profile.place,
+                "host": profile.host, "context_tokens": profile.context_tokens, "sharing": profile.sharing,
+                "anonymized": profile.anonymize, "timeout_s": profile.timeout_s}
 
     def cross_check_value(self, run_id: str, observation_id: UUID, *,
                           cancel: Callable[[], bool] | None = None) -> tuple[Reading | None, ReconcileStatus]:
@@ -406,6 +772,67 @@ class AnalysisService:
     def confirm_value(self, run_id: str, observation_id: UUID, **kwargs: str) -> AnalysisRun:
         return corrections.confirm_value(self._repo, run_id, observation_id, **kwargs)[0]
 
+    # -- P4: more fields, a tooth number per column, confirming many, the three views --------------
+    def correct_observation(self, run_id: str, observation_id: UUID, changes: corrections.Changes, *,
+                            author: str, reason: str) -> AnalysisRun:
+        return corrections.correct_observation(self._repo, run_id, observation_id, changes, author=author,
+                                               reason=reason)[0]
+
+    def assign_tooth(self, run_id: str, observation_ids: list[UUID], tooth: int, *, author: str,
+                     reason: str) -> AnalysisRun:
+        return corrections.assign_tooth(self._repo, run_id, observation_ids, tooth, author=author, reason=reason)[0]
+
+    def confirm_values(self, run_id: str, observation_ids: list[UUID], *, author: str, reason: str) -> AnalysisRun:
+        return corrections.confirm_values(self._repo, run_id, observation_ids, author=author, reason=reason)[0]
+
+    def column_mates(self, run_id: str, observation_id: UUID) -> list[str]:
+        run = self._repo.get_run(run_id)
+        return [str(o.id) for o in corrections.column_mates(run, observation_id)] if run is not None else []
+
+    def manual_entries(self, run_id: str) -> frozenset[str]:
+        """Observations of the run whose value a person entered (not only confirmed)."""
+        return corrections.manual_entries(self._repo.corrections_for_runs(self._repo.run_lineage(run_id)))
+
+    def measurement_views(self, run_id: str) -> list[measurement_view.MeasurementView]:
+        snap = self._repo.get_run_snapshot(run_id)
+        return measurement_view.assess(snap, self.manual_entries(run_id)) if snap is not None else []
+
+    # -- final round: the independent calculation by an approved standard rule ----------------------
+    @property
+    def standard_rules(self) -> StandardRules:
+        return StandardRules(self._repo.engine)
+
+    def active_standard_rules(self, run_id: str) -> list[Any]:
+        snap = self._repo.get_run_snapshot(run_id)
+        return self.standard_rules.active(synthetic=bool(snap and snap["is_synthetic"]))
+
+    def standard_geometry(self, run_id: str) -> Geometry:
+        run = self._repo.get_run(run_id)
+        return drawing_geometry(run) if run is not None else Geometry(None, {})
+
+    def check_by_standard(self, run_id: str, rule_sha256: str, **kwargs: Any) -> StandardCheck:
+        run = self._repo.get_run(run_id)
+        if run is None:
+            raise KeyError(run_id)
+        return self.standard_rules.check(run, rule_sha256, **kwargs)
+
+    def standard_checks(self, run_id: str) -> list[StandardCheck]:
+        """Calculations of exactly this analysis version (a correction needs a new calculation)."""
+        return self.standard_rules.checks([run_id])
+
+    def _report_context(self, run_id: str, language: str) -> Any:
+        """P5: what the reading pages of the workbook need; only a current comment of this version is used."""
+        from gearinspect.reporting.report_sheets import ReportContext
+
+        brief, comment = self.analysis_brief(run_id, language)
+        rows = self.analysis_index([run_id])
+        part_id = rows[0].part_id if rows else None
+        overview = self._parts.get_part(part_id) if part_id else None
+        return ReportContext(views=self.measurement_views(run_id), brief=brief, comment=comment,
+                             part_code=rows[0].part_code if rows else None,
+                             part_name=getattr(overview, "name", None), exported_by=session_author(),
+                             standard=next(reversed(self.standard_checks(run_id)), None))
+
     def export_excel(self, run_id: str, path: Path, language: str, *, overwrite: bool = False) -> Path:
         from gearinspect.reporting.excel import DocumentRef, export_run  # lazy: heavy import
 
@@ -424,7 +851,8 @@ class AnalysisService:
                                       ddoc["source_kind"] if ddoc else None)
         reviews = self._repo.requirement_reviews_for_runs(lineage) if run.drawing is not None else None
         return export_run(run, path, Translator(language), document=ref, corrections=history,
-                          overwrite=overwrite, drawing_document=drawing_ref, requirement_reviews=reviews)
+                          overwrite=overwrite, drawing_document=drawing_ref, requirement_reviews=reviews,
+                          report=self._report_context(run_id, language))
 
     def default_export_path(self, run_id: str, language: str) -> Path:
         from gearinspect.reporting.excel import default_export_name, unique_path
@@ -475,6 +903,10 @@ class AnalysisService:
         return analysis_list.build_rows(
             index, roots=self._parts.chain_roots(), links=self._parts.run_links([r["id"] for r in index]),
             labels=self._parts.labels_by_object(ObjectType.RUN), archived=self._parts.archived_ids(ObjectType.RUN))
+
+    def recent_analyses(self, limit: int = 8) -> list[analysis_list.RunRow]:
+        """The newest analyses as they stand now: latest version of each, archived ones left out."""
+        return [r for r in self.analysis_index() if r.is_latest and not r.archived][:limit]
 
     def _root(self, run_id: str) -> str:
         return self._parts.chain_roots().get(str(run_id), str(run_id))

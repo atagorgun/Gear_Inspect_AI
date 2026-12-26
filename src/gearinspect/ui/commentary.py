@@ -12,7 +12,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -23,14 +23,30 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gearinspect.ai import reasons
 from gearinspect.ai.provider import AICancelled
 from gearinspect.app import session
+from gearinspect.domain import notation
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 
 from .tasks import BackgroundTask
 
 AUTO_AUTHOR = "automatic"
+SETTLE_MS = 6000  # P5: corrections made one after another are commented once, for the last version
+
+
+def _model(c: Any) -> str:
+    """The model, and the server when it did not run in the local Ollama."""
+    provider = c.settings.get("provider") if isinstance(c.settings, dict) else None
+    name = c.model or "—"
+    return f"{name} ({provider})" if provider and provider != "ollama" else name
+
+
+def _why(tr: Translator, c: Any) -> str:
+    code = (c.reason or "").split(":")[0]
+    key = "commentary.reason." + code
+    return tr.t(key) if tr.has(key) else reasons.text(tr, code)
 
 
 def meta_text(tr: Translator, c: Any) -> str:
@@ -39,10 +55,9 @@ def meta_text(tr: Translator, c: Any) -> str:
     how = tr.t("commentary.trigger." + c.trigger)
     if c.status == "DONE":
         digest = (c.model_digest or "")[:12] or "—"
-        return tr.t("commentary.meta", when=when, how=how, model=c.model or "—", digest=digest,
+        return tr.t("commentary.meta", when=when, how=how, model=_model(c), digest=digest,
                     prompt=c.prompt_version)
-    code = (c.reason or "").split(":")[0]
-    why = tr.t("commentary.reason." + code) if tr.has("commentary.reason." + code) else code or "—"
+    why = _why(tr, c)
     return tr.t("commentary.meta_skipped", when=when, how=how, status=tr.t("commentary.status." + c.status),
                 reason=why)
 
@@ -124,7 +139,7 @@ class CommentaryPanel(QWidget):
             self.text.setPlainText(t("commentary.none") if self._run_id else "")
         else:
             self.meta.setText(meta_text(self._tr, c))
-            self.text.setPlainText(c.text)
+            self.text.setPlainText(notation.humanize(c.text, self._tr.language))  # 05N: display only
         self._render_buttons()
 
     def _render_buttons(self) -> None:
@@ -177,6 +192,7 @@ class CommentaryPanel(QWidget):
     def retranslate(self) -> None:
         t = self._tr.t
         self.notice.setText(t("commentary.notice"))
+        self.notice.setToolTip(t("commentary.notice_tip"))
         self.ask.setText(t("commentary.ask"))
         self._render_selected()
 
@@ -185,8 +201,7 @@ def status_line(tr: Translator, c: Any) -> str:
     """Short note after a comment was made or skipped (the stored row says the rest)."""
     if c.status == "DONE":
         return tr.t("commentary.done")
-    code = (c.reason or "").split(":")[0]
-    why = tr.t("commentary.reason." + code) if tr.has("commentary.reason." + code) else code
+    why = _why(tr, c)
     return tr.t("commentary.not_from_model", reason=why)
 
 
@@ -204,10 +219,37 @@ class CommentaryQueue(QObject):
         self._idle = idle
         self._queue: deque[str] = deque()
         self._task: BackgroundTask | None = None
+        self._current: str | None = None
+        self._changed: str | None = None  # newest corrected version, waiting for further changes
+        self.settle = QTimer(self)
+        self.settle.setSingleShot(True)
+        self.settle.setInterval(SETTLE_MS)
+        self.settle.timeout.connect(self._settled)
 
     @property
     def running(self) -> bool:
         return self._task is not None
+
+    def waiting_for(self, run_id: str) -> bool:
+        """Whether an assessment of this version is queued, settling or being written."""
+        return run_id in self._queue or run_id == self._changed or (self._task is not None and run_id == self._current)
+
+    def version_changed(self, run_id: str, earlier: set[str]) -> None:
+        """A correction made ``run_id``: the earlier versions of the chain are no longer commented (a queued
+        one is dropped, a running one cancelled), and this one only after the changes have settled."""
+        if not self.enabled():
+            return
+        for old in earlier & set(self._queue):
+            self._queue.remove(old)
+        if self._task is not None and self._current in earlier:
+            self._task.cancel()
+        self._changed = run_id
+        self.settle.start()
+
+    def _settled(self) -> None:
+        run_id, self._changed = self._changed, None
+        if run_id is not None:
+            self.enqueue(run_id)
 
     @property
     def pending(self) -> int:
@@ -235,6 +277,7 @@ class CommentaryQueue(QObject):
         holder.append(task)
         task.done.connect(lambda result, error: self._done(run_id, result, error))
         self._task = task
+        self._current = run_id
         task.start()
         return task
 
@@ -244,6 +287,8 @@ class CommentaryQueue(QObject):
         self.try_start()
 
     def cancel(self) -> None:
+        self.settle.stop()
+        self._changed = None
         self._queue.clear()
         if self._task is not None:
             self._task.cancel()

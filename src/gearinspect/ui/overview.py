@@ -31,6 +31,7 @@ from gearinspect.domain import notation
 from gearinspect.localization import Translator
 
 from .charts import Bar, BarChart
+from .common import num_units
 from .widgets import set_tone
 
 TILES = (("within", "ok"), ("outside", "danger"), ("pending", "warning"), ("unread", "warning"),
@@ -69,11 +70,11 @@ def assessment_html(tr: Translator, brief: dict[str, list[str]]) -> str:
             continue
         if title:
             out.append(f"<p style='margin:6px 0 2px 0'><b>{escape(tr.t(title))}</b></p><ul style='margin:0'>"
-                       + "".join(f"<li>{escape(x)}</li>" for x in lines) + "</ul>")
+                       + "".join(f"<li>{escape(num_units(x))}</li>" for x in lines) + "</ul>")
         elif key == "brief_missing":
-            out.append(f"<p style='margin:6px 0 0 0'>⚠ {escape(' '.join(lines))}</p>")
+            out.append(f"<p style='margin:6px 0 0 0'>⚠ {escape(num_units(' '.join(lines)))}</p>")
         else:
-            out.append(f"<p style='margin:0'>{escape(' '.join(lines))}</p>")
+            out.append(f"<p style='margin:0'>{escape(num_units(' '.join(lines)))}</p>")
     return "".join(out)
 
 
@@ -203,7 +204,7 @@ class OverviewPanel(QWidget):
     def show_sources(self, comment: Any) -> None:
         self._sources = [s for s in (comment.sources if comment is not None else ()) if s.get("kind") == "LIBRARY"]
         sections = dict(comment.sections) if comment is not None else {}
-        lines = [f"<li>{escape(x)}</li>" for x in sections.get("knowledge_ai", ())]
+        lines = [f"<li>{escape(num_units(x))}</li>" for x in sections.get("knowledge_ai", ())]
         links = [f'<p><a href="{i}">[{escape(str(s.get("id")))}] {escape(str(s.get("label")))}</a></p>'
                  for i, s in enumerate(self._sources)]
         head = f"<p><i>{escape(self._tr.t('overview.sources_note'))}</i></p><ul>{''.join(lines)}</ul>" if lines else ""

@@ -51,7 +51,7 @@ def where(row: dict[str, Any], tr: Translator) -> str:
 
 
 def _listed(rows: list[dict[str, Any]], tr: Translator) -> str:
-    return "; ".join(f"{where(r, tr)} (%{r['limit_used_percent']})" for r in rows[:MAX_NAMED])
+    return "; ".join(f"{where(r, tr)} ({fc.pct(r['limit_used_percent'], tr)})" for r in rows[:MAX_NAMED])
 
 
 def _groups(tol: dict[str, Any], tr: Translator) -> list[Finding]:
@@ -72,13 +72,13 @@ def _parameters(tol: dict[str, Any], tr: Translator) -> list[Finding]:
                    key=lambda s: -s["max_limit_used_percent"])
     out = []
     if len(stats) > 1:
-        items = ", ".join(f"{symbol(s['parameter'])} %{s['max_limit_used_percent']}" for s in stats[:MAX_NAMED])
+        items = ", ".join(f"{symbol(s['parameter'])} {fc.pct(s['max_limit_used_percent'], tr)}" for s in stats[:MAX_NAMED])
         out.append(Finding("priority", tr.t("finding.priority", items=items),
                            frozenset({fc.PARAM, fc.INTERPRET, fc.WHY, fc.CHECKS, fc.CAUSES, fc.VERIFY}), True))
     for group in ("PROFILE", "HELIX"):
         mine = [s for s in stats if notation.view(s["parameter"]).group.value == group]
         if len(mine) > 1:
-            rest = ", ".join(f"{symbol(s['parameter'])} %{s['max_limit_used_percent']}" for s in mine[1:MAX_NAMED])
+            rest = ", ".join(f"{symbol(s['parameter'])} {fc.pct(s['max_limit_used_percent'], tr)}" for s in mine[1:MAX_NAMED])
             text = tr.t("finding.dominant", group=tr.t(f"param.group.{group}"), symbol=symbol(mine[0]["parameter"]),
                         max=mine[0]["max_limit_used_percent"], rest=rest)
             out.append(Finding(f"dominant_{group.lower()}", text,

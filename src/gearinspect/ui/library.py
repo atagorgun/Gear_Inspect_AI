@@ -37,7 +37,7 @@ from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
 
 from .art_widgets import EmptyOverlay
-from .common import heading, item
+from .common import heading, item, percent
 from .pdf_viewer import ViewerWindow
 from .tasks import BackgroundTask
 from .svg_icons import icon
@@ -209,6 +209,7 @@ class LibraryPage(QWidget):
         self.docs_title.setObjectName("sectionTitle")
         self.hits_title.setObjectName("sectionTitle")
         docs_box, hits_box = QWidget(), QWidget()
+        self.hits_box = hits_box
         dl = QVBoxLayout(docs_box)
         dl.setContentsMargins(0, 0, 0, 0)
         dl.addWidget(self.docs_title)
@@ -543,6 +544,7 @@ class LibraryPage(QWidget):
         t = self._tr.t
         self.hits_table.setHorizontalHeaderLabels([t(k) for k in HIT_COLUMNS])
         self.hits_table.setRowCount(len(self._hits))
+        self.hits_box.setVisible(bool(self._hits) or bool(self._query.strip()))  # no empty table before a search
         for i, h in enumerate(self._hits):
             text = getattr(h, "text", None)
             snippet = " ".join(text.split())[:200] if text is not None else h.snippet
@@ -560,7 +562,7 @@ class LibraryPage(QWidget):
             return t("library.status.DISABLED")
         status = d["status"] or "PENDING"
         if status == "PROCESSING" and d["page_count"]:
-            return f"{t('library.status.PROCESSING')} %{100 * d['pages_done'] // d['page_count']}"
+            return f"{t('library.status.PROCESSING')} {percent(100 * d['pages_done'] // d['page_count'])}"
         return t("library.status." + status)
 
     def _render_docs(self) -> None:

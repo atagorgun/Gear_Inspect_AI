@@ -205,11 +205,16 @@ def _tooth_lead(tol: dict[str, Any], tr: Translator) -> str:
             + tr.t("assistant.lead.tooth_closest", tooth=top["tooth"], percent=top["max_limit_used_percent"]) + note)
 
 
+def pct(value: Any, tr: Translator) -> str:
+    """"%85" in Turkish, "85%" in English."""
+    return f"%{value}" if tr.language == "tr" else f"{value}%"
+
+
 def _tooth_cells(s: dict[str, Any], r: dict[str, Any] | None, tr: Translator) -> tuple[str, ...]:
     flank = tr.t(f"finding.flank.{r['flank']}") if r and r.get("flank") in ("LEFT", "RIGHT") else ""
     top = ", ".join(x for x in (_sym(r["parameter"], tr), flank) if x) if r else "—"
     used = s.get("max_limit_used_percent")
-    return s["tooth"], f"{s['outside']} / {s['measurements']}", f"%{used}" if used is not None else "—", top
+    return s["tooth"], f"{s['outside']} / {s['measurements']}", pct(used, tr) if used is not None else "—", top
 
 
 def lead(summary: dict[str, Any], f: set[str], count: int, tr: Translator) -> str:
@@ -333,7 +338,7 @@ def table_data(summary: dict[str, Any], f: set[str], count: int, tr: Translator
     return header, [(_sym(r["parameter"], tr), _flank(tr, r["flank"]),
                      str(r["tooth"]) if r.get("tooth") is not None else "—", r.get("value") or "—",
                      r.get("limits") or "—",
-                     f"%{r['limit_used_percent']}" if r.get("limit_used_percent") is not None else "—",
+                     pct(r['limit_used_percent'], tr) if r.get("limit_used_percent") is not None else "—",
                      "" if r.get("verified") else tr.t("assistant.row.unverified")) for r in rows]
 
 

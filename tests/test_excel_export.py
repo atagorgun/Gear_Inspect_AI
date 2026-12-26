@@ -203,3 +203,21 @@ def test_export_to_unwritable_target_leaves_no_temp(s2_context, write_report, tm
         export_run(run, target, Translator("en"), document=DocumentRef(None, None, None), corrections=[],
                    overwrite=True)
     assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp.xlsx")] == []
+
+
+def test_repeated_looks_keep_the_literal_text_mark_and_number_formats():
+    """The report sheets copy a cell's look; the copy must not turn later text into a formula."""
+    from decimal import Decimal
+
+    from gearinspect.reporting.report_sheets import _Sheet
+
+    ws = openpyxl.Workbook().active
+    s = _Sheet(ws, (20, 20, 20), "000000")
+    for r, value in enumerate(("plain", "=1+1", "plain again", "=2+2"), start=1):
+        s.cell(r, 1, value)
+    assert [bool(ws.cell(row=r, column=1).quotePrefix) for r in range(1, 5)] == [False, True, False, True]
+    assert all(ws.cell(row=r, column=1).data_type == "s" for r in range(1, 5))
+    for r in (1, 2):
+        s.cell(r, 2, Decimal("1.5"), number="0.0##")
+        s.cell(r, 3, 80, number='0"%"')
+    assert [ws.cell(row=2, column=c).number_format for c in (2, 3)] == ["0.0##", '0"%"']

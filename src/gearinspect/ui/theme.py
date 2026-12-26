@@ -82,7 +82,7 @@ class Tokens:
     spacing: int = 8
     font_size: int = 10  # points; Qt scales with the system DPI
     heading_size: int = 15
-    nav_width: int = 232
+    nav_width: int = 246
     nav_width_collapsed: int = 56
     icon_size: int = 18
 
@@ -208,12 +208,12 @@ def set_theme(choice: str, app: QApplication | None = None) -> Tokens:
     return t
 
 
-def _check_mark() -> str:
-    """`` image: url(...)`` of the shipped check icon, or "" when it is not a plain file (the box still fills)."""
+def _check_mark(name: str = "check.svg", folder: str = "gearinspect.ui.icons") -> str:
+    """`` image: url(...)`` of a shipped icon, or "" when it is not a plain file (the box still fills)."""
     try:
         from importlib.resources import files
 
-        path = Path(str(files("gearinspect.ui.icons").joinpath("check.svg")))
+        path = Path(str(files(folder).joinpath(name)))
     except (ModuleNotFoundError, TypeError, ValueError):
         return ""
     return f" image: url({path.as_posix()});" if path.is_file() else ""
@@ -222,6 +222,10 @@ def _check_mark() -> str:
 def build_qss(t: Tokens) -> str:
     r, s = t.radius, t.spacing
     check = _check_mark()
+    arrow = _check_mark("combo-arrow.svg", "gearinspect.ui.art")  # the native arrow of a styled box shows a raised corner
+    combo = ("QComboBox::drop-down { border: none; width: 20px; }\n"
+             f"QComboBox::down-arrow {{ width: 12px; height: 12px;{arrow} }}"
+             if arrow else "")
     return f"""
 QMainWindow, QDialog {{ background: {t.window}; }}
 QWidget {{ color: {t.text}; font-size: {t.font_size}pt; }}
@@ -341,6 +345,7 @@ QLineEdit, QComboBox, QPlainTextEdit, QTextEdit, QTextBrowser, QSpinBox, QDouble
 QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus, QSpinBox:focus,
 QDoubleSpinBox:focus, QDateEdit:focus {{ border-color: {t.focus}; }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{ color: {t.disabled_text}; background: {t.surface_alt}; }}
+{combo}
 QComboBox QAbstractItemView {{ background: {t.surface}; color: {t.text}; border: 1px solid {t.border_strong};
     selection-background-color: {t.selection}; selection-color: {t.text}; outline: none; }}
 QMenu {{ background: {t.surface}; color: {t.text}; border: 1px solid {t.border_strong}; padding: 4px; }}

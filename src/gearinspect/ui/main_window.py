@@ -1387,8 +1387,11 @@ class MainWindow(QMainWindow):
 
     def refresh_runs(self) -> None:
         runs = self._service.recent_runs()
+        items = self._service.open_items()
+        shown = {r.id for r in (*runs, *items.pending)}
+        self.home.set_names({r.id: r.part_code or r.file_name or "—" for r in self._service.analysis_index(list(shown))})
         self.home.set_runs(runs)
-        self.home.set_open_items(self._service.open_items())
+        self.home.set_open_items(items)
         self.history.reload()  # 05E: every run, filtered and paged on the page
 
     # -- 05K: AI commentary ------------------------------------------------------------

@@ -10,6 +10,7 @@ left empty or named, never written as zero.
 from __future__ import annotations
 
 from collections import Counter
+from copy import copy
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -17,6 +18,7 @@ from typing import Any
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference
 from openpyxl.chart.label import DataLabelList
+from openpyxl.chart.marker import DataPoint
 from openpyxl.chart.shapes import GraphicalProperties
 from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -29,7 +31,7 @@ from gearinspect.domain import notation
 from gearinspect.domain.models import AnalysisRun, Correction, RequirementReview
 from gearinspect.domain.quantities import Quantity, decimal_to_str
 from gearinspect.domain.serialization import to_jsonable
-from gearinspect.localization import Translator
+from gearinspect.localization import Translator, unit_numbers
 from gearinspect.rules.definition import INPUTS
 
 NAVY, BLUE, TEAL, PURPLE, WHITE = "0B1F3A", "1559B7", "0F766E", "6D28D9", "FFFFFF"
@@ -77,6 +79,7 @@ class _Sheet:
 
     def __init__(self, ws: Any, widths: tuple[float, ...], tab: str, *, landscape: bool = True) -> None:
         self.ws = ws
+        self._looks: dict[tuple, Any] = {}
         ws.sheet_view.showGridLines = False
         ws.sheet_properties.tabColor = tab
         for i, width in enumerate(widths):
@@ -98,19 +101,37 @@ class _Sheet:
 
         _put(self.ws, row, col, _clip(value) if isinstance(value, str) else value)
         cell = self.ws.cell(row=row, column=col)
-        cell.font = Font(size=size, bold=bold, color=colour)
-        cell.alignment = Alignment(horizontal=align, vertical="center", wrap_text=wrap)
-        if number:
-            cell.number_format = number
-        for c in range(col, col + span):
-            target = self.ws.cell(row=row, column=c)
-            if fill:
-                target.fill = PatternFill("solid", fgColor=fill)
-            if border:
-                target.border = Border(bottom=RULE)
+        # the same few looks repeat over thousands of cells: each is built once and copied (openpyxl
+        # compares whole style objects on every assignment, which made large reports slow)
+        # The "this is text, not a formula" mark set by _put is part of the look: a copy must never drop it.
+        literal = bool(cell._style and cell._style.quotePrefix)  # noqa: SLF001
+        look = (size, bold, colour, fill, wrap, align, number, border, literal)
+        if look not in self._looks:
+            cell.font = Font(size=size, bold=bold, color=colour)
+            cell.alignment = Alignment(horizontal=align, vertical="center", wrap_text=wrap)
+            if number:
+                cell.number_format = number
+            self._frame(cell, fill, border)
+            self._looks[look] = copy(cell._style)  # noqa: SLF001 - no public way to copy a cell's look
+        else:
+            if number is None:  # the value's own format (a date) is kept
+                number_id = cell._style.numFmtId if cell._style else 0  # noqa: SLF001
+                cell._style = copy(self._looks[look])  # noqa: SLF001
+                cell._style.numFmtId = number_id  # noqa: SLF001
+            else:
+                cell._style = copy(self._looks[look])  # noqa: SLF001
+        for c in range(col + 1, col + span):
+            self._frame(self.ws.cell(row=row, column=c), fill, border)
         if span > 1:
             self.ws.merge_cells(start_row=row, start_column=col, end_row=row, end_column=col + span - 1)
         return cell
+
+    @staticmethod
+    def _frame(target: Any, fill: str | None, border: bool) -> None:
+        if fill:
+            target.fill = PatternFill("solid", fgColor=fill)
+        if border:
+            target.border = Border(bottom=RULE)
 
     def height(self, row: int, points: float) -> None:
         self.ws.row_dimensions[row].height = points
@@ -269,10 +290,12 @@ def _summary_sheet(s: _Sheet, run: AnalysisRun, t: Translator, ctx: ReportContex
     chart.set_categories(Reference(s.ws, min_col=14, min_row=data_row, max_row=data_row + 2))
     chart.legend = None
     chart.width, chart.height = 9.6, 4.6
-    chart.y_axis.delete = False
+    chart.y_axis.delete = True  # the counts stand on the bars; an axis would show half measurements
+    chart.y_axis.scaling.min = 0
     chart.x_axis.delete = False
     chart.y_axis.majorGridlines = None
-    chart.series[0].graphicalProperties = GraphicalProperties(solidFill="1559B7")
+    for i, colour in enumerate(("2E7D4F", "B3261E", "8A94A0")):  # within, outside, not comparable
+        chart.series[0].dPt.append(DataPoint(idx=i, spPr=GraphicalProperties(solidFill=colour)))
     chart.dataLabels = DataLabelList()
     chart.dataLabels.showVal = True
     for name in ("showSerName", "showCatName", "showLegendKey", "showPercent"):
@@ -287,7 +310,8 @@ def _summary_sheet(s: _Sheet, run: AnalysisRun, t: Translator, ctx: ReportContex
     if brief.get("brief_checks"):
         lines.append(t.t("overview.checks") + ": " + " ".join(brief["brief_checks"]))
     lines += brief.get("brief_missing", [])
-    row = s.lines(row, lines or [t.t("overview.no_assessment")], bullet=False, fill="F6F1FD")
+    row = s.lines(row, [unit_numbers(x, t.language) for x in lines] or [t.t("overview.no_assessment")], bullet=False,
+                  fill="F6F1FD")
     s.cell(row, 1, t.t("app.decision_support"), size=8, colour=MUTED, span=s.columns, wrap=True)
     s.ws.print_area = f"A1:L{row}"
     s.ws.page_setup.fitToHeight = 1
@@ -414,7 +438,11 @@ def _ai_sheet(s: _Sheet, t: Translator, ctx: ReportContext) -> None:
     else:
         row = s.lines(row, [t.t("report.ai_model", model=c.model or "—", when=c.created_at[:16].replace("T", " "))
                             if model else t.t("report.ai_program", when=c.created_at[:16].replace("T", " "))],
-                      bullet=False, fill=TONES["ai"][0]) + 1
+                      bullet=False, fill=TONES["ai"][0])
+        provider = c.settings.get("provider") if model and isinstance(c.settings, dict) else None
+        row = s.lines(row, [t.t("report.ai_version", run=str(c.run_id)[:8], prompt=c.prompt_version,
+                                program=c.program_version)
+                            + (" · " + t.t("report.ai_server", name=provider) if provider else "")], bullet=False) + 1
     sections = dict(c.sections) if c is not None else {}
     brief = ctx.brief if c is not None else {}
     parts = [
@@ -432,7 +460,7 @@ def _ai_sheet(s: _Sheet, t: Translator, ctx: ReportContext) -> None:
         lines = list(dict.fromkeys(x for x in lines if x))
         if lines:
             row = s.heading(row, t.t(key), PURPLE)
-            row = s.lines(row, lines) + 1
+            row = s.lines(row, [unit_numbers(x, t.language) for x in lines]) + 1
     library = [x for x in (c.sources if c is not None else ()) if x.get("kind") == "LIBRARY"]
     if library:  # 06C: where the knowledge came from; the documents themselves are never copied
         row = s.heading(row, t.t("report.ai.library"), PURPLE)
@@ -474,6 +502,10 @@ def _drawing_sheet(s: _Sheet, run: AnalysisRun, t: Translator, ctx: ReportContex
     missing = [[notation.view(q.parameter_id).symbol, None, limits(q.limits) if hasattr(q, "limits") else "—", "—",
                 "—", t.t("verdict.INSUFFICIENT_DATA"), t.t("reason.MISSING_MEASUREMENT")]
                for q in d.requirements if q.key in d.missing_requirements]
+    if not body + missing:  # a drawing without evaluated requirements: what was read, no empty table
+        row = _gear_data(s, row, d.drawing, t)
+        s.ws.print_area = f"A1:G{row}"
+        return
     first = row
     row = s.table(row, [t.t("report.col.measurement"), t.t("report.col.value"), t.t("report.col.drawing_limits"),
                         t.t("report.col.report_limits"), t.t("report.col.difference"),
@@ -485,7 +517,26 @@ def _drawing_sheet(s: _Sheet, run: AnalysisRun, t: Translator, ctx: ReportContex
             s.ws.cell(row=r, column=6).fill = PatternFill("solid", fgColor=fill)
             s.ws.cell(row=r, column=6).font = Font(size=10, color=text)
     s.ws.freeze_panes = f"B{first + 1}"
+    row = _gear_data(s, row + 1, d.drawing, t)
     s.ws.print_area = f"A1:G{row}"
+
+
+def _gear_data(s: _Sheet, row: int, info: Any, t: Translator) -> int:
+    """Gear data read from the drawing, each with whether a person verified it."""
+    from .excel import gear_info_rows
+
+    rows = gear_info_rows(info, t)
+    if not rows:
+        return row
+    row = s.heading(row, t.t("report.gear_data"), "2563EB")
+    units = {"deg": "°", "1": ""}
+    for name, value, unit, state in ((r[3] + (f" ({r[5]})" if r[5] else ""), r[7], r[8], r[14]) for r in rows):
+        s.cell(row, 1, name, colour=MUTED, span=2)
+        text = number(str(value), t) if unit else str(value)  # words and codes stay as printed
+        s.cell(row, 3, f"{text} {units.get(unit, unit)}".strip() or "—", span=2, wrap=True)
+        s.cell(row, 5, t.t("state." + state), span=2)
+        row += 1
+    return row + 1
 
 
 def _standard_sheet(s: _Sheet, t: Translator, ctx: ReportContext) -> None:

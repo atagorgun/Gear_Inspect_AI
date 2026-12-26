@@ -40,7 +40,7 @@ from gearinspect.app.services import AnalysisService
 from gearinspect.knowledge_base.router import MAX_MESSAGE
 from gearinspect.localization import Translator
 
-from .common import heading
+from .common import heading, num, num_units
 from .svg_icons import icon
 from .library import document_window
 from .tasks import BackgroundTask
@@ -405,7 +405,8 @@ class AssistantPage(QWidget):
         if tables and a.main_text:
             column = self._add_table_bubble(a, tables, title, caption)
         else:
-            text = a.shown_text if not title else title + "\n\n" + a.shown_text
+            shown = a.shown_text if a.kind == "documents" else num_units(a.shown_text)
+            text = shown if not title else title + "\n\n" + shown
             bubble = self._add_bubble(text, "bubbleAssistant", caption)
             column = bubble.parentWidget().layout().itemAt(0).layout()
         if not a.details_text and not a.sources:
@@ -454,7 +455,7 @@ class AssistantPage(QWidget):
 
         for key, lines in blocks:
             if key not in tables:
-                pending.append((key, lines))
+                pending.append((key, lines if key.startswith("kb_") else [num_units(x) for x in lines]))
                 continue
             flush()
             header, rows = tables[key]
@@ -464,7 +465,7 @@ class AssistantPage(QWidget):
             for x, c in enumerate(shown):
                 grid.addWidget(_bubble(header[c], "tableHead"), 0, x)
                 for y, values in enumerate(rows, 1):
-                    grid.addWidget(_bubble(values[c], "tableCell"), y, x)
+                    grid.addWidget(_bubble(num(values[c]), "tableCell"), y, x)
             grid.setColumnStretch(len(shown), 1)
             inner.addLayout(grid)
         flush()

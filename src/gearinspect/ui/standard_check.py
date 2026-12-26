@@ -41,7 +41,7 @@ from .common import item, num, tone_item
 from .widgets import banner, localize_buttons, muted, set_tone
 
 VERDICT_TONE = {"OK": "ok", "NOK": "danger", "REVIEW_REQUIRED": "warning", "INSUFFICIENT_DATA": "warning"}
-COLUMNS = ("parameter", "flank", "tooth", "value", "calculated", "printed", "difference", "verdict", "report", "grade")
+COLUMNS = ("parameter", "flank", "tooth", "value", "calculated", "verdict", "grade", "printed", "difference", "report")
 PER_LINE = 4  # geometry fields beside each other
 
 
@@ -213,14 +213,14 @@ class StandardPanel(QWidget):
             sign = "± " if r.signed else ""
             cells = (t("flank." + r.flank), "—" if r.tooth is None else str(r.tooth), num(r.value_um or "—"),
                      sign + num(r.tolerance_um) if r.tolerance_um else "—",
+                     t("verdict." + r.verdict), "—" if r.grade is None else str(r.grade),
                      sign + num(r.report_tolerance_um) if r.report_tolerance_um else "—",
-                     difference(r.difference_um), t("verdict." + r.verdict), t("verdict." + r.report_verdict),
-                     "—" if r.grade is None else str(r.grade))
+                     difference(r.difference_um), t("verdict." + r.report_verdict))
             self.table.setItem(i, 0, param_display.table_item(self._tr, r.parameter_id, None, r.observation_id))
             for j, text in enumerate(cells, start=1):
                 self.table.setItem(i, j, item(text))
-            tone_item(self.table.item(i, 7), VERDICT_TONE.get(r.verdict))
-            self.table.item(i, 7).setToolTip("; ".join(t("reason." + x) for x in r.reasons))
+            tone_item(self.table.item(i, 5), VERDICT_TONE.get(r.verdict))
+            self.table.item(i, 5).setToolTip("; ".join(t("reason." + x) for x in r.reasons))
         self.table.resizeColumnsToContents()
 
 

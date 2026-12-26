@@ -82,6 +82,7 @@ class ProfileDialog(QDialog):
         choices = [k for k in pf.KINDS if kinds is None or k in kinds]
         self._profile = profile or pf.new_profile(choices[0])
         self._task: BackgroundTask | None = None
+        self._use_limits: Any = None  # fills the limits of the chosen model once the server listed them
         self.saved_id: str | None = None
         self.key_remembered = True
         self.setWindowTitle(t("aiprofile.title_new" if self._new else "aiprofile.title_edit"))
@@ -370,10 +371,9 @@ class ProfileDialog(QDialog):
             if info is not None and info.max_output_tokens:
                 self.answer.setValue(min(self.answer.value(), info.max_output_tokens))
 
-        try:
-            self.model.currentTextChanged.disconnect()
-        except (RuntimeError, TypeError):
-            pass
+        if self._use_limits is not None:
+            self.model.currentTextChanged.disconnect(self._use_limits)
+        self._use_limits = use_limits
         self.model.currentTextChanged.connect(use_limits)
         use_limits(chosen)
 
@@ -414,7 +414,7 @@ class OutgoingDialog(QDialog):
         self.setWindowTitle(t("aisend.title"))
         head = QLabel(t("aisend.text", name=item.profile_name, host=item.host, model=item.model))
         head.setWordWrap(True)
-        place = QLabel(t("aiprofile.kind_note." + item.place))
+        place = QLabel(t("aisend.place." + item.place))
         place.setObjectName("muted")
         place.setWordWrap(True)
         self.text = QPlainTextEdit(item.prompt + "\n\n--- " + t("aisend.instructions") + " ---\n" + item.system)

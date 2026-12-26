@@ -337,7 +337,9 @@ def test_assistant_page_answers_opens_sources_and_stops(world, qapp):
         window.nav.setCurrentRow(mw.ASSISTANT)
         assert window.header.title.text() == "Asistan"
         assert not page.unavailable.isHidden() and not page.ask_button.isEnabled()
-        assert [page.scope.itemData(i) for i in range(page.scope.count())] == ["", "SYN-0001"]
+        scopes = [page.scope.itemData(i) for i in range(page.scope.count())]
+        assert scopes[0] == "" and scopes[-1] == "SYN-0001"  # all, the newest analyses, the parts
+        assert len(scopes) > 2 and all(s.startswith("run:") for s in scopes[1:-1])
         assert fake.requests == []  # opening the page asks nothing
         service.save_ai_settings(AISettings(enabled=True, endpoint=fake.endpoint, model="qwen-test:4b"))
         page.refresh()

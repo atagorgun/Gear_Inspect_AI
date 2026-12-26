@@ -231,12 +231,17 @@ class AssistantPage(QWidget):
             return
         current = self.scope.currentData()
         runs = [(self.scope.itemText(i), self.scope.itemData(i)) for i in range(self.scope.count())
-                if str(self.scope.itemData(i) or "").startswith(RUN_SCOPE)]
+                if str(self.scope.itemData(i) or "").startswith(RUN_SCOPE) and self.scope.itemData(i) == current]
         self.scope.blockSignals(True)
         self.scope.clear()
         self.scope.addItem(self._tr.t("assistant.scope.all"), "")
         for text, data in runs:  # an analysis chosen from its detail screen stays selectable
             self.scope.addItem(text, data)
+        for row in self._service.recent_analyses():
+            if self.scope.findData(RUN_SCOPE + row.id) < 0:
+                name = _short(row.file_name or row.part_code or row.id[:8])
+                self.scope.addItem(self._tr.t("assistant.scope.run", label=f"{name} · {row.created_at[:10]}"),
+                                   RUN_SCOPE + row.id)
         for ov in sorted(self._service.part_overview(), key=lambda o: o.part.normalized_code):
             label = ov.part.raw_code + (f" — {ov.name}" if ov.name else "")
             self.scope.addItem(label, ov.part.raw_code)

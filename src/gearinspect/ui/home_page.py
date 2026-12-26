@@ -346,6 +346,8 @@ class HomePage(QWidget):
                      self._names.get(r.id, "—"))
             for column, text in enumerate(cells):
                 table.setItem(row, column, item(text, r.id if column == 0 else None))
+        # "real" on every row says nothing: the column is shown once a synthetic analysis is among them
+        table.setColumnHidden(1, bool(self._runs) and not any(r.is_synthetic for r in self._runs))
         self.recent_hint.setText("" if self._runs else t("home.no_runs"))
         self.recent_hint.setVisible(not self._runs)
         self.recent_table.setToolTip(t("home.open_hint"))

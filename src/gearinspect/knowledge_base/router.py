@@ -140,6 +140,28 @@ def requested(question: str) -> Request:
     return Request(refs, tuple(names))
 
 
+_ONE_ANALYSIS = re.compile(  # asks about one report without saying which
+    r"kritik\s+(?:\d+\s+)?(?:ölçüm|değer|sonuç)|critical\s+(?:\d+\s+)?(?:measurement|value|result)|hangi diş\w*|"
+    r"which (?:tooth|teeth)|\bbu (?:rapor|parça|ölçüm|analiz)\w*\W+(?:\w+\W+){0,3}(?:neden|niye|niçin)|"
+    r"why (?:is|was) this (?:part|report|gear)", re.IGNORECASE)
+_SEVERAL = re.compile(r"hangi (?:parça|rapor|analiz)|analizler|raporlar\b|raporları|parçalar|\bkaç\b|bütün|tüm|which (?:part|report|"
+                      r"analys)|analyses|reports|parts|how many|\ball\b", re.IGNORECASE)
+_NAMES_ONE = re.compile(r"\.pdf\b|\b(?=[\w\-./]*\d)(?=[\w\-./]*[A-Za-zÇĞİÖŞÜçğıöşü\-])[\w\-./]{4,}", re.IGNORECASE)
+
+
+def names_one(question: str) -> bool:
+    return bool(_NAMES_ONE.search(question))
+
+
+def needs_one_analysis(question: str) -> bool:
+    """The question is about "the report" but neither names one nor asks about several: the user has to say
+    which one is meant; the program never picks it."""
+    if _SEVERAL.search(question) or _NAMES_ONE.search(question):
+        return False
+    return bool(_ONE_ANALYSIS.search(question) or _PROCESS.search(question)
+                or route(question, has_run=True).intent in (INTERPRET, PREVIOUS))
+
+
 def _lookup(question: str, request: Request) -> tuple[terms.Concept, ...]:
     text = question
     for name in request.names:

@@ -70,7 +70,7 @@ PROMPT_VERSION = "07-2026-12-26.1"  # stored with every AI commentary; change wh
 KIND_CHAT, KIND_GENERAL, KIND_DATA, KIND_NO_DATA = "chat", "general", "data", "no_data"
 KINDS = (KIND_CHAT, KIND_GENERAL, KIND_DATA, KIND_NO_DATA)
 # answers the program always gives itself (no model is asked, so nothing "replaced" one)
-KIND_DEFINITION, KIND_PREVIOUS = "definition", "previous"
+KIND_DEFINITION, KIND_PREVIOUS, KIND_WHICH = "definition", "previous", "which"
 
 # Keys whose values are identifiers, not quotable numbers.
 _ID_KEYS = {"source", "run_id", "report_sources", "part_source", "ref", "note_id"}
@@ -1093,10 +1093,9 @@ _INTENTS = {
 
 
 def _reason_text(tr: Translator, reason: str) -> str:
-    """A fallback reason for a person: the translated code, problems after it as codes."""
-    code, _sep, detail = reason.partition(":")
-    name = tr.t("assistant.reason." + code) if tr.has("assistant.reason." + code) else reasons.text(tr, code)
-    return f"{name} ({detail})" if detail else name
+    """A fallback reason for a person; the technical codes after it stay in the answer record and the test report."""
+    code = reason.partition(":")[0]
+    return tr.t("assistant.reason." + code) if tr.has("assistant.reason." + code) else reasons.text(tr, code)
 
 
 def intents(question: str) -> set[str]:

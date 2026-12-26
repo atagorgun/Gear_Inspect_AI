@@ -2330,5 +2330,12 @@
   "stdrule.error.FORMULA_ARITHMETIC": "Formül bu değerlerle hesaplanamadı.",
   "report.gear_data": "Teknik resimden okunan dişli verileri",
   "report.ai_version": "Analiz sürümü: {run} · İstem: {prompt} · Program: {program}",
-  "report.ai_server": "Sunucu: {name}"
+  "report.ai_server": "Sunucu: {name}",
+  "common.save": "Kaydet",
+  "aisend.place.INTERNAL": "Kurum sunucusu olarak tanımlı. Kurum içi bir adres, verinin kurumda kaldığını kanıtlamaz.",
+  "aisend.place.EXTERNAL": "Bu sunucu kurum dışındadır. Yalnızca kurumunuzun izin verdiği içeriği gönderin.",
+  "aisend.place.LOCAL": "Bu bilgisayardaki bir model.",
+  "assistant.which.lead": "Hangi analizi kastediyorsunuz? Üstteki Kapsam listesinden seçip sorunuzu yeniden sorun ya da dosya adını yazın.",
+  "assistant.which.none": "Henüz kayıtlı bir analiz yok. Önce bir rapor analiz edin.",
+  "assistant.section.recent_runs": "Son analizler"
 }

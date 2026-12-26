@@ -150,3 +150,22 @@ def test_follow_up_keeps_the_subject():
     assert "CAUSE" in ids and not any("ALPHA" in i or i == "PROFILE" for i in ids)
     assert router.route("Önceki soruyu tekrarla", has_run=True).intent != router.PREVIOUS
     assert router.route("Bu ölçümü önceki ölçümle karşılaştır").intent != router.PREVIOUS  # no analysis in view
+
+
+@pytest.mark.parametrize(("question", "needs"), [
+    ("raporu detaylı yorumla", True), ("En kritik 5 ölçümü göster", True), ("Bu parça neden uygunsuz?", True),
+    ("Hangi dişlerde problem var?", True), ("Bu ölçümü önceki ölçümle karşılaştır", True),
+    ("Show the most critical measurements", True), ("Hangi parçalar uygunsuz?", False), ("Kaç analiz var?", False),
+    ("SYN-0001 raporunu yorumla", False), ("Fα nedir?", False), ("ISO 1328-1:2013 özetle", False), ("Merhaba", False)])
+def test_a_question_about_one_analysis_is_recognised(question, needs):
+    assert router.needs_one_analysis(question) is needs
+
+
+def test_without_a_chosen_analysis_the_assistant_asks_which_one(two_runs):
+    service, (ok, nok) = two_runs
+    a = service.ask_assistant("raporu detaylı yorumla", "tr")
+    assert a.kind == "which" and a.calls == () and a.sources == ()  # no model, nothing picked by the program
+    assert "Hangi analizi" in a.text and "nok.pdf" in a.text and "ok.pdf" in a.text and nok not in a.text
+    service.set_run_archived(ok, archived=True, author="Ada", reason="synthetic")
+    assert [r.id for r in service.recent_analyses()] == [nok]
+    assert service.ask_assistant("nok.pdf raporunu yorumla", "tr").kind != "which"

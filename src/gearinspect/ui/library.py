@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QMenu,
@@ -154,6 +155,7 @@ class LibraryPage(QWidget):
             table.verticalHeader().setVisible(False)
             table.horizontalHeader().setStretchLastSection(True)
             table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.docs_table.horizontalHeader().setStretchLastSection(False)
         self.actions: dict[str, QPushButton | QAction] = {}
         self.more_button = QPushButton()
         self.more_button.setMenu(QMenu(self.more_button))
@@ -583,6 +585,8 @@ class LibraryPage(QWidget):
                 cell.setToolTip(tip)
                 self.docs_table.setItem(i, j, cell)
         self.docs_table.resizeColumnsToContents()
+        # the title takes the free width
+        self.docs_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         if current is not None:
             row = next((i for i, d in enumerate(self._docs) if d["id"] == current["id"]), -1)
             self.docs_table.selectRow(row) if row >= 0 else self.docs_table.clearSelection()

@@ -22,7 +22,10 @@ _DOCUMENT = (router.KNOWLEDGE, router.COMPARE)
 def reply(message: str, *, context_of: Callable[..., Any], run_tool: Any, provider: Any, tr: Translator,
           run: Any = None, scope_part: str | None = None, scope_run: str | None = None,
           history: tuple[tuple[str, str], ...] = (), cancel: Callable[[], bool] | None = None,
-          previous_of: Callable[[str], Any] | None = None) -> assistant.AssistantAnswer:
+          previous_of: Callable[[str], Any] | None = None,
+          recent: Callable[[], list[tuple[str, str, str]]] | None = None) -> assistant.AssistantAnswer:
+    """``recent``: (date, name, verdict code) of the newest analyses, offered when a question is about one
+    analysis and none was chosen."""
     message = (message or "").strip()
     if not message:
         raise assistant.QuestionError("QUESTION_EMPTY")
@@ -36,6 +39,11 @@ def reply(message: str, *, context_of: Callable[..., Any], run_tool: Any, provid
     for question in questions:
         if cancel is not None and cancel():
             raise AICancelled()
+        if (recent is not None and not scope_run and not scope_part and router.needs_one_analysis(question)
+                and not any(router.names_one(q) for q, _a in history)):
+            answers.append(replace(which_analysis(recent(), tr), question=question))
+            previous = question
+            continue
         route = router.route(question, has_run=run is not None, previous=previous)
         answer = _one(question, route, context_of=context_of, run_tool=run_tool, provider=provider, tr=tr, run=run,
                       scope_part=scope_part, scope_run=scope_run, history=history, cancel=cancel, previous_of=previous_of)
@@ -86,6 +94,17 @@ def _one(question: str, route: router.Route, *, context_of: Callable[..., Any], 
 
 
 # -- answers the program gives itself ---------------------------------------------------------------
+def which_analysis(rows: list[tuple[str, str, str]], tr: Translator) -> assistant.AssistantAnswer:
+    """The question is about one analysis and none was chosen: ask, and name the newest ones."""
+    lead = tr.t("assistant.which.lead" if rows else "assistant.which.none")
+    names = tuple(f"{date} · {name} · " + (tr.t(f"verdict.{code}") if tr.has(f"verdict.{code}") else code)
+                  for date, name, code in rows)
+    sections = (("answer", (lead,)), *((("recent_runs", names),) if names else ()))
+    text = assistant.compose([(k, list(v)) for k, v in sections], tr)
+    return assistant.AssistantAnswer(text, (), assistant.SOURCE_DETERMINISTIC, (), None, assistant.KIND_WHICH,
+                                     sections=sections, main_text=text)
+
+
 def definition(question: str, route: router.Route, tr: Translator) -> assistant.AssistantAnswer | None:
     """"What is Fα?" / "What is the difference between Fα and ffα?" from the program's own parameter table."""
     ids = [c.id for c in route.concepts if c.id in notation.BY_NOTATION_ID]

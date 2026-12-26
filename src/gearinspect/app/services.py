@@ -628,7 +628,9 @@ class AnalysisService:
             return assistant_flow.reply(
                 question, context_of=self._knowledge_context, run_tool=data.run, provider=provider, tr=tr, run=run,
                 scope_part=scope_part, scope_run=scope_run, history=history, cancel=cancel,
-                previous_of=self.previous_comparison)
+                previous_of=self.previous_comparison,
+                recent=lambda: [(r.created_at[:16].replace("T", " "), r.file_name or r.part_code or r.id[:8],
+                                 r.program_verdict) for r in self.recent_analyses(5)])
 
     def previous_comparison(self, run_id: str) -> Any:
         """The analysis against the previous one of its part: a RunComparison, "NO_PART" or None (nothing earlier)."""
@@ -901,6 +903,10 @@ class AnalysisService:
         return analysis_list.build_rows(
             index, roots=self._parts.chain_roots(), links=self._parts.run_links([r["id"] for r in index]),
             labels=self._parts.labels_by_object(ObjectType.RUN), archived=self._parts.archived_ids(ObjectType.RUN))
+
+    def recent_analyses(self, limit: int = 8) -> list[analysis_list.RunRow]:
+        """The newest analyses as they stand now: latest version of each, archived ones left out."""
+        return [r for r in self.analysis_index() if r.is_latest and not r.archived][:limit]
 
     def _root(self, run_id: str) -> str:
         return self._parts.chain_roots().get(str(run_id), str(run_id))

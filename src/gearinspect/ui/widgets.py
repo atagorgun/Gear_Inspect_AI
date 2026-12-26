@@ -405,7 +405,10 @@ class FormDialog(QDialog):
 
 
 def localize_buttons(buttons: QDialogButtonBox, t: Any = None) -> None:
-    """P5: Cancel and Close in the interface language (Qt's own translation files are not shipped)."""
+    """P5: Save, Cancel and Close in the interface language (Qt's own translation files are not shipped).
+
+    A plain "OK" button becomes "Save": every dialog that uses it records something, and "OK" is a verdict
+    in this program."""
     from gearinspect.localization import Translator
 
     from . import common
@@ -416,6 +419,9 @@ def localize_buttons(buttons: QDialogButtonBox, t: Any = None) -> None:
         button = buttons.button(role)
         if button is not None:
             button.setText(translate(key))
+    ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+    if ok is not None and ok.text().replace("&", "") == "OK":  # a dialog's own wording is kept
+        ok.setText(translate("common.save"))
 
 
 def session_label(fallback: str = "") -> QLabel:

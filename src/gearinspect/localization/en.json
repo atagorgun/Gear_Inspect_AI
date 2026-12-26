@@ -2330,5 +2330,12 @@
   "stdrule.error.FORMULA_ARITHMETIC": "The formula could not be calculated with these values.",
   "report.gear_data": "Gear data read from the drawing",
   "report.ai_version": "Analysis version: {run} · Prompt: {prompt} · Program: {program}",
-  "report.ai_server": "Server: {name}"
+  "report.ai_server": "Server: {name}",
+  "common.save": "Save",
+  "aisend.place.INTERNAL": "Set up as a company server. An internal address does not prove that data stays in the company.",
+  "aisend.place.EXTERNAL": "This server is outside the company. Send only what your company permits.",
+  "aisend.place.LOCAL": "A model on this computer.",
+  "assistant.which.lead": "Which analysis do you mean? Choose it in the Scope list above and ask again, or type the file name.",
+  "assistant.which.none": "There is no stored analysis yet. Analyse a report first.",
+  "assistant.section.recent_runs": "Newest analyses"
 }

@@ -226,6 +226,13 @@ def build_qss(t: Tokens) -> str:
     combo = ("QComboBox::drop-down { border: none; width: 20px; }\n"
              f"QComboBox::down-arrow {{ width: 12px; height: 12px;{arrow} }}"
              if arrow else "")
+    up = _check_mark("spin-up.svg", "gearinspect.ui.art")
+    if arrow and up:  # the same arrows on number boxes, whose styled buttons lose the native ones
+        boxes = ("QSpinBox", "QDoubleSpinBox")
+        for part, place, picture in (("up", "top right", up), ("down", "bottom right", arrow)):
+            combo += "\n" + ", ".join(f"{b}::{part}-button" for b in boxes) + (
+                f" {{ subcontrol-origin: border; subcontrol-position: {place}; border: none; width: 20px; }}\n")
+            combo += ", ".join(f"{b}::{part}-arrow" for b in boxes) + f" {{ width: 9px; height: 9px;{picture} }}"
     return f"""
 QMainWindow, QDialog {{ background: {t.window}; }}
 QWidget {{ color: {t.text}; font-size: {t.font_size}pt; }}

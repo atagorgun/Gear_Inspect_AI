@@ -302,7 +302,7 @@ def test_upgrade_from_s3_database_keeps_runs_and_adds_drawing_tables(tmp_path):
     engine.dispose()
 
     upgraded = open_database(db)
-    assert current_revision(upgraded) == head_revision() == "0010_knowledge_base"
+    assert current_revision(upgraded) == head_revision() == "0011_standard_rules"
     repo = Repository(upgraded)
     assert repo.get_run_snapshot(run.id) == to_jsonable(run)
     tables = set(inspect(upgraded).get_table_names())

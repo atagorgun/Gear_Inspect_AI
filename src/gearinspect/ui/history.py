@@ -69,6 +69,7 @@ from .dialogs import ExplanationDialog, GearValueDialog, MeasurementDialog, Revi
 from .pdf_viewer import PdfViewer, ViewerWindow, open_viewer_window
 from .svg_icons import icon
 from .commentary import CommentaryPanel
+from .standard_check import RulesDialog, StandardPanel
 from .verify_all import VerifyAllDialog
 from .library import document_window
 from .overview import OverviewPanel
@@ -385,7 +386,9 @@ class HistoryPage(QWidget):
         self.document_page = QWidget()  # the viewer moves here while this tab is open
         self._document_layout = QVBoxLayout(self.document_page)
         self._document_layout.setContentsMargins(0, 6, 0, 0)
-        for page in (self.overview, report_split, drawing_page, self.document_page, history_page):
+        self.standard = StandardPanel(tr, service)  # final round: a fifth, separate result
+        self.standard.rules_requested.connect(self.open_standard_rules)
+        for page in (self.overview, report_split, drawing_page, self.document_page, self.standard, history_page):
             self.tabs.addTab(page, "")
         self.tabs.setDocumentMode(True)
         # only the actions of the open tab are shown (report values, drawing requirements, gear data)
@@ -620,6 +623,7 @@ class HistoryPage(QWidget):
         snap = self._service.run_snapshot(self._selected_id) if self._selected_id else None
         self._snapshot = snap
         self.commentary.set_run(self._selected_id if snap is not None else None)
+        self.standard.set_run(self._selected_id if snap is not None else None)
         self.viewer.set_regions(snap.get("document_id") if snap else None,
                                 reading_summary.regions(snap) if snap is not None else [])
         if snap is None:
@@ -1154,6 +1158,10 @@ class HistoryPage(QWidget):
         self.detail_header.set(title, subtitle)
 
     # -- actions ---------------------------------------------------------------
+    def open_standard_rules(self) -> None:
+        RulesDialog(self._tr, self._service, self).exec()
+        self.standard.retranslate()
+
     def _review(self, mode: str) -> None:
         o = self._observation()
         if o is None or self._selected_id is None:
@@ -1620,7 +1628,7 @@ class HistoryPage(QWidget):
         self.cross_check_button.setText(t("crosscheck.button"))
         self.confirm_requirement_button.setText(t("drawing.confirm_button"))
         self.attach_drawing_button.setText(t("drawing.attach"))
-        for i, key in enumerate(("overview", "measurements", "drawing", "document", "history")):
+        for i, key in enumerate(("overview", "measurements", "drawing", "document", "standard", "history")):
             self.tabs.setTabText(i, t("history.tab." + key))
         self.verify_all_button.setText(t("verify_all.button"))
         self.overview.retranslate()

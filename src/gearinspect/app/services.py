@@ -62,6 +62,7 @@ from . import analysis_list, backup, batch, corrections, library, measurement_vi
 from . import synthetic_demo
 from .reference import ReferenceArchive
 from .session import author as session_author
+from .standard_rules import Geometry, StandardCheck, StandardRules, drawing_geometry
 from .config import DataPaths
 from .importer import DocumentStore
 from .drawings import (
@@ -794,6 +795,29 @@ class AnalysisService:
         snap = self._repo.get_run_snapshot(run_id)
         return measurement_view.assess(snap, self.manual_entries(run_id)) if snap is not None else []
 
+    # -- final round: the independent calculation by an approved standard rule ----------------------
+    @property
+    def standard_rules(self) -> StandardRules:
+        return StandardRules(self._repo.engine)
+
+    def active_standard_rules(self, run_id: str) -> list[Any]:
+        snap = self._repo.get_run_snapshot(run_id)
+        return self.standard_rules.active(synthetic=bool(snap and snap["is_synthetic"]))
+
+    def standard_geometry(self, run_id: str) -> Geometry:
+        run = self._repo.get_run(run_id)
+        return drawing_geometry(run) if run is not None else Geometry(None, {})
+
+    def check_by_standard(self, run_id: str, rule_sha256: str, **kwargs: Any) -> StandardCheck:
+        run = self._repo.get_run(run_id)
+        if run is None:
+            raise KeyError(run_id)
+        return self.standard_rules.check(run, rule_sha256, **kwargs)
+
+    def standard_checks(self, run_id: str) -> list[StandardCheck]:
+        """Calculations of exactly this analysis version (a correction needs a new calculation)."""
+        return self.standard_rules.checks([run_id])
+
     def _report_context(self, run_id: str, language: str) -> Any:
         """P5: what the reading pages of the workbook need; only a current comment of this version is used."""
         from gearinspect.reporting.report_sheets import ReportContext
@@ -804,7 +828,8 @@ class AnalysisService:
         overview = self._parts.get_part(part_id) if part_id else None
         return ReportContext(views=self.measurement_views(run_id), brief=brief, comment=comment,
                              part_code=rows[0].part_code if rows else None,
-                             part_name=getattr(overview, "name", None), exported_by=session_author())
+                             part_name=getattr(overview, "name", None), exported_by=session_author(),
+                             standard=next(reversed(self.standard_checks(run_id)), None))
 
     def export_excel(self, run_id: str, path: Path, language: str, *, overwrite: bool = False) -> Path:
         from gearinspect.reporting.excel import DocumentRef, export_run  # lazy: heavy import

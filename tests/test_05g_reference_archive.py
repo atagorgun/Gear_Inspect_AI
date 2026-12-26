@@ -413,7 +413,7 @@ def test_migration_0008_is_additive_and_downgradable(archive, s2_context):
 
     service, ids = archive
     ctx, _ = s2_context
-    assert current_revision(ctx.engine) == head_revision() == "0010_knowledge_base"
+    assert current_revision(ctx.engine) == head_revision() == "0011_standard_rules"
     before = {k: v for k, v in db_digest(ctx.paths.database_file).items() if k not in LATER | {"alembic_version"}}
     _alembic(ctx.engine, "downgrade", "0007_part_card")
     after = db_digest(ctx.paths.database_file)

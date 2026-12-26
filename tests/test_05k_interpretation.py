@@ -255,9 +255,9 @@ def test_migration_0009_is_additive_and_downgradable(runs):
 
     ctx, service, ids = runs
     service.comment_on_run(ids["nok"], "en", trigger="MANUAL", author="x")
-    assert current_revision(ctx.engine) == head_revision() == "0010_knowledge_base"
+    assert current_revision(ctx.engine) == head_revision() == "0011_standard_rules"
     before = {k: v for k, v in db_digest(ctx.paths.database_file).items()
-              if not k.startswith(("kb_", "library_settings")) and k not in {"ai_commentaries", "alembic_version"}}
+              if not k.startswith(("kb_", "library_settings", "standard_")) and k not in {"ai_commentaries", "alembic_version"}}
     _alembic(ctx.engine, "downgrade", "0008_reference_archive")
     after = db_digest(ctx.paths.database_file)
     assert "ai_commentaries" not in after

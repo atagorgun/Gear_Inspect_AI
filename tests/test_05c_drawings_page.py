@@ -265,7 +265,8 @@ LATER = {"reference_items", "reference_item_meta", "reference_groups", "referenc
          "reference_links", "reference_split_log", "reference_values", "reference_seals",
          "ai_commentaries",  # 0009 (05K)
          "library_settings", "kb_state", "kb_chunks", "kb_vectors", "kb_fts", "kb_fts_data", "kb_fts_idx",
-         "kb_fts_content", "kb_fts_docsize", "kb_fts_config"}  # 0010 (06C)
+         "kb_fts_content", "kb_fts_docsize", "kb_fts_config",  # 0010 (06C)
+         "standard_rules", "standard_checks"}  # 0011
 
 
 def test_migration_0006_is_additive_and_downgradable(s2_context, tmp_path):
@@ -273,7 +274,7 @@ def test_migration_0006_is_additive_and_downgradable(s2_context, tmp_path):
     doc = service.read_drawing(UNVERIFIED).document_id
     cand = next(r for r in service.drawing_view(doc).requirements if r.verification_state is VerificationState.CANDIDATE)
     service.confirm_drawing_requirement(doc, cand.id, author="Synthetic Tester", reason="checked")
-    assert current_revision(ctx.engine) == head_revision() == "0010_knowledge_base"
+    assert current_revision(ctx.engine) == head_revision() == "0011_standard_rules"
     # Downgrading below 0006 also removes the (here empty) 0007/0008 tables; every older table must be unchanged.
     newer = {"drawing_reviews", "part_value_checks", "part_notes"} | LATER
     before = {k: v for k, v in db_digest(ctx.paths.database_file).items() if k not in newer}

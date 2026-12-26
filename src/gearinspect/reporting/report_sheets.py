@@ -30,6 +30,7 @@ from gearinspect.domain.models import AnalysisRun, Correction, RequirementReview
 from gearinspect.domain.quantities import Quantity, decimal_to_str
 from gearinspect.domain.serialization import to_jsonable
 from gearinspect.localization import Translator
+from gearinspect.rules.definition import INPUTS
 
 NAVY, BLUE, TEAL, PURPLE, WHITE = "0B1F3A", "1559B7", "0F766E", "6D28D9", "FFFFFF"
 LIGHT, MUTED, INK = "F4F6F9", "5B6775", "17212F"
@@ -59,6 +60,7 @@ class ReportContext:
     part_name: str | None = None
     part_code: str | None = None
     exported_by: str = ""
+    standard: Any = None  # the newest StandardCheck of this version, or None
 
 
 def _raw(observation: Any) -> str:
@@ -486,6 +488,58 @@ def _drawing_sheet(s: _Sheet, run: AnalysisRun, t: Translator, ctx: ReportContex
     s.ws.print_area = f"A1:G{row}"
 
 
+def _standard_sheet(s: _Sheet, t: Translator, ctx: ReportContext) -> None:
+    """The independent calculation by an approved rule; without one, the page says that none was made."""
+    c = ctx.standard
+    row = s.title(t.t("report.sheet.standard"), t.t("report.standard_note"), "B45309")
+    if c is None:
+        row = s.lines(row, [t.t("report.standard_none"), t.t("report.standard_none_why")], bullet=False)
+        s.ws.print_area = f"A1:J{row}"
+        return
+    fill, colour = TONES[VERDICT_TONE.get(c.verdict, "muted")]
+    s.cell(row, 1, t.t("verdict." + c.verdict), size=13, bold=True, fill=fill, colour=colour, span=3)
+    s.height(row, 24)
+    row = s.heading(row + 2, t.t("report.standard_basis"))
+    facts = [(t.t("xlsx.standard"), c.rule_label), (t.t("standard.rule"), f"{c.rule_id} {c.rule_version}"),
+             (t.t("standard.grade"), str(c.grade)), (t.t("standard.gear_type"), t.t("gear_type." + c.gear_type))]
+    units = {"mm": "mm", "deg": "°", "1": ""}
+    facts += [(t.t("stdrule.input." + k), f"{number(v, t)} {units[INPUTS[k]]}".strip()) for k, v in c.inputs.items()]
+    facts += [(t.t("report.standard_by"), f"{c.author} · {c.created_at[:16].replace('T', ' ')}")]
+    for key, value in facts:
+        s.cell(row, 1, key, colour=MUTED, span=3)
+        s.cell(row, 4, value, span=7, wrap=True)
+        row += 1
+    if c.synthetic:
+        row = s.lines(row, [t.t("drawing.grade_synthetic")], bullet=False, fill=TONES["warning"][0])
+    if c.missing:
+        row = s.lines(row, [t.t("standard.missing", parameters=", ".join(notation.view(p).symbol for p in c.missing))],
+                      bullet=False)
+    row += 1
+    rows = sorted(c.rows, key=lambda r: (notation.sort_key(r.parameter_id), r.tooth or 0, r.flank))
+
+    def dec(value: str | None) -> Decimal | None:
+        return None if value is None else Decimal(value)
+
+    first = row
+    row = s.table(row, [t.t("standard.col." + k) for k in (
+        "parameter", "flank", "tooth", "value", "calculated", "printed", "difference", "verdict", "report", "grade")],
+        [[notation.view(r.parameter_id).symbol + (" (±)" if r.signed else ""), t.t("flank." + r.flank), r.tooth,
+          dec(r.value_um), dec(r.tolerance_um), dec(r.report_tolerance_um), dec(r.difference_um),
+          t.t("verdict." + r.verdict), t.t("verdict." + r.report_verdict), r.grade] for r in rows], fill="B45309")
+    for n, r in enumerate(rows, start=first + 1):
+        for col, verdict in ((8, r.verdict), (9, r.report_verdict)):
+            fill, colour = TONES[VERDICT_TONE.get(verdict, "muted")]
+            s.ws.cell(row=n, column=col).fill = PatternFill("solid", fgColor=fill)
+            s.ws.cell(row=n, column=col).font = Font(size=10, color=colour)
+    s.ws.freeze_panes = f"B{first + 1}"
+    s.ws.print_title_rows = f"{first}:{first}"
+    s.ws.print_area = f"A1:J{row}"
+
+
+def number(value: str, t: Translator) -> str:
+    return value.replace(".", ",") if t.language == "tr" else value
+
+
 def _records_sheet(s: _Sheet, run: AnalysisRun, t: Translator, ctx: ReportContext, document: Any,
                    corrections: list[Correction], reviews: list[RequirementReview]) -> None:
     row = s.title(t.t("report.sheet.records"), t.t("report.records_note"), NAVY)
@@ -543,6 +597,9 @@ def add_report_sheets(wb: Workbook, run: AnalysisRun, t: Translator, ctx: Report
         s = new("drawing", (30, 12, 20, 20, 14, 20, 34), "2563EB")
         pages.append(s.ws)
         _drawing_sheet(s, run, t, ctx)
+    s = new("standard", (14, 10, 8, 12, 15, 15, 14, 20, 20, 12), "B45309")
+    pages.append(s.ws)
+    _standard_sheet(s, t, ctx)
     s = new("records", (17, 22, 12, 14, 14, 18, 34), "475569")
     pages.append(s.ws)
     _records_sheet(s, run, t, ctx, document, corrections, reviews)

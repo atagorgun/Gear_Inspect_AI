@@ -36,7 +36,7 @@ Her `main` güncellemesinde ve her pull request'te GitHub Actions Windows paketi
 **Çalıştırma**
 - `GearInspect.exe` dosyasına çift tıklayın. Konsol penceresi açılmaz, Python kurulu olması gerekmez. Program, siz bir yapay zekâ sunucusu tanımlamadıkça internete bağlanmaz.
 - İmzasız program olduğu için Windows SmartScreen "Windows bilgisayarınızı korudu" diyebilir: **Ek bilgi → Yine de çalıştır**.
-- Sürüm; pencere başlığında, alt durum çubuğunda ve **Ayarlar** sayfasında görünür (ör. `0.4.0 (build 90, 1a2b3c4, 2026-12-26)`).
+- Sürüm; pencere başlığında, alt durum çubuğunda ve **Ayarlar** sayfasında görünür (ör. `0.4.0 (build 92, a2b04bc, 2026-12-26)`).
 - Örnek PDF'ler `examples\` klasöründedir: OK, NOK, INSUFFICIENT_DATA, REVIEW_REQUIRED × TR/EN/DE; `examples\scanned\` taranmış örnekler; `examples\drawings\` teknik resim + rapor çiftleri. Hepsi SENTETİKTİR, gerçek veri değildir. "Ölçüm PDF'i seç" penceresi ilk açılışta bu klasörü gösterir. Beklenen sonuçlar `examples\README.md` dosyasındadır.
 - İsteğe bağlı otomatik kontrol (PowerShell, program klasöründe): `.\GearInspect.exe --self-test --report selftest.json`. 13 denetim yapılır (Tesseract yoksa OCR denetimi bunu not eder, hata saymaz) ve sonuç `selftest.json` dosyasına yazılır. Bu denetim kayıtlı verilerinize dokunmaz.
 

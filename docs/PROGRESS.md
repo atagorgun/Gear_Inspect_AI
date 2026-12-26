@@ -1845,4 +1845,8 @@ fonts: the page title in the header may now shrink.
 Last code review of the round found and fixed two faults, each with a test: with ten or more replaced names a
 label could be turned back to the wrong name; the grade reached depended on the order of grades in a rule file.
 
+**Windows CI run 92 (commit a2b04bc): success.** 3.12 and 3.13: 1593 passed, 18 skipped each; tests with Tesseract 5.5:
+242 passed, 4 skipped, 1 expected failure (the coloured digit); EXE built, its own self-test passed. Artifact:
+`GearInspect-0.4.0-build92-windows-x64`. Later commits change documents only.
+
 Gate: **BLOCKED** until the user's Windows test with the real model and library. S7 (validation) is open.

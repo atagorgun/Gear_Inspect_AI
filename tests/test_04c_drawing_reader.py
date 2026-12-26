@@ -33,7 +33,6 @@ from gearinspect.domain.gear_data import (
     field_signature,
     field_slot,
     original_of,
-    refresh_derived,
 )
 from gearinspect.domain.models import DrawingInfo, DrawingSheet, Evidence, GearDataField
 from gearinspect.domain.quantities import Quantity
@@ -43,7 +42,6 @@ from gearinspect.parsers.drawing_gear import (
     READER_VERSION,
     TW,
     GearDrawingReader,
-    Row,
     _Sheet,
     _Slot,
     drawing_indicators,

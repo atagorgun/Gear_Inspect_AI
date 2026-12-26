@@ -780,6 +780,7 @@ class ReferencePage(QWidget):
         self.seals_table.setHorizontalHeaderLabels([t(k) for k in ("reference.scol.date", "reference.col.split",
                                                                    "reference.scol.author", "reference.scol.sha")])
         self.table.setHorizontalHeaderLabels([t(k) for k in LIST_COLUMNS])
+        self.table.resizeColumnsToContents()  # headers never cut
         self.values_table.setHorizontalHeaderLabels([t(k) for k in VALUE_COLUMNS])
         for i, key in enumerate(("reference.tab.document", "reference.tab.group", "reference.tab.values",
                                  "reference.tab.seals")):

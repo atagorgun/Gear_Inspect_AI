@@ -31,6 +31,7 @@ from gearinspect.domain import notation
 from gearinspect.localization import Translator
 
 from .charts import Bar, BarChart
+from .common import num_units
 from .widgets import set_tone
 
 TILES = (("within", "ok"), ("outside", "danger"), ("pending", "warning"), ("unread", "warning"),
@@ -69,16 +70,17 @@ def assessment_html(tr: Translator, brief: dict[str, list[str]]) -> str:
             continue
         if title:
             out.append(f"<p style='margin:6px 0 2px 0'><b>{escape(tr.t(title))}</b></p><ul style='margin:0'>"
-                       + "".join(f"<li>{escape(x)}</li>" for x in lines) + "</ul>")
+                       + "".join(f"<li>{escape(num_units(x))}</li>" for x in lines) + "</ul>")
         elif key == "brief_missing":
-            out.append(f"<p style='margin:6px 0 0 0'>⚠ {escape(' '.join(lines))}</p>")
+            out.append(f"<p style='margin:6px 0 0 0'>⚠ {escape(num_units(' '.join(lines)))}</p>")
         else:
-            out.append(f"<p style='margin:0'>{escape(' '.join(lines))}</p>")
+            out.append(f"<p style='margin:0'>{escape(num_units(' '.join(lines)))}</p>")
     return "".join(out)
 
 
 class OverviewPanel(QWidget):
     regenerate_requested = Signal()
+    source_requested = Signal(str, int, str, str)  # 06C: document, page, region, title
 
     def __init__(self, tr: Translator, cards: list[QFrame], details: list[QWidget]) -> None:
         super().__init__()
@@ -121,6 +123,21 @@ class OverviewPanel(QWidget):
         box.setContentsMargins(12, 8, 12, 10)
         box.addLayout(head)
         box.addWidget(self.text)
+        # 06C: the documents the assessment's background information came from (folded away)
+        self.sources_toggle = QToolButton()
+        self.sources_toggle.setCheckable(True)
+        self.sources_toggle.setObjectName("button")
+        self.sources_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.sources_toggle.toggled.connect(self._toggle_sources)
+        self.sources_text = QLabel()
+        self.sources_text.setWordWrap(True)
+        self.sources_text.setTextFormat(Qt.TextFormat.RichText)
+        self.sources_text.linkActivated.connect(self._open_source)
+        self._sources: list[dict[str, Any]] = []
+        box.addWidget(self.sources_toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        box.addWidget(self.sources_text)
+        self.sources_toggle.setVisible(False)
+        self.sources_text.setVisible(False)
 
         self.top_title = QLabel()
         self.top_title.setObjectName("sectionTitle")
@@ -174,6 +191,27 @@ class OverviewPanel(QWidget):
         outer.addWidget(scroll)
         self.busy.setVisible(False)
         self.retranslate()
+
+    def _toggle_sources(self, on: bool) -> None:
+        self.sources_text.setVisible(on and bool(self._sources))
+
+    def _open_source(self, link: str) -> None:
+        if link.isdigit() and int(link) < len(self._sources):
+            s = self._sources[int(link)]
+            self.source_requested.emit(str(s["object_id"]), int(s.get("page") or 1), str(s.get("region") or ""),
+                                       str(s.get("title") or s.get("label") or ""))
+
+    def show_sources(self, comment: Any) -> None:
+        self._sources = [s for s in (comment.sources if comment is not None else ()) if s.get("kind") == "LIBRARY"]
+        sections = dict(comment.sections) if comment is not None else {}
+        lines = [f"<li>{escape(num_units(x))}</li>" for x in sections.get("knowledge_ai", ())]
+        links = [f'<p><a href="{i}">[{escape(str(s.get("id")))}] {escape(str(s.get("label")))}</a></p>'
+                 for i, s in enumerate(self._sources)]
+        head = f"<p><i>{escape(self._tr.t('overview.sources_note'))}</i></p><ul>{''.join(lines)}</ul>" if lines else ""
+        self.sources_text.setText(head + "".join(links))
+        self.sources_toggle.setVisible(bool(self._sources))
+        self.sources_toggle.setText(self._tr.t("overview.sources", n=len(self._sources)))
+        self._toggle_sources(self.sources_toggle.isChecked())
 
     def _toggle_details(self, on: bool) -> None:
         self.details.setVisible(on)
@@ -239,3 +277,4 @@ class OverviewPanel(QWidget):
             state, tip = t("overview.by_program"), t("overview.by_program_tip")
         self.state.setText(state)
         self.state.setToolTip(tip)
+        self.show_sources(comment)

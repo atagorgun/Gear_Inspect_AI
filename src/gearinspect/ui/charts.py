@@ -13,6 +13,7 @@ from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from .common import percent
 from .theme import tokens
 
 ROW = 22
@@ -66,7 +67,7 @@ class BarChart(QWidget):
             painter.drawRoundedRect(QRectF(label_width, y + 5, max(2.0, span * bar.percent / top), ROW - 10), 4, 4)
             painter.setPen(QColor(t.text))
             painter.drawText(QRectF(label_width + span + 6, y, value_width, ROW),
-                             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, f"%{bar.percent}")
+                             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, percent(bar.percent))
         if self.bars:
             painter.setPen(QColor(t.danger_text))
             painter.drawLine(int(limit_x), 2, int(limit_x), self.height() - 3)

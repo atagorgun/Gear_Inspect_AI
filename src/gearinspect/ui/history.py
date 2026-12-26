@@ -12,6 +12,7 @@ from PySide6.QtCore import QRect, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -51,7 +52,7 @@ from .art_widgets import EmptyOverlay
 from . import param_display
 from .common import FINAL_TONE, NUMERIC_TONE, device_info_text, distance_text, drawing_summary_text, \
     final_tooltip, heading, item, layer_counts_text, layer_verdict_text, layers_text, limits_text, \
-    feedback_text, numeric_summary_text, requirement_text, tone_item
+    method_text, feedback_text, numeric_summary_text, percent, requirement_text, tone_item
 from .gear_view import (
     GEAR_COLUMNS,
     NO_VALUE as _NO_VALUE,
@@ -69,7 +70,9 @@ from .dialogs import ExplanationDialog, GearValueDialog, MeasurementDialog, Revi
 from .pdf_viewer import PdfViewer, ViewerWindow, open_viewer_window
 from .svg_icons import icon
 from .commentary import CommentaryPanel
+from .standard_check import RulesDialog, StandardPanel
 from .verify_all import VerifyAllDialog
+from .library import document_window
 from .overview import OverviewPanel
 from .tasks import BackgroundTask
 from .theme import tokens
@@ -179,6 +182,10 @@ class HistoryPage(QWidget):
         header.setSectionsClickable(True)
         header.setSortIndicatorShown(True)
         header.sectionClicked.connect(self._on_header_clicked)
+        # part and file name stand beside the date; the stored column order (sorting, export) is unchanged
+        for name, place in (("history.col.part", 1), ("history.col.file", 2)):
+            header.moveSection(header.visualIndex(RUN_COLUMNS.index(name)), place)
+        header.moveSection(header.visualIndex(RUN_COLUMNS.index("history.col.scope")), len(RUN_COLUMNS) - 1)
         # 05E list bar: search, filter panel, counts and paging
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
@@ -371,6 +378,7 @@ class HistoryPage(QWidget):
         self.overview = OverviewPanel(tr, [self.cards[key] for key in CARD_KEYS],
                                       [self.summary, self.layers_text, self.commentary])
         self.overview.regenerate_requested.connect(self._regenerate_assessment)
+        self.overview.source_requested.connect(self._open_library_source)
         history_page = QWidget()
         hp_layout = QVBoxLayout(history_page)
         hp_layout.setContentsMargins(0, 6, 0, 0)
@@ -383,7 +391,9 @@ class HistoryPage(QWidget):
         self.document_page = QWidget()  # the viewer moves here while this tab is open
         self._document_layout = QVBoxLayout(self.document_page)
         self._document_layout.setContentsMargins(0, 6, 0, 0)
-        for page in (self.overview, report_split, drawing_page, self.document_page, history_page):
+        self.standard = StandardPanel(tr, service)  # final round: a fifth, separate result
+        self.standard.rules_requested.connect(self.open_standard_rules)
+        for page in (self.overview, report_split, drawing_page, self.document_page, self.standard, history_page):
             self.tabs.addTab(page, "")
         self.tabs.setDocumentMode(True)
         # only the actions of the open tab are shown (report values, drawing requirements, gear data)
@@ -618,6 +628,7 @@ class HistoryPage(QWidget):
         snap = self._service.run_snapshot(self._selected_id) if self._selected_id else None
         self._snapshot = snap
         self.commentary.set_run(self._selected_id if snap is not None else None)
+        self.standard.set_run(self._selected_id if snap is not None else None)
         self.viewer.set_regions(snap.get("document_id") if snap else None,
                                 reading_summary.regions(snap) if snap is not None else [])
         if snap is None:
@@ -682,7 +693,7 @@ class HistoryPage(QWidget):
                 limits_text(r["evaluated_bound"]),
                 t("device." + r["device_result"]),
                 t("numeric." + view.numeric) if view else "—",
-                f"%{view.usage_pct}" if view and view.usage_pct is not None else "—",
+                percent(view.usage_pct, self._tr.language) if view and view.usage_pct is not None else "—",
                 distance_text(self._tr, view) if view else "—",
                 ", ".join(t("data." + d) for d in view.data) if view else "—",
                 t("final." + view.final) if view else t("verdict." + r["verdict"]),
@@ -723,6 +734,9 @@ class HistoryPage(QWidget):
         if run_id == self._selected_id:
             self.commentary.reload()
             self._render_assessment()
+
+    def _open_library_source(self, document_id: str, page: int, region: str, title: str) -> None:
+        self.viewer_window_library = document_window(self, self._tr, self._service, document_id, page, region, title)
 
     def _regenerate_assessment(self) -> None:
         self.commentary.generate_now()
@@ -949,7 +963,7 @@ class HistoryPage(QWidget):
         bbox = ev.bbox
         region = f"{bbox.x0}, {bbox.y0} – {bbox.x1}, {bbox.y1}" if bbox else "—"
         self.evidence_text.setText(t("evidence.gear", page=ev.page_index + 1, region=region,
-                                     text=ev.original_text, method=ev.extraction_method,
+                                     text=ev.original_text, method=method_text(self._tr, ev.extraction_method),
                                      readings=readings, origin=t("origin." + f.origin.value),
                                      state=t("state." + f.verification_state.value)))
         if not self._show_evidence(evidence_dict(ev)):
@@ -1018,8 +1032,8 @@ class HistoryPage(QWidget):
         bbox = ev.get("bbox")
         region = (f"{bbox['x0']}, {bbox['y0']} – {bbox['x1']}, {bbox['y1']}" if bbox else "—")
         self.evidence_text.setText(t("evidence.info", page=ev["page_index"] + 1, region=region,
-                                     text=ev["original_text"], method=ev["extraction_method"],
-                                     state=o["verification_state"]))
+                                     text=ev["original_text"], method=method_text(self._tr, ev["extraction_method"]),
+                                     state=t("state." + o["verification_state"])))
         if not self._show_evidence(ev):
             self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))
 
@@ -1032,7 +1046,7 @@ class HistoryPage(QWidget):
         bbox = ev.get("bbox")
         region = (f"{bbox['x0']}, {bbox['y0']} – {bbox['x1']}, {bbox['y1']}" if bbox else "—")
         self.evidence_text.setText(t("evidence.requirement", page=ev["page_index"] + 1, region=region,
-                                     text=ev["original_text"], method=ev["extraction_method"],
+                                     text=ev["original_text"], method=method_text(self._tr, ev["extraction_method"]),
                                      state=t("state." + req["verification_state"])))
         if not self._show_evidence(ev):
             self.evidence_text.setText(self.evidence_text.text() + "\n" + t("evidence.no_image"))
@@ -1149,6 +1163,10 @@ class HistoryPage(QWidget):
         self.detail_header.set(title, subtitle)
 
     # -- actions ---------------------------------------------------------------
+    def open_standard_rules(self) -> None:
+        RulesDialog(self._tr, self._service, self).exec()
+        self.standard.retranslate()
+
     def _review(self, mode: str) -> None:
         o = self._observation()
         if o is None or self._selected_id is None:
@@ -1556,12 +1574,15 @@ class HistoryPage(QWidget):
     def export_selected(self, path: Path, language: str, *, overwrite: bool = False) -> Path | None:
         if self._selected_id is None:
             return None
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)  # a report with thousands of rows takes seconds
         try:
             out = self._service.export_excel(self._selected_id, path, language, overwrite=overwrite)
         except Exception as exc:
             _log.exception("export failed")
             self._show_message(self._tr.t("export.failed", detail=type(exc).__name__))
             return None
+        finally:
+            QApplication.restoreOverrideCursor()
         self._show_message(self._tr.t("export.done", path=str(out)))
         return out
 
@@ -1615,7 +1636,7 @@ class HistoryPage(QWidget):
         self.cross_check_button.setText(t("crosscheck.button"))
         self.confirm_requirement_button.setText(t("drawing.confirm_button"))
         self.attach_drawing_button.setText(t("drawing.attach"))
-        for i, key in enumerate(("overview", "measurements", "drawing", "document", "history")):
+        for i, key in enumerate(("overview", "measurements", "drawing", "document", "standard", "history")):
             self.tabs.setTabText(i, t("history.tab." + key))
         self.verify_all_button.setText(t("verify_all.button"))
         self.overview.retranslate()

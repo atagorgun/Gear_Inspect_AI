@@ -258,3 +258,20 @@ def test_diagnosis_schema_call_checks_the_content(tmp_path, fake):
     report = ai_diagnose.run_diagnosis(root, workdir=tmp_path / "w", progress=lambda *_: None)
     step = next(s for s in report.steps if s.id == "schema_call")
     assert not step.ok and "action is not answer" in step.detail and "answer is empty" in step.detail
+
+
+def test_the_search_model_makes_room_for_the_chat_model(fake, monkeypatch):
+    """Final round: with little memory the two models take turns instead of failing with AI_LOW_MEMORY."""
+    from gearinspect.ai import ollama
+
+    monkeypatch.setattr(ollama, "MEMORY_POLL_S", 0.02)
+    searching = ("127.0.0.1", OllamaProvider(fake.endpoint, "x").port, "bge-m3:latest")
+    monkeypatch.setattr(ollama, "_IN_USE", {searching})
+    monkeypatch.setattr(ollama, "_LAST_RELEASE", {})
+    free = iter([3000.0, 3200.0, 5300.0])
+    chat = OllamaProvider(fake.endpoint, "qwen-test:4b")
+    chat.available_memory = lambda: next(free)
+    chat.generate_json("s", "p", {"type": "object"})
+    unloaded = next(e for e in chat.memory_log if e["result"] == "UNLOADED_OTHER_MODEL")
+    assert unloaded["models"] == ["bge-m3:latest"] and chat.memory_log[-1]["result"] == "OK"
+    assert searching not in ollama._IN_USE  # noqa: SLF001

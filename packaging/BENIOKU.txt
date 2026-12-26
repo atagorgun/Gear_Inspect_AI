@@ -3,10 +3,16 @@ GearInspect AI - Windows paketi (Türkçe)
 
 Çalıştırma
 - Bu klasördeki GearInspect.exe dosyasına çift tıklayın. Python veya başka bir
-  araç kurmanız gerekmez. Program internet bağlantısı kullanmaz.
+  araç kurmanız gerekmez. Program internet bağlantısı kullanmaz;
+  yalnızca siz Ayarlar'da bir yapay zekâ sunucusu tanımlarsanız ona bağlanır.
 - Klasörü (ZIP'ten çıkardıktan sonra) istediğiniz yere taşıyabilirsiniz, ör.
   C:\Programlar\GearInspect. _internal klasörü GearInspect.exe ile aynı yerde
   kalmalıdır.
+
+Kullanım kılavuzu
+- docs\GearInspect_Kullanim_Kilavuzu.pdf
+- Kurum içi yapay zekâ sunucusu için IT biriminden istenecekler:
+  docs\IT_BILGI_LISTESI.md
 
 Verileriniz
 - Veritabanı, içe aktarılan belgeler, analiz geçmişi, Excel çıktıları ve

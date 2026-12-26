@@ -1,10 +1,102 @@
-# GearInspect AI — Handover for a new session (updated 2026-12-24)
+# GearInspect AI — Handover for a new session (updated 2026-12-26)
 
 Read this file first, then `CLAUDE.md` (mandatory rules). The user writes Turkish; answer in Turkish.
-Section 0 is the current state. Sections 1–10 are background; where they disagree with section 0,
-section 0 is newer.
+Section 0 is the current state. Everything after it is background; where it disagrees, section 0 is newer.
 
-## 0. Current state (2026-12-25) — start here
+## 0. Current state (2026-12-26, version 0.4.0) — start here
+**Final development round** (user request 2026-12-26): after it only bug fixes and new report templates are
+expected. What it contains: `CHANGELOG.md`. What it does not: `docs/KNOWN_LIMITATIONS.md`.
+
+- **Branch:** `claude/gallant-maxwell-v0pkar`,
+  [PR #26](https://github.com/atagorgun/Gear_Inspect_AI/pull/26). Its base is the branch of
+  [PR #25](https://github.com/atagorgun/Gear_Inspect_AI/pull/25), whose base is `main`.
+  **Merge order: #25 into `main`, then change the base of #26 to `main` and merge it.** Neither may be merged,
+  released or rewritten without the user's explicit approval.
+- **CI and test EXE:** last entry of `docs/PROGRESS.md`. CI does not start by itself on PR #26:
+  `gh api -X POST repos/atagorgun/Gear_Inspect_AI/actions/workflows/windows.yml/dispatches -f ref=<branch>`.
+
+### Waiting for the user
+1. Windows test of the new EXE with the existing data folder and the real local model
+   (Settings → AI → Test the AI, source-use test).
+2. The approval to merge, in the order above.
+3. The answers of the company's IT (`docs/IT_BILGI_LISTESI.md`) before a company server can be tried.
+4. An engineer who enters and approves a standard rule from a licensed document (`docs/STANDARD_RULES.md`).
+5. Real sample reports for Höfler, Wenzel and further layouts (04D).
+6. The file `rag_check_20261226_083623` that the user attached did not arrive in the development session.
+
+### Never done with real counterparts
+No chat or embedding model, no Claude, OpenAI or company API, and no real standard or book was available in
+development. Everything about them rests on mock servers and synthetic documents. Say so in every report.
+
+### Where things are (new in 0.4.0)
+| Topic | Code | Document |
+|---|---|---|
+| Server profiles, policy | `ai/profiles.py` | `docs/AI_PROVIDER_CONFIGURATION.md`, `docs/ENTERPRISE_AI_SETUP.md` |
+| Protocols, HTTP, TLS, proxy | `ai/remote.py`, `ai/http_client.py` | same |
+| What is sent, names replaced, approval | `ai/outgoing.py`, `app/identifiers.py`, `ui/ai_profiles.py` | `docs/SECURITY.md` |
+| Keys | `app/secret_store.py` (Windows Credential Manager; memory only elsewhere) | `docs/SECURITY.md` |
+| Which connections are possible at all | `app/offline_guard.py` (permits per host and port) | `docs/SECURITY.md` |
+| Question routing, answer shapes | `knowledge_base/router.py`, `app/assistant_flow.py`, `ai/findings.py`, `ai/focus.py`, `app/run_comparison.py` | `docs/RAG_DESIGN.md` |
+| Library index (version 2) | `knowledge_base/` | `docs/RAG_DESIGN.md` |
+| Standard rules | `rules/formula.py`, `rules/definition.py`, `app/standard_rules.py`, `ui/standard_check.py` | `docs/STANDARD_RULES.md` |
+| Workbook reading pages | `reporting/report_sheets.py` | `docs/EXCEL_EXPORT.md` |
+| Self-test of the built program | `app/selftest.py` | – |
+
+### How to add
+- **A report layout:** real samples first, then a JSON template (`docs/REPORT_TEMPLATES.md`), synthetic test sheet,
+  validation with `tools/real_data_validation.py`. The frozen readers stay as they are.
+- **An AI protocol or sign-in method:** end of `docs/AI_PROVIDER_CONFIGURATION.md`.
+- **A standard:** a rule file in the program, no code.
+- **A text on the screen:** a key in both `tr.json` and `en.json`; a test compares them. Never show raw codes or
+  ids to the user.
+- **A table:** a new additive Alembic migration; adapt the head revision in the tests and
+  `test_a_data_folder_of_the_previous_version_opens_unchanged`.
+- **A module that is imported late:** name it in `packaging/gearinspect.spec`.
+
+### Standing user rules (verbatim intent)
+- do not change the frozen readers (hashes in section 7);
+- no new dependency without approval;
+- keep the offline and low-resource requirements;
+- do not relax the decision or safety rules;
+- AI never produces or changes values, and unknown is never zero;
+- no real company data, licensed books, API keys or numbers from the user's uploads on GitHub;
+- do not clutter the UI; the approved design, theme and pictures stay;
+- do not invent readers for Höfler or Wenzel without real samples;
+- never contact a company server without details from IT; no scanning, no browser sessions, no switched-off
+  certificate check, no automatic change to another AI provider;
+- stop and ask on a critical error, a data-loss risk or a new major design decision.
+
+### Commands
+```bash
+QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider
+~/.local/bin/flake8 --max-line-length 130 src tests   # only E12x/E306/E501 remarks are known
+.venv/bin/python tools/real_data_validation.py --data Gear_Inspect_AI_Gercek_Test_Verileri --out <folder outside the repository>
+python tools/build_guide.py                            # PDF of the user guide (needs "markdown" and Chromium)
+```
+The suite takes about 4 minutes in one process; run test files in 4 processes to finish in about 80 s. Use
+`.venv313` for Python 3.13. Only `gh api` REST works here (no GraphQL, no `gh pr`).
+
+## 0a. Earlier states (2026-12-24 and 2026-12-25)
+- **06C.1** (user's build-85 review: routing, named sources, edition parsing, evidence quality, support
+  check, assistant page, new RAG test) is on the same branch and PR #26. Details: last entry of
+  `docs/PROGRESS.md`; test list `docs/MANUAL_TEST_06C1.md`. Neither PR may be merged without approval.
+  The build-85 screenshots and AI report arrived afterwards; two faults they exposed in build 87 are fixed
+  in the following commit.
+  Windows CI run 88 (`939fec7`): 1425 passed, 18 skipped (3.12 and 3.13); test EXE
+  `GearInspect-0.3.0-build88-windows-x64`. This is the build to test (it replaces build 87).
+  Windows CI run 87 (`265df35`): 1424 passed, 18 skipped (3.12 and 3.13); test EXE
+  `GearInspect-0.3.0-build87-windows-x64`. Waiting for the user's Windows test.
+- **06C (local knowledge base + sourced AI)** is on branch `claude/gallant-maxwell-v0pkar`, its own PR
+  stacked on PR #25 (base `claude/optimistic-meitner-a0r9nm`). **Neither PR may be merged without the
+  user's approval.** Design and open points: `docs/RAG_DESIGN.md`; test list `docs/MANUAL_TEST_06C.md`.
+  Local: 3.12 1402 passed, 1 skipped; 3.13 1403 passed (before the last layout fix; 3.12 rerun after
+  it). Windows CI run 85 (`3b98a49`): 1385 passed, 18 skipped (3.12 and 3.13); test EXE
+  `GearInspect-0.3.0-build85-windows-x64`. Run 84 failed one test (documents page too wide on a 1280 px
+  screen), fixed in `3b98a49`. CI does not start by itself on this PR (its base is not `main`): use
+  "Run workflow". No real chat or embedding model was run.
+  Waiting for the user's Windows test. Further 06C fixes go to this branch.
+
+### P5 (same day, earlier)
 - **P5** (Verify all, automatic short commentary, new analysis overview, shorter texts, illustrations,
   new Excel report incl. 05O) is on the same branch and PR #25. Not merged. Test list:
   `docs/MANUAL_TEST_P5.md`; details: last entry of `docs/PROGRESS.md`.
@@ -87,7 +179,7 @@ section 0 is newer.
 - **Stack:**
   - Python 3.12 and 3.13, `src/gearinspect` layout.
   - PySide6 Qt Widgets; SQLite with SQLAlchemy Core and Alembic.
-  - PyMuPDF; optional external Tesseract OCR.
+  - pdfplumber and pypdfium2; optional external Tesseract OCR.
   - PyInstaller EXE built by GitHub Actions (Windows).
 - **Layers:**
   - `domain/` is pure: Decimal from strings, no Qt, no DB.
@@ -305,7 +397,7 @@ Rules:
 - **Startup:** sign-in screen about 0.07 s, then main window construction and first show about 0.37 s
   offscreen (0.29 s before 05L; the style sheet is removed while the window is built and installed
   afterwards). A theme switch re-styles every widget: about 1.5 s in this container (wait cursor).
-- **Migrations:** head is `0009_ai_commentary`; 0001–0009 are all additive. Existing tests assert the head
+- **Migrations:** head is `0011_standard_rules`; 0001–0011 are all additive. Existing tests assert the head
   revision; update those assertions when a migration is added (never weaken other checks).
 - **Local environment:**
   - `.venv` is Python 3.12 without PyInstaller; `.venv313` is Python 3.13 with PyInstaller.
@@ -351,7 +443,7 @@ Rules:
 - **Dependencies:** no new dependency without the user's approval; no paid APIs or cloud services.
 
 ## 9. Security and validation rules (must be kept)
-- **Offline:** no network at runtime, no telemetry, no model downloads, no license checks; AI only on localhost.
+- **Offline:** no network at runtime, no telemetry, no model downloads, no license checks; AI on localhost by default; other servers only after the user's setup (section 0).
 - **Real data:**
   - Real validation data lives OUTSIDE the repo. Never commit real PDFs, images, OCR output,
     measurement CSVs or reference files; never put them in a PR, a CI artifact or the EXE.

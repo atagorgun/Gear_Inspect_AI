@@ -187,6 +187,7 @@ class HomePage(QWidget):
         tk = tokens or theme_tokens()
         self._runs: list[RunSummary] = []
         self._user_name = ""
+        self._names: dict[str, str] = {}
         self._open: OpenItems | None = None
         self.heading = heading(QLabel())  # hidden: the header shows the page title
         # hero
@@ -238,7 +239,7 @@ class HomePage(QWidget):
         # recent analyses
         self.recent_label = QLabel()
         recent_card, recent = card(self.recent_label)
-        self.recent_table = QTableWidget(0, 6)
+        self.recent_table = QTableWidget(0, 7)
         self.recent_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.recent_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.recent_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -248,7 +249,10 @@ class HomePage(QWidget):
         self.recent_table.setWordWrap(False)
         header = self.recent_table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)  # headers never clipped
-        header.setStretchLastSection(True)
+        header.setStretchLastSection(False)
+        header.setMinimumSectionSize(70)
+        header.setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)  # the name gives way, no verdict is cut
+        header.moveSection(6, 1)  # which part or file, beside the date
         self.recent_table.cellActivated.connect(self._row_activated)
         self.recent_table.cellDoubleClicked.connect(self._row_activated)
         self.recent_table.setMinimumHeight(110)
@@ -269,6 +273,8 @@ class HomePage(QWidget):
         self.pending_list.itemActivated.connect(self._activated)
         self.pending_list.itemDoubleClicked.connect(self._activated)
         self.pending_list.setMinimumHeight(60)
+        self.pending_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.pending_list.setSpacing(3)
         pending.addWidget(self.pending_counts)
         pending.addWidget(self.pending_list, 1)
         pending_card.setMinimumWidth(220)
@@ -319,11 +325,16 @@ class HomePage(QWidget):
             text += " · " + t("home.drawing_verdict", verdict=t("verdict." + r.drawing_verdict))
         return text
 
+    def set_names(self, names: dict[str, str]) -> None:
+        """Part code or file name of the listed analyses, so a row can be recognised."""
+        self._names = names
+
     def _render_runs(self) -> None:
         t = self._tr.t
         table = self.recent_table
         table.setHorizontalHeaderLabels([t("history.col.date"), t("history.col.data"), t("history.col.program"),
-                                         t("history.col.drawing"), t("history.col.device"), t("history.col.human")])
+                                         t("history.col.drawing"), t("history.col.device"), t("history.col.human"),
+                                         t("history.col.part")])
         table.setRowCount(len(self._runs))
         for row, r in enumerate(self._runs):
             cells = (r.created_at[:16].replace("T", " "),
@@ -331,9 +342,12 @@ class HomePage(QWidget):
                      t("verdict." + r.program_verdict),
                      t("verdict." + r.drawing_verdict) if r.drawing_verdict else "—",
                      t("device." + r.device_verdict) if r.device_verdict else "—",
-                     t("disposition." + r.human_disposition) if r.human_disposition else "—")
+                     t("disposition." + r.human_disposition) if r.human_disposition else "—",
+                     self._names.get(r.id, "—"))
             for column, text in enumerate(cells):
                 table.setItem(row, column, item(text, r.id if column == 0 else None))
+        # "real" on every row says nothing: the column is shown once a synthetic analysis is among them
+        table.setColumnHidden(1, bool(self._runs) and not any(r.is_synthetic for r in self._runs))
         self.recent_hint.setText("" if self._runs else t("home.no_runs"))
         self.recent_hint.setVisible(not self._runs)
         self.recent_table.setToolTip(t("home.open_hint"))
@@ -357,7 +371,9 @@ class HomePage(QWidget):
         self.pending_counts.setText(first)
         self.pending_counts.setToolTip(rest)
         for r in o.pending:
-            entry = QListWidgetItem(self._run_text(r))
+            name = self._names.get(r.id) or r.created_at[:16].replace("T", " ")
+            entry = QListWidgetItem(f"{name}\n{t('verdict.' + r.program_verdict)}")
+            entry.setToolTip(self._run_text(r))
             entry.setData(Qt.ItemDataRole.UserRole, r.id)
             self.pending_list.addItem(entry)
         self._caption_tiles()

@@ -8,7 +8,7 @@ import pytest
 from gearinspect.localization import Translator
 from gearinspect.reporting.excel import SHEET_IDS, technical_sheets
 
-PAGES = ("summary", "measurements", "program", "ai", "records")
+PAGES = ("summary", "measurements", "program", "ai", "standard", "records")
 
 
 @pytest.mark.parametrize("language", ["tr", "en"])
@@ -21,7 +21,7 @@ def test_reading_pages_come_first_and_the_technical_sheets_are_hidden(s2_context
     assert [ws.title for ws in visible] == [t.t("report.sheet." + k)[:31] for k in PAGES]  # no drawing page
     assert len(technical_sheets(wb)) == len(SHEET_IDS) == len(wb.worksheets) - len(visible)
     assert all(ws.sheet_state == "hidden" for ws in technical_sheets(wb))
-    summary, measurements, _program, ai, _records = visible
+    summary, measurements, _program, ai, _standard, _records = visible
     assert not summary.sheet_view.showGridLines and summary.page_setup.orientation == "landscape"
     assert measurements.max_row == len(run.results) + 1 and measurements.freeze_panes == "E2"
     assert len(measurements.tables) == 1

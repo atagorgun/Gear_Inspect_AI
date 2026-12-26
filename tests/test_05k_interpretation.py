@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from decimal import Decimal
 
 import pytest
 from sqlalchemy.exc import DBAPIError
@@ -255,9 +254,9 @@ def test_migration_0009_is_additive_and_downgradable(runs):
 
     ctx, service, ids = runs
     service.comment_on_run(ids["nok"], "en", trigger="MANUAL", author="x")
-    assert current_revision(ctx.engine) == head_revision() == "0009_ai_commentary"
+    assert current_revision(ctx.engine) == head_revision() == "0011_standard_rules"
     before = {k: v for k, v in db_digest(ctx.paths.database_file).items()
-              if k not in {"ai_commentaries", "alembic_version"}}
+              if not k.startswith(("kb_", "library_settings", "standard_")) and k not in {"ai_commentaries", "alembic_version"}}
     _alembic(ctx.engine, "downgrade", "0008_reference_archive")
     after = db_digest(ctx.paths.database_file)
     assert "ai_commentaries" not in after

@@ -406,7 +406,9 @@ def run_validation(source_root: Path | None, *, endpoint: str | None = None, mod
         report.settings_file = {"path": str(file), "exists": file.is_file(),
                                 "modified": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(file.stat().st_mtime))
                                 if file.is_file() else None}
-    settings = replace(settings, enabled=True, endpoint=endpoint or settings.endpoint, model=model or settings.model)
+    # the local runtime is measured; server profiles are tested in Settings
+    settings = replace(settings, enabled=True, chat_profile="", embedding_profile="",
+                       endpoint=endpoint or settings.endpoint, model=model or settings.model)
     report.endpoint, report.model = settings.endpoint, settings.model
     blocked_before = len(offline_guard.blocked_attempts)
     tmp = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="gearinspect-aicheck-"))

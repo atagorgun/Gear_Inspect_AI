@@ -39,3 +39,21 @@ Local single-workstation default. Intranet inference is a future separate trust 
 `ui/shell.py` holds the sidebar, header and status widgets. Large lists use `QAbstractTableModel`
 with paging and filtering in SQL/Python, not widget items (05E onward). Pages receive services, never
 database sessions. Disk-use and OCR checks run in `BackgroundTask` threads.
+
+## AI providers (0.4.0; replaces "Ollama is the only adapter" above)
+```
+app/services.ai_provider()
+  -> ai/profiles.usable(profile, mode, policy)      which server may be used
+  -> ai/ollama.py                                   this computer
+     ai/remote.py  Anthropic | OpenAI Chat | OpenAI Responses | Ollama server
+       -> ai/http_client.py -> app/offline_guard permit
+  -> ai/outgoing.Gate                               names replaced, preview and approval
+```
+Everything above `AIProvider` is independent of the model. A provider reports context size and whether it takes a
+schema; prompts are cut to the budget (`ai/context_budget.py`). Stored comments keep provider, model and run
+version. Chat model and search model are chosen separately.
+
+## Standard rules (0.4.0)
+`rules/formula.py` (decimal arithmetic) and `rules/definition.py` (file format, examples, tolerance) are pure.
+`app/standard_rules.py` stores files, approvals and calculations. The older `rules/registry.py` still serves the
+grade written on drawings and holds only the synthetic rule set.

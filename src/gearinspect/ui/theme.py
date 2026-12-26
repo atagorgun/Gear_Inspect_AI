@@ -13,7 +13,7 @@ without a parent used to take the dark system palette). Only a light theme exist
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -82,7 +82,7 @@ class Tokens:
     spacing: int = 8
     font_size: int = 10  # points; Qt scales with the system DPI
     heading_size: int = 15
-    nav_width: int = 232
+    nav_width: int = 246
     nav_width_collapsed: int = 56
     icon_size: int = 18
 
@@ -208,12 +208,12 @@ def set_theme(choice: str, app: QApplication | None = None) -> Tokens:
     return t
 
 
-def _check_mark() -> str:
-    """`` image: url(...)`` of the shipped check icon, or "" when it is not a plain file (the box still fills)."""
+def _check_mark(name: str = "check.svg", folder: str = "gearinspect.ui.icons") -> str:
+    """`` image: url(...)`` of a shipped icon, or "" when it is not a plain file (the box still fills)."""
     try:
         from importlib.resources import files
 
-        path = Path(str(files("gearinspect.ui.icons").joinpath("check.svg")))
+        path = Path(str(files(folder).joinpath(name)))
     except (ModuleNotFoundError, TypeError, ValueError):
         return ""
     return f" image: url({path.as_posix()});" if path.is_file() else ""
@@ -222,6 +222,17 @@ def _check_mark() -> str:
 def build_qss(t: Tokens) -> str:
     r, s = t.radius, t.spacing
     check = _check_mark()
+    arrow = _check_mark("combo-arrow.svg", "gearinspect.ui.art")  # the native arrow of a styled box shows a raised corner
+    combo = ("QComboBox::drop-down { border: none; width: 20px; }\n"
+             f"QComboBox::down-arrow {{ width: 12px; height: 12px;{arrow} }}"
+             if arrow else "")
+    up = _check_mark("spin-up.svg", "gearinspect.ui.art")
+    if arrow and up:  # the same arrows on number boxes, whose styled buttons lose the native ones
+        boxes = ("QSpinBox", "QDoubleSpinBox")
+        for part, place, picture in (("up", "top right", up), ("down", "bottom right", arrow)):
+            combo += "\n" + ", ".join(f"{b}::{part}-button" for b in boxes) + (
+                f" {{ subcontrol-origin: border; subcontrol-position: {place}; border: none; width: 20px; }}\n")
+            combo += ", ".join(f"{b}::{part}-arrow" for b in boxes) + f" {{ width: 9px; height: 9px;{picture} }}"
     return f"""
 QMainWindow, QDialog {{ background: {t.window}; }}
 QWidget {{ color: {t.text}; font-size: {t.font_size}pt; }}
@@ -341,6 +352,7 @@ QLineEdit, QComboBox, QPlainTextEdit, QTextEdit, QTextBrowser, QSpinBox, QDouble
 QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus, QSpinBox:focus,
 QDoubleSpinBox:focus, QDateEdit:focus {{ border-color: {t.focus}; }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{ color: {t.disabled_text}; background: {t.surface_alt}; }}
+{combo}
 QComboBox QAbstractItemView {{ background: {t.surface}; color: {t.text}; border: 1px solid {t.border_strong};
     selection-background-color: {t.selection}; selection-color: {t.text}; outline: none; }}
 QMenu {{ background: {t.surface}; color: {t.text}; border: 1px solid {t.border_strong}; padding: 4px; }}
@@ -400,6 +412,10 @@ QFrame#viewerBar {{ background: {t.surface}; border: none; border-bottom: 1px so
 QWidget#chat {{ background: {t.window}; }}
 QLabel#bubbleUser {{ padding: 8px 12px; background: {t.accent_soft}; border: 1px solid {t.info_border}; border-radius: {r + 4}px; }}
 QLabel#bubbleAssistant {{ padding: 8px 12px; background: {t.surface}; border: 1px solid {t.border}; border-radius: {r + 4}px; }}
+QFrame#answerBox {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r + 4}px; }}
+QLabel#answerText {{ padding: 2px 4px; }}
+QLabel#tableHead {{ color: {t.text_muted}; font-weight: bold; padding: 2px 4px; border-bottom: 1px solid {t.border}; }}
+QLabel#tableCell {{ padding: 2px 4px; }}
 QLabel#bubbleError {{ padding: 8px 12px; background: {t.danger_bg}; border: 1px solid {t.danger_border}; border-radius: {r + 4}px; }}
 
 /* status bar */

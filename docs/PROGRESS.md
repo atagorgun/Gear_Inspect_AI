@@ -1758,3 +1758,95 @@ automatic checks, and may miss other wordings.
   where there is room). Local: 1369 passed, 1 skipped.
 - Run 83 (`1cea65c`): 1352 passed, 18 skipped (3.12 and 3.13); EXE build passed,
   `GearInspect-0.3.0-build83-windows-x64`. The user's EXE test is pending.
+
+---
+
+## 2026-12-25 — 06C local knowledge base and sourced AI (user request)
+Branch `claude/gallant-maxwell-v0pkar`, stacked on PR #25. Design and open points: `docs/RAG_DESIGN.md`;
+Windows test: `docs/MANUAL_TEST_06C.md`.
+- Implemented: migration 0010; `knowledge_base/` (chunking, background indexing with resume, TR/EN/DE
+  glossary, FTS5 + optional local embeddings, retrieval for analyses, past cases, sourced answers);
+  documents page actions and status; sources on the analysis page, in the assistant and in Excel;
+  "source-use test" in the AI test window (`app/rag_check.py`).
+- No new dependency. No model was run: the model in tests and screenshots is a fake local server.
+- Changed expectations in existing tests only for the new head revision/tables and for document reading
+  now being asynchronous.
+- Command: `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q`
+  (result in HANDOVER section 0).
+- Source-use check without a model, on its own synthetic documents: search 7/7. It does not measure
+  search quality on real books.
+- Gate: BLOCKED until the user's Windows test (real documents, real model).
+
+## 2026-12-25 — 06C.1 RAG accuracy, question routing, assistant page (user's build-85 review)
+Branch `claude/gallant-maxwell-v0pkar`, PR #26. No schema change, no new dependency, same chat model.
+
+Received with the request: only the ai_questions JSON/MD files of 2026-12-24 (an earlier build). No
+build-85 screenshots or RAG reports arrived, so the reported faults were reproduced from the code and the
+user's description.
+
+Done:
+- Routing per question (`knowledge_base/router.py`, `app/assistant_flow.py`): a chosen analysis no longer
+  turns every question into a question about it; several questions in one message are answered apart.
+- Named sources (`scope.py`): only the named standard/edition/book is searched; missing source or edition
+  is said, nothing else takes its place.
+- Standard number/year parser fixed; numbers the old parser stored are corrected by a new settings row
+  (typed values are left alone). No re-upload.
+- Evidence filter at search time (`quality.py`); short passages are completed with their neighbours.
+- A model statement needs a quote that stands in its passage, may not name another source, may not claim
+  absence, and must not speak of a parameter the passage does not mention.
+- Answer shape per question; rows as a table; sources panel closed by default; banner moved to an info
+  button; query log removed; short source names; LaTeX marks shown as symbols.
+- RAG check: eleven separate measures on synthetic documents, and a mode on the user's own library.
+
+Checks: `QT_QPA_PLATFORM=offscreen .venv/bin/python -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`
+→ 1441 passed, 1 skipped (PyInstaller not installed); same with `.venv313` → 1442 passed.
+Search and source checks were measured with synthetic documents and a fake model. **No real chat or
+embedding model and no real book or standard was run.**
+
+Limits: routing and source names are rules (an unusual wording can be routed wrongly; a book is found by
+its title, brand or first two pages). The quote check shows that words stand in the source, not that the
+statement follows from them. The evidence filter is heuristic.
+Gate: **BLOCKED** until the user's test with the real model and library.
+
+## 2026-12-25 — 06C.1 follow-up: the user's build-85 screenshots and AI report arrived
+The evidence is from build 85 (before 06C.1). Replaying its questions against the new code with invented
+documents showed two faults in build 87, now fixed:
+- "… Kaynak ve sayfa göster." was split off as a second question.
+- A page head ("© ISO …") made the whole passage count as licence text; heads and licence footers are now
+  taken off first.
+Also: a document sentence may not say what the report's reference standard is; more absence wordings are
+dropped; a sourced answer names source and page under it; long file names are cut on the assistant page.
+Checks: 3.12 → 1442 passed, 1 skipped; 3.13 → 1443 passed. No real model or library was run here.
+
+## 2026-12-26 — Final round, version 0.4.0
+Branch `claude/gallant-maxwell-v0pkar`, PR #26. Schema 0011 (additive). No new dependency. Content: `CHANGELOG.md`;
+limits: `docs/KNOWN_LIMITATIONS.md`; decisions: `docs/DECISIONS.md` (2026-12-26).
+
+Checks (development computer, Linux):
+- `QT_QPA_PLATFORM=offscreen <python> -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`, run as four
+  parallel parts: 3.12 → 1609 passed, 2 skipped; 3.13 → 1610 passed, 1 skipped (PyInstaller, Windows-only parts).
+- Authorised public samples read again: identical to the recorded results; no wrong value, no false OK.
+- A data folder written by build 88 with its own code was opened: every row and file identical, backup made,
+  search, Excel, backup and restore work.
+- 2400-row report: analysis 3.8 s, opening 1.9 s, Excel 4.5–4.9 s (11 s when all 2400 rows are unreadable); 30 re-openings without memory growth.
+- Screens viewed at 1280×720, 1366×768, 1920×1080 (dark) and 150 % scaling; workbook viewed page by page.
+
+**Mock only:** Claude, OpenAI, compatible servers, gateway, proxy, certificate. **Not run at all:** a real chat or
+embedding model, a real book or standard, a real standard rule. The `rag_check` file the user attached did not
+arrive.
+
+Windows CI run 89 (commit 06b4e20): the new OCR job failed in two tests. One test expected no Tesseract on the
+computer and is now isolated from the installed one. In the other, Tesseract 5.5.3 does not read a coloured digit
+of the synthetic P65 sheet: the cell is flagged and stays empty, which is the safe result. The test still
+demands that no wrong value appears, and marks the missing reading as an expected failure on Windows only.
+The 3.12 and 3.13 jobs (1590 passed, 1 failed) found the library page 2 px too wide at 1280×720 with Windows
+fonts: the page title in the header may now shrink.
+
+Last code review of the round found and fixed two faults, each with a test: with ten or more replaced names a
+label could be turned back to the wrong name; the grade reached depended on the order of grades in a rule file.
+
+**Windows CI run 92 (commit a2b04bc): success.** 3.12 and 3.13: 1593 passed, 18 skipped each; tests with Tesseract 5.5:
+242 passed, 4 skipped, 1 expected failure (the coloured digit); EXE built, its own self-test passed. Artifact:
+`GearInspect-0.4.0-build92-windows-x64`. Later commits change documents only.
+
+Gate: **BLOCKED** until the user's Windows test with the real model and library. S7 (validation) is open.

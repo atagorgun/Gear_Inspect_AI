@@ -786,3 +786,48 @@ engineer notes), are marked as options, and never become instructions.
   only a choice saved after P5 (marker `auto_commentary_set`) switches it off.
 - The workbook shows reading pages; the machine-readable sheets 01–08 are hidden, not removed.
 - New illustrations are original vector drawings; no photograph was downloaded.
+
+## 2026-12-25 — 06C scope and design (user request; implementation decisions)
+- The user started 06C as offline RAG over the technical library. AI-assisted report reading (the other
+  half of the ROADMAP row, with 04D) is not part of it.
+- Index tables are derived and rebuildable; edited document details and AI use are append-only settings
+  rows; archiving removes a document from the index and keeps the original.
+- Source numbers, titles, pages and clauses come from the program. The model's sentences are shown apart
+  from the quotes and never change a value, limit or verdict.
+- A standard edition that is not printed is not assumed. A library standard never becomes a rule.
+- Embeddings are optional, from a local model the user installs; nothing is downloaded.
+
+## 2026-12-25 — 06C.1 (user request; implementation decisions)
+- Which sources a question may use is decided by program rules, not by the model.
+- A named source that is missing gets no substitute and no model answer.
+- A sourced statement is shown only with a quote found word for word in its passage.
+- Stored standard numbers are corrected only when they equal what the old parser made from the title.
+- A question with no passage and no named source gets the model's general answer, marked unverified.
+
+## 2026-12-26 — Final round: configured AI servers (user decision)
+- **The user asked for company and external AI servers.** This changes the rule "no cloud inference in
+  the delivered application" of CLAUDE.md: the program stays fully offline by default, and an external or
+  company server is contacted only after the user has chosen the mode, entered the server and confirmed.
+- Three modes: local (default, loopback only), company server, external API. There is **no fallback** from
+  one provider to another, in either direction.
+- The default sends as little as possible: names are replaced, the text is shown and approved before each
+  call, and an external profile starts with "anonymous summary only". Whole files and page pictures are
+  never sent. Library passages are indexed with a local or company model, never an external one.
+- Keys are kept by the Windows Credential Manager and belong to one host; they are not in settings,
+  database, logs, exports or backups.
+- An organisation can restrict or forbid servers with `ai_policy.json`; an unreadable policy forbids them.
+- The raw HTTP protocol is used instead of vendor SDKs: no new dependency, one code path for gateways, the
+  company's proxy and certificate. Anthropic's server-side model fallback is not used, because a stored
+  comment must name the model that wrote it.
+- An internal address does not prove that data stays in the company. The program says so and does not
+  claim it.
+
+## 2026-12-26 — Final round: further implementation decisions
+- **Standard rules are data.** The user allowed only accessible, permitted and verified rules. None was
+  available, so none is included; the entry, the check with examples and the approval are the deliverable.
+- A standard calculation is a separate fifth result, bound to one analysis version.
+- A search (embedding) model never runs at an external service; image reading stays on this computer.
+- Automatic comments are not sent to a server whose profile asks for approval.
+- The program never picks an analysis for the user; it asks.
+- Version 0.4.0, not 1.0: independent validation (S7) is open.
+- Tesseract stays outside the package. Windows CI installs it in a separate job to test the readers with it.

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QListWidget,
     QProgressBar,
@@ -29,7 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from gearinspect.app import ai_questions
+from gearinspect.app import ai_questions, rag_check
 from gearinspect.app.config import DataPaths
 from gearinspect.app.services import AnalysisService
 from gearinspect.localization import Translator
@@ -61,6 +62,10 @@ class AITestDialog(QDialog):
         self.start_button.clicked.connect(self.start)
         self.cancel_button = QPushButton()
         self.cancel_button.clicked.connect(self.cancel)
+        self.rag_button = QPushButton()  # 06C: source use, on its own synthetic documents
+        self.rag_button.clicked.connect(lambda: self.start_rag())
+        self.library_button = QPushButton()  # 06C.1: the same check on the user's own documents
+        self.library_button.clicked.connect(self.ask_library)
         self.progress = QProgressBar()
         self.progress.setRange(0, len(ai_questions.QUESTIONS))
         self.status = QLabel()
@@ -84,6 +89,8 @@ class AITestDialog(QDialog):
         bottom = QHBoxLayout()
         bottom.addWidget(self.open_button)
         bottom.addWidget(self.export_button)
+        bottom.addWidget(self.rag_button)
+        bottom.addWidget(self.library_button)
         bottom.addStretch(1)
         bottom.addWidget(self.close_button)
         layout = QVBoxLayout(self)
@@ -113,6 +120,10 @@ class AITestDialog(QDialog):
                             (self.open_button, "open_folder"), (self.export_button, "export"),
                             (self.close_button, "close")):
             button.setText(t(f"aitest.{key}"))
+        self.rag_button.setText(t("aitest.rag"))
+        self.rag_button.setToolTip(t("aitest.rag_tip"))
+        self.library_button.setText(t("aitest.rag_library"))
+        self.library_button.setToolTip(t("aitest.rag_library_tip"))
 
     def refresh(self) -> None:
         """The analyses to choose from and the latest report (nothing changes while a test runs)."""
@@ -150,6 +161,8 @@ class AITestDialog(QDialog):
         self.start_button.setEnabled(not busy and self.analysis.count() > 0 and self._service.assistant_available())
         self.analysis.setEnabled(not busy)
         self.cancel_button.setEnabled(busy and not self._task.cancelled)  # type: ignore[union-attr]
+        self.rag_button.setEnabled(not busy)
+        self.library_button.setEnabled(not busy)
         self.export_button.setEnabled(not busy and self.report_path is not None
                                       and self.report_path.with_suffix(".md").is_file())
 
@@ -195,6 +208,43 @@ class AITestDialog(QDialog):
         self._timer.start()
         task.start()
         return task
+
+    def ask_library(self) -> None:
+        text, ok = QInputDialog.getMultiLineText(self, self._tr.t("aitest.rag_library"),
+                                                 self._tr.t("aitest.rag_library_prompt"),
+                                                 "\n".join(rag_check.DEFAULT_LIBRARY_QUESTIONS))
+        questions = rag_check.split_questions(text)
+        if ok and questions:
+            self.start_rag(questions)
+
+    def start_rag(self, questions: list[str] | None = None) -> BackgroundTask | None:
+        """Search alone works without a model; with one, its sourced statements are measured too."""
+        if self._task is not None:
+            return None
+        holder: list[BackgroundTask] = []
+        task = BackgroundTask(lambda: rag_check.run(self._service, self._root, questions=questions,
+                                                    cancel=lambda: holder[0].cancelled), self)
+        holder.append(task)
+        task.done.connect(self._rag_done)
+        self._task = task
+        self.status.setText(self._tr.t("aitest.rag_running"))
+        self.results.clear()
+        self._buttons()
+        task.start()
+        return task
+
+    def _rag_done(self, target: Path | None, error: BaseException | None) -> None:
+        self._task = None
+        if error is not None:
+            self.status.setText(self._tr.t("aitest.rag_failed", reason=type(error).__name__))
+        elif target is None:
+            self.status.setText(self._tr.t("aitest.rag_cancelled"))
+        else:
+            self.report_path = target.with_suffix(".json")
+            self.status.setText(self._tr.t("aitest.rag_done", path=str(target)))
+            self._show_report()
+        self._buttons()
+        self.finished_test.emit()
 
     def cancel(self) -> None:
         if self._task is not None:

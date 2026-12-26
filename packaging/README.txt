@@ -3,9 +3,14 @@ GearInspect AI - Windows package (English)
 
 Run
 - Double-click GearInspect.exe in this folder. No Python or other tool is
-  needed. The program does not use any network connection.
+  needed. No network connection is used unless you set up an AI server in
+  Settings.
 - The folder can be moved anywhere after unzipping; keep the _internal folder
   next to GearInspect.exe.
+
+User guide (Turkish) and setup documents
+- docs\GearInspect_Kullanim_Kilavuzu.pdf, docs\ENTERPRISE_AI_SETUP.md,
+  docs\STANDARD_RULES.md, docs\KNOWN_LIMITATIONS.md
 
 Your data
 - Database, imported documents, analysis history, Excel exports and logs are

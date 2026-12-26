@@ -60,7 +60,9 @@ def test_ocr_status_is_read_in_background(qapp, s2_context, tmp_path, engine):
         if engine:
             assert "5.3.4-fake" in text and "deu, eng, tur" in text
         else:
-            assert "OCR_ENGINE_NOT_FOUND" in text and "Metin katmanlı PDF'ler normal" in text
+            assert "Tesseract bulunamadı" in text and "OCR_ENGINE" not in text
+            assert page.ocr_status.toolTip() == "OCR_ENGINE_NOT_FOUND"
+            assert "Metin katmanlı PDF'ler normal" in text
     finally:
         w.close()
 
@@ -72,16 +74,16 @@ def test_ai_settings_save_and_connection_test(qapp, s2_context, ollama):
         page = w.settings
         assert not page.ai_enabled.isChecked()  # off by default
         _wait(page.check_ai())
-        assert "AI_DISABLED" in page.ai_status.text()
+        assert "yapay zekâ kapalı" in page.ai_status.text() and page.ai_status.toolTip() == "AI_DISABLED"
         page.ai_enabled.setChecked(True)
         page.ai_endpoint.setText("http://192.168.1.20:11434")
         assert page.save_ai_settings() is False
-        assert "AI_ENDPOINT_NOT_LOCAL" in page.ai_status.text()
+        assert page.ai_status.toolTip() == "AI_ENDPOINT_NOT_LOCAL" and "127.0.0.1" in page.ai_status.text()
         assert service.ai_settings().enabled is False  # nothing saved
         page.ai_endpoint.setText(ollama.endpoint)
         assert page.save_ai_settings() is True  # endpoint first; models come from the runtime (06A)
         _wait(page.check_ai())
-        assert "AI_MODEL_NOT_SET" in page.ai_status.text()
+        assert page.ai_status.toolTip() == "AI_MODEL_NOT_SET"
         listed = [page.ai_model.itemData(i) for i in range(page.ai_model.count())]
         assert listed == ["", "qwen-test:4b"]  # installed local models only, never the cloud model
         assert page.select_ai_model("qwen-test:4b")

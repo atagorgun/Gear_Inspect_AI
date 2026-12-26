@@ -96,7 +96,9 @@ def run_diagnosis(source_root: Path | None, *, model: str | None = None, workdir
         report.settings_file = {"path": str(file), "exists": file.is_file(),
                                 "modified": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(file.stat().st_mtime))
                                 if file.is_file() else None}
-    settings = replace(settings, enabled=True, model=model or settings.model, auto_commentary=False)
+    # this diagnosis is about the runtime on this computer; servers are tested in Settings
+    settings = replace(settings, enabled=True, model=model or settings.model, auto_commentary=False,
+                       chat_profile="", embedding_profile="")
     report.endpoint, report.model = settings.endpoint, settings.model
     report.settings = {"keep_alive": settings.keep_alive, "context_tokens": settings.context_tokens,
                        "threads": settings.threads, "timeout_s": settings.timeout_s}

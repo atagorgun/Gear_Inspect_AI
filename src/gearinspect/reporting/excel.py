@@ -69,6 +69,7 @@ def report_label(sub: object | None) -> str:
     label, serial = getattr(sub, "label", ""), getattr(sub, "serial_raw", None)
     return f"{label} {serial}" if serial else str(label)
 
+
 def is_formula_like(text: str) -> bool:
     return text.lstrip("  ").startswith(_FORMULA_PREFIXES) or text.startswith(_FORMULA_PREFIXES)
 

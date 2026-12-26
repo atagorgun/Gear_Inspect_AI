@@ -167,7 +167,7 @@ def test_a_program_answer_always_says_that_it_is_not_the_ai_and_why(run, fake):
     fake.chat_errors = [(500, "llama runner process has terminated")]
     answer = service.ask_assistant("Hangi ölçüm kritik?", "tr", scope_run=run_id)
     assert answer.origin == "DETERMINISTIC" and answer.fallback_reason.startswith("AI_HTTP_ERROR")
-    assert answer.text.startswith("Yapay zekâ yanıtı kullanılamadı: yerel yapay zekâ hizmeti hata döndürdü")
+    assert answer.text.startswith("Yapay zekâ yanıtı kullanılamadı: yapay zekâ hizmeti hata döndürdü")
     comment = service.comment_on_run(run_id, "tr", trigger="MANUAL", author="x")
     assert comment.status == "DONE"  # the next call works again
 

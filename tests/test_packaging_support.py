@@ -144,7 +144,7 @@ def test_self_test_passes_and_writes_report(tmp_path, capsys):
     assert report["ok"] is True and report["blocked_network_attempts"] == []
     names = [c["name"] for c in report["checks"]]
     assert names == ["resources", "database", "examples", "page_rendering", "correction", "excel_export", "ocr",
-                     "explanation", "drawings", "library", "gui"]
+                     "explanation", "drawings", "library", "standard_rules", "ai_servers", "gui"]
     assert all(c["ok"] for c in report["checks"])
     assert "deterministic explanation" in report["checks"][7]["detail"]
     assert "SYNTHETIC_REVIEW_REQUIRED_TR.pdf=REVIEW_REQUIRED" in report["checks"][2]["detail"]

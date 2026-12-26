@@ -23,6 +23,7 @@ _PATTERNS = (
     ("DOSYA", re.compile(r"[^\s\"'<>|/\\\[\]()]+\.(?:pdf|xlsx?|docx?|png|jpe?g|tiff?|txt)\b", re.IGNORECASE)),
     ("KAYIT", re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.IGNORECASE)),
 )
+_LABEL = re.compile(r"\[([A-Z]+-\d+)\]|(?<![\w-])([A-Z]+-\d+)(?![\w-])")
 MIN_TERM = 3
 
 
@@ -57,9 +58,8 @@ class Anonymizer:
 
     def restore(self, value: Any) -> Any:
         if isinstance(value, str):
-            for label, text in self._original.items():
-                value = value.replace(label, text).replace(label.strip("[]"), text)
-            return value
+            # in one pass and with whole numbers: PARCA-1 is not a part of PARCA-10; brackets may be missing
+            return _LABEL.sub(lambda m: self._original.get(f"[{m.group(1) or m.group(2)}]", m.group(0)), value)
         if isinstance(value, list):
             return [self.restore(v) for v in value]
         if isinstance(value, dict):

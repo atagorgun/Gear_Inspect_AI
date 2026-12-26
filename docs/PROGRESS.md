@@ -1824,7 +1824,7 @@ limits: `docs/KNOWN_LIMITATIONS.md`; decisions: `docs/DECISIONS.md` (2026-12-26)
 
 Checks (development computer, Linux):
 - `QT_QPA_PLATFORM=offscreen <python> -W error::DeprecationWarning -m pytest -q -p no:cacheprovider`, run as four
-  parallel parts: 3.12 → 1607 passed, 2 skipped; 3.13 → 1608 passed, 1 skipped (PyInstaller, Windows-only parts).
+  parallel parts: 3.12 → 1609 passed, 2 skipped; 3.13 → 1610 passed, 1 skipped (PyInstaller, Windows-only parts).
 - Authorised public samples read again: identical to the recorded results; no wrong value, no false OK.
 - A data folder written by build 88 with its own code was opened: every row and file identical, backup made,
   search, Excel, backup and restore work.
@@ -1841,5 +1841,8 @@ of the synthetic P65 sheet: the cell is flagged and stays empty, which is the sa
 demands that no wrong value appears, and marks the missing reading as an expected failure on Windows only.
 The 3.12 and 3.13 jobs (1590 passed, 1 failed) found the library page 2 px too wide at 1280×720 with Windows
 fonts: the page title in the header may now shrink.
+
+Last code review of the round found and fixed two faults, each with a test: with ten or more replaced names a
+label could be turned back to the wrong name; the grade reached depended on the order of grades in a rule file.
 
 Gate: **BLOCKED** until the user's Windows test with the real model and library. S7 (validation) is open.

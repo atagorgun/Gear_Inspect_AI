@@ -164,6 +164,16 @@ def test_the_check_is_separate_and_changes_no_verdict(nok_run):
     assert c.verdict == ("NOK" if any(r.verdict == "NOK" for r in c.rows) else c.verdict)
 
 
+def test_the_grade_reached_does_not_depend_on_the_order_in_the_file(nok_run):
+    _ctx, service, run_id = nok_run
+    kw = dict(gear_type="SPUR_EXTERNAL", grade=5, inputs=GIVEN, author="Ada")
+    first = service.check_by_standard(run_id, activate(service).sha256, **kw)
+    service.standard_rules.withdraw(first.rule_sha256, author="Ada")
+    turned = service.check_by_standard(run_id, activate(service, rule_file(version="2", grades=[7, 6, 5])).sha256, **kw)
+    assert [r.grade for r in first.rows] == [r.grade for r in turned.rows]
+    assert {r.grade for r in first.rows} == {6, 7}
+
+
 @pytest.mark.parametrize("inputs,code", [
     ({"mn": "2"}, "INPUT_MISSING"), ({"mn": "2", "d": "abc"}, "INPUT_NOT_A_NUMBER"),
     ({"mn": "0", "d": "100"}, "INPUT_NOT_POSITIVE"), ({"mn": "2", "d": "900"}, "OUT_OF_RANGE")])

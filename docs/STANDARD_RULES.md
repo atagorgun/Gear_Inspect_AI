@@ -35,7 +35,7 @@ Numbers are written as text with a decimal point (`"1.5"`), except grades. Resul
 | `examples_source` | Where the worked examples come from |
 | `gear_types` | `SPUR_EXTERNAL`, `HELICAL_EXTERNAL`, `SPUR_INTERNAL`, `HELICAL_INTERNAL` |
 | `inputs` | The geometry the rule uses (next table) |
-| `grades` | Whole numbers, most stringent first |
+| `grades` | Whole numbers, in any order |
 | `applicability` | A range for **every** input. Outside it nothing is calculated |
 | `definitions` | Optional intermediate values, in order: `{"name": ..., "formula": ...}` |
 | `parameters` | One entry per parameter (below) |

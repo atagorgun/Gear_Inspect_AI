@@ -476,3 +476,13 @@ def test_the_default_is_offline_and_old_settings_load_unchanged(s2_context):
         True, "qwen3.5:4b", "bge-m3", "LOCAL", "")
     with pytest.raises(AIError, match="AI_PROFILE_MISSING"):
         service.save_ai_settings(replace(s, chat_profile="gone"))
+
+
+def test_labels_with_two_digits_are_turned_back_to_the_right_name():
+    codes = [f"XY-{n}00" for n in range(1, 13)]
+    a = Anonymizer([("PARCA", c) for c in codes])
+    hidden = a.hide(" ".join(codes))
+    assert "[PARCA-1]" in hidden and "[PARCA-12]" in hidden and "XY-" not in hidden
+    assert a.restore(hidden) == " ".join(codes)
+    assert a.restore(hidden.replace("[", "").replace("]", "")) == " ".join(codes)  # a model may drop the brackets
+    assert a.restore("[PARCA-99]") == "[PARCA-99]"  # a label nobody gave stays visible

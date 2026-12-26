@@ -293,10 +293,10 @@ def calculate(run: AnalysisRun, rule: StandardRule, *, gear_type: str, grade: in
                                   scope=RequirementScope.REPORT_LIMITS, compare_device=False)
         reached = None
         if result.verdict in (Verdict.OK, Verdict.NOK):
-            for g in rule.grades:
-                t = definition.tolerance(rule, p.parameter_id, g, inputs)
-                if t is not None and evaluate_against(o, _bound(t, p.limit_type), run.policy, compare_device=False,
-                                                      scope=RequirementScope.REPORT_LIMITS).verdict is Verdict.OK:
+            limits = [(definition.tolerance(rule, p.parameter_id, g, inputs), g) for g in rule.grades]
+            for t, g in sorted((x for x in limits if x[0] is not None), key=lambda x: x[0]):  # tightest first
+                if evaluate_against(o, _bound(t, p.limit_type), run.policy, compare_device=False,
+                                    scope=RequirementScope.REPORT_LIMITS).verdict is Verdict.OK:
                     reached = g
                     break
         printed = _printed(o.report_bound, p.limit_type)
